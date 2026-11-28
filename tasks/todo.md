@@ -9,6 +9,8 @@
 - [ ] Small clean-up: remove the old "Phase 36 to 44" feature list at the end of `setup.sh`.
 
 ## Done
+- [x] Ghost job signals: MyCareersFuture jobs keep the original posting date and repost count; job cards show "Open N days" (more than 30 days) and "Reposted Nx", label only; live run: 7 of 62 scored jobs possibly stale, the 3 labelled shortlist jobs match the MyCareersFuture API (`tasks/archive/ghost-job-signals/`; done 2026-11-29)
+- [x] Source list on the Pipeline and Jobs pages: no built-in LinkedIn and JSearch list while the real list loads; "Loading sources..." and "Sources unavailable" with Retry; the Jobs selection follows the real list (commit f8733bc; done 2026-11-29)
 - [x] Scoring calibration (fresh graduate mode): per-run score and filter counts, senior roles capped, whole-word internship check, MyCareersFuture levels, Min Score 50 in fresh graduate mode; same 68 jobs: 1 passed to 21 passed, no senior titles, most fit (user) (`tasks/archive/scoring-calibration/`; done 2026-11-16)
 - [x] Job details readable on laptop screens: one scroll area and a fixed Apply row; description area 40 to 414 px at 1366 x 768 (`tasks/archive/responsive-job-detail/`; done 2026-11-15)
 - [x] Lighter writer on the laptop: letters stay on `qwen2.5:7b` (neither `qwen2.5:3b` nor `llama3.2:3b` passed); for CVs `qwen2.5:3b` passed and `llama3.2:3b` failed; low-memory guide section (`tasks/archive/lighter-writer/`; done 2026-11-15)

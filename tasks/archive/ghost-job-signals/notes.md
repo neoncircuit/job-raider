@@ -30,6 +30,27 @@ flowchart LR
 - E4 on the clone: black, ruff, mypy gate (177 known, 0 new), pytest 2626 passed; vitest 416 passed, eslint, tsc, prettier, build pass. The Playwright suites run in CI. No new route, so the E2E mock and the demo handlers need no change.
 - `open_days` reuses `days_since_posted` in `src/scrapers/listing_lifecycle.py`.
 
+## Live run E5 (2026-11-29, `run_816f00bb1a16`)
+
+Settings: Discover, MyCareersFuture only, Singapore, fresh graduate scoring on.
+
+- Scored 62, passed 30 (at or above 50). Removed: 3 no keyword match, 3 internships.
+- `possibly_stale` 7 and `reposted` 7 of the 62 scored jobs. In the 30-job shortlist, 3 jobs have the labels.
+- The 3 shortlist jobs, compared with the public MyCareersFuture API (dates read on 2026-11-29):
+
+| Job | Card | API original date | API new date | API reposts |
+|---|---|---|---|---|
+| Digital Transformation & HR Systems Specialist (D L Resources) | Open 150 days, Reposted 2x | 2026-07-02 (150 days) | 2026-11-11 | 2 |
+| Research Assistant, Smart Systems Institute (NUS) | Open 82 days, Reposted 1x | 2026-09-08 (82 days) | 2026-11-16 | 1 |
+| AI & Robotics Systems Engineer (dConstruct Robotics) | Open 82 days, Reposted 2x | 2026-09-08 (82 days) | 2026-11-12 | 2 |
+
+- All 3 match. Without this task, the cards would show these jobs as posted 13 to 18 days ago.
+- The user's check on the Jobs page: the NUS Research Assistant card shows "Open 82 days" and "Reposted 1x".
+- The run settings were checked after the user asked (see `docs/lessons.md`, "Live runs: check the settings"): Discover, MyCareersFuture only, Singapore, minimum score 50 (fresh graduate scoring on), RAG off. The keyword "Computer Science Graduate" found 0 jobs.
+- Pushed with the other commits on 2026-11-29; CI run 46172415827 passed.
+- All 30 shortlist jobs have `open_days`.
+- Other open checks from the same run: MSI Global "Software Engineer (Backend Development)" shows `required_years` 1 and `required_years_max` 5 ("1-5 yrs"). `required_years_at_or_above_5` 20, `fresh_grad_friendly` 1.
+
 ## Attempted Approaches
 - Prettier changed the layout of the backend fixture `search_page.json` when it was given that file. The backend fixture is not in the frontend Prettier check, so the file was restored and only the four new fields were added.
 

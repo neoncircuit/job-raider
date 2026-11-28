@@ -3893,3 +3893,24 @@ One narrator sentence ("The text says only ...") fired a detector pattern, so th
 - When a new UI section calls a new route, check what the E2E mock (`tests/e2e/support/mock-api.ts`) answers for it; the default is `{}`. Accept only the expected shape (`Array.isArray`), and add a unit test with a reply of another shape. A test of "renders nothing" needs an error boundary, or a crash looks like success.
 - Give each runtime library an upper bound at its next major version when the code uses version-specific arguments, so CI and the laptop install the same major version.
 - Agents never push while a push is on hold. After a push, read the CI run and record it.
+
+## Live runs: check the settings, not only the results (2026-11-29)
+
+**Lesson:** After the live run `run_816f00bb1a16`, the results were checked but the run settings were not, until the user asked. The user can miss a setting, and a run with a wrong setting gives results that look correct but answer a different question. The settings check then found a keyword ("Computer Science Graduate") that returned 0 jobs and RAG off.
+
+**Why:**
+- The user sets each run by hand on the Pipeline page. A missed option (source, fresh graduate scoring, mode) changes what the run proves.
+- The run records its settings in its stage metadata, so the check costs one read.
+
+**How to apply:**
+- After every live run the user reports, read `/api/proxy/pipeline/results/<run_id>` and compare the settings with the agreed settings, before the results: mode (shortlist `mode`), sources and keywords and locations (`stage_results.scrape`), the minimum score (`stage_results.score_and_rank.min_score`; 50 means fresh graduate scoring is on), RAG (`stage_results.rag_rank.rag_enabled`), and the per-keyword counts (`scrape` searches; a 0 shows a keyword that finds nothing).
+- Report a mismatch first, in a table of wanted and used values.
+
+```mermaid
+flowchart LR
+    U[User reports a run ID] --> S[Read the run settings]
+    S --> C{Settings match the agreed settings?}
+    C -- no --> M[Report the mismatch first]
+    C -- yes --> R[Read and report the results]
+    M --> R
+```

@@ -77,8 +77,9 @@ If E2 fails, fix the code, not the cases. A case is changed only when the case i
 - [x] Green tests; E2 and E3 recorded in `notes.md`.
 - [x] CI checks pass on the clone (E4).
 - [x] Applied to `main` after "Yes, apply it"; the same checks pass on `main` (2026-11-29: pytest 2649, vitest 416, build, ranking pins unchanged).
-- [ ] Live run (E5) recorded; the user's check of the ages recorded.
-- [ ] Pushed after approval; the CI run passes; `tasks/todo.md` updated; folder archived.
+- [x] Live run (E5) recorded (`run_816f00bb1a16`: 3 labelled shortlist jobs, all ages and repost counts match the MyCareersFuture API). The user saw "Open 82 days, Reposted 1x" on the NUS Research Assistant card (2026-11-29), which matches.
+- [x] Pushed after approval (2026-11-29, commit 282ceaf); CI run 46172415827 passes.
+- [x] `tasks/todo.md` updated; folder archived (2026-11-29).
 
 ## Status
-`review`
+`done`
