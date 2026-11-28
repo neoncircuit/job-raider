@@ -82,6 +82,28 @@ Paths to copy before delete:
 - `scratch-s1/tests/fixtures/company_sites/` → `apps/backend-py/tests/fixtures/company_sites/`
 - `scratch-s1/tests/unit/test_company_sites_readers.py` → `apps/backend-py/tests/unit/`
 
+## Step 2: board list (in progress on `main`, not committed)
+
+```mermaid
+flowchart TD
+  L[Finder cache data/company_sites] --> P[parse_ats_board_url]
+  D[DuckDuckGo site: ATS hosts] --> P
+  T[Target URLs step 4 Settings] --> P
+  P --> S[BoardStore data/company_site_boards/boards.json]
+  S --> R[Step 3 read_board per row]
+```
+
+| Piece | Module |
+| --- | --- |
+| Models and merge | `board_models.py` (`BoardSource`, `CompanySiteBoard`) |
+| URL to provider + slug | `board_url.py` (path only; `eu` for Lever EU; strict Greenhouse hosts) |
+| JSON store + `last_read_at` | `board_store.py` (corrupt file quarantined, not overwritten) |
+| Learned from finder cache | `board_learned.py` |
+| Discovery (injected search) | `board_discovery.py`, cap default 10 searches/run |
+| Target row from URL | `board_targets.py` (Settings in step 4) |
+
+Tests: `tests/unit/test_company_site_boards.py` (tmp paths only; never reads git-ignored `data/` in CI).
+
 ## Step 1: agent reports
 
 Formal step 1 report (scratch proof, rule status, git state): end of `handoff.md`, section **Agent report: Step 1 (2026-11-28)**. Re-run proof with `sync-to-clone.sh` and `prove-s1.sh` before apply if staging changed.

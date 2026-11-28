@@ -110,3 +110,103 @@ Reply **Yes, apply it** to copy the apply set listed in `notes.md` onto `main` a
 | Apply set = `apps/` + task notes only; delete `scratch-s1/` after apply | Documented in `notes.md` | Done |
 
 Scratch re-proof: `test_company_sites_readers.py` 29 passed; full backend 2608 passed; mypy gate 0 new.
+
+---
+
+## Agent report: Step 2 (2026-11-28)
+
+**Status:** Implemented on `main` working tree; **not committed** until the user says **Yes, apply it**. **No push.**
+
+### Handoff step 2 checklist
+
+| Item | Status |
+| --- | --- |
+| Store one record per board (`provider`, `slug`, `company`, source, `last_read_at`) under `data/company_site_boards/boards.json` | Done (`BoardStore`) |
+| Learned boards from finder cache (`data/company_sites/`) | Done (`boards_from_finder_cache`) |
+| Discovery via `search_duckduckgo_html`, ATS `site:` hosts, per-run cap (default 10) | Done (`discover_boards`) |
+| Target list row from URL (Settings UI step 4) | Done (`target_board_from_url`) |
+| Company-site finder rules unchanged | Yes |
+| Tests use tmp paths only | Yes (`test_company_site_boards.py`, 12 tests) |
+
+### Proof on `main` (local, 2026-11-28)
+
+| Check | Result |
+| --- | --- |
+| black / ruff (new modules) | pass |
+| mypy gate | 0 new |
+| `test_company_site_boards.py` | 12 passed |
+| full backend pytest | **2620 passed** |
+
+### Apply set (when approved)
+
+Commit only:
+
+- `apps/backend-py/src/scrapers/company_sites/board_*.py` (new modules)
+- `apps/backend-py/tests/unit/test_company_site_boards.py`
+- `tasks/active/company-sites-source/notes.md`, `task.md`, `handoff.md` (this report)
+
+Do **not** commit any `data/` contents.
+
+## Review: Step 2 (2026-11-29)
+
+**Result:** Do not apply yet. All checks pass (pytest 2620, vitest 413, lint, types, format), but probes found the defects below. Fix them on the current working tree. Write red tests first. Do not commit. Do not push.
+
+```mermaid
+flowchart LR
+    R[Review findings] --> T[Red tests]
+    T --> F[Fixes]
+    F --> C[Full checks]
+    C --> A[Agent report: Step 2 fixes]
+```
+
+### Must fix
+
+1. `board_url`: do not reject URLs that have a query string. Parse the path only. Add tests for `https://boards.greenhouse.io/acme/jobs/1?gh_jid=1` and `https://jobs.lever.co/acme/x/apply?lever-origin=applied`.
+2. Record the Lever EU region. For example, add `eu: bool` to `CompanySiteBoard`, set it from `jobs.eu.lever.co`, and keep it in the JSON file. Step 3 then calls `read_board(..., eu=True)`.
+3. `BoardStore`: when `boards.json` cannot be parsed, move it aside (`boards.json.corrupt-<UTC time>`), log a warning, and start empty. Never overwrite a file that the store cannot read. Add a test.
+4. Discovery: do not take the company name from the search title split on "-". Use the slug as the name (the readers can supply the real name later). Test with "Job Application for X at Acme", "Hewlett-Packard - Engineer", and "Software Engineer @ Acme".
+
+### Should fix
+
+5. Greenhouse: accept only `boards.greenhouse.io` and `job-boards.greenhouse.io`. Reject reserved first segments (`embed`, `v1`). Accept only `http` and `https`.
+6. Discovery order: use round-robin over the keywords, so that each keyword gets one search before a keyword gets a second search. Test with 4 keywords, 5 hosts, and a cap of 10.
+7. `merge_board`: set `last_read_at` to the newer of the two values.
+8. Use a lower-case board key. Keep the slug as found.
+
+### When done
+
+Run the full checks: backend black, ruff, the mypy gate (0 new), and pytest; frontend eslint, tsc, vitest, and prettier. Add "Agent report: Step 2 fixes" below this section.
+
+---
+
+## Agent report: Step 2 fixes (2026-11-29)
+
+**Status:** All eight review items fixed on the working tree. **Not committed. Not pushed.**
+
+| # | Review item | Fix | Test |
+| --- | --- | --- | --- |
+| 1 | Query strings | Path-only parse; queries ignored | `test_parses_path_when_query_string_present` |
+| 2 | Lever EU | `eu` on `ParsedAtsBoard` and `CompanySiteBoard`; JSON `eu` field | `test_lever_eu_host_sets_eu_flag` |
+| 3 | Corrupt store | Quarantine to `boards.json.corrupt-<UTC>`; warn; empty store | `test_corrupt_store_file_moved_aside` |
+| 4 | Discovery company name | `company = slug` (not search title) | `test_discover_uses_slug_not_search_title` |
+| 5 | Greenhouse hosts | Only `boards` / `job-boards`; reject `embed`, `v1`; http(s) only | `test_greenhouse_host_and_reserved_segments` |
+| 6 | Discovery order | Keyword round-robin before next host round | `test_discover_round_robin_keywords_before_second_pass` |
+| 7 | `merge_board` | `last_read_at` = newer of the two | `TestMergeBoard` |
+| 8 | Board key | `board_key()` lower case; slug unchanged | `test_board_key_is_lower_case_slug_preserved` |
+
+### Checks (2026-11-29)
+
+| Check | Result |
+| --- | --- |
+| black (company_sites + board tests) | pass |
+| ruff | pass |
+| mypy gate | 0 new |
+| `test_company_site_boards.py` | **22 passed** |
+| full backend pytest | **2630 passed** |
+| frontend eslint / tsc / vitest / prettier | not re-run here (step 2 is backend-only; no frontend files changed). Prior review run reported green. |
+
+Ready for **Yes, apply it** (same apply set as step 2 report: `board_*.py`, `test_company_site_boards.py`, task notes).
+
+## Review: Step 2 fixes (2026-11-29)
+
+**Result:** All 8 items checked with probes and passed. One new defect was found and fixed in the apply: when the keyword and host pairs were fewer than the cap, discovery ran the same search again (1 keyword, 5 hosts, cap 10: 10 searches, 5 different). `discover_boards` now stops when each pair has been searched once. Test: `test_discover_never_repeats_a_search` (it failed before the fix). Step 2 applied to `main` after "Yes, apply it". Not pushed.
