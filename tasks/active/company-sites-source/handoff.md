@@ -40,3 +40,73 @@ flowchart LR
 - Never read `apps/backend-py/.env`, `apps/frontend-ts/.env.local`, `user_settings.json`, or the contents of any `data/` folder.
 - Documentation in ASD-STE100 Simplified Technical English, with a mermaid diagram, no emojis, and no full host paths (`apps/backend-py/tests/unit/test_no_host_paths.py`).
 - Do not change the scoring (`src/scoring/`) beyond reusing its helpers, and do not change the company-site finder's rules.
+
+---
+
+## Agent report: Step 1 (2026-11-28)
+
+**Authority:** This report follows the reading order and step 1 scope in this file. Staging is under `tasks/active/company-sites-source/scratch-s1/`. Nothing is in `apps/backend-py/` on `main` until the user says **Yes, apply it**. **No push.**
+
+### Step 1 deliverable vs handoff
+
+| Handoff requirement | Status |
+| --- | --- |
+| Package `apps/backend-py/src/scrapers/company_sites/` (staged as `scratch-s1/src/`) | Done |
+| Greenhouse, Lever, Ashby, SmartRecruiters, Workable readers | Done |
+| One interface with injected HTTP (`read_board(provider, slug, *, company, fetch)`) | Done |
+| Endpoints confirmed in public docs; links in `notes.md` | Done |
+| Recorded JSON fixtures; no network in CI | Done |
+| Red-then-green tests (`test_company_sites_readers.py`, `--maxfail=100`) | Green on scratch |
+| Scratch clone with isolated `.venv` | `~/scratch/company-sites-source-s1` |
+| Scoring and company-site finder unchanged | Yes |
+| `JobSource.COMPANY_SITE` | Deferred to step 3 (listings use `OTHER` + `metadata.ats_provider`) |
+
+### Decision rules (this step only)
+
+| Rule | Step 1 status |
+| --- | --- |
+| R1 (keyword/location filter on ~25-job fixtures) | Not in scope for step 1 (step 3) |
+| R2 (malformed/empty reply: 0 jobs, error, no crash) | **Met** — parametrized tests per reader + fetch exception |
+| R3 (dedupe with MCF) | Step 3 |
+| R4 (live check) | Step 5 |
+| R5 (CI) | Backend checks green on scratch; no push |
+
+### Scratch clone proof (re-run 2026-11-28)
+
+Scripts (from repository root):
+
+```bash
+./tasks/active/company-sites-source/scratch-s1/sync-to-clone.sh
+./tasks/active/company-sites-source/scratch-s1/prove-s1.sh
+```
+
+| Check | Result |
+| --- | --- |
+| black | pass |
+| ruff | pass |
+| mypy gate | 0 new errors (177 baseline; gate reports 5 baseline fixes, baseline not updated) |
+| `test_company_sites_readers.py` | 24 passed |
+| full backend pytest | 2603 passed |
+
+Frontend eslint/tsc/vitest/prettier/build and Playwright were not run (step 1 is backend-only; no new API routes). Per `docs/lessons.md`, E2E stays on CI.
+
+### Git state on `main` (workspace)
+
+- Untracked: `tasks/active/company-sites-source/scratch-s1/`
+- Modified, not committed: `tasks/active/company-sites-source/notes.md`, `task.md`
+- **Not present on `main`:** `apps/backend-py/src/scrapers/company_sites/`
+
+### Waiting on user
+
+Reply **Yes, apply it** to copy the apply set listed in `notes.md` onto `main` and commit (still no push unless you approve push separately).
+
+### Step 1 revision (2026-11-28, pre-apply fixes)
+
+| Fix | Tests | Status |
+| --- | --- | --- |
+| Invalid row skips (`skipped_rows`; Lever `hostedUrl` "not a url") | `TestInvalidRowSkips` | Done |
+| Slug validation before fetch (`acme?x=1`, `../x`) | `TestBoardSlugValidation` | Done |
+| 20-page cap (Lever, SmartRecruiters) | `TestPaginationCap` | Done |
+| Apply set = `apps/` + task notes only; delete `scratch-s1/` after apply | Documented in `notes.md` | Done |
+
+Scratch re-proof: `test_company_sites_readers.py` 29 passed; full backend 2608 passed; mypy gate 0 new.

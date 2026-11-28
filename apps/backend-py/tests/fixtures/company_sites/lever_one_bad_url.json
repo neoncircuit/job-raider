@@ -1,0 +1,20 @@
+[
+  {
+    "id": "good-posting-0001",
+    "text": "Software Engineer",
+    "hostedUrl": "https://jobs.lever.co/demo/good-posting-0001",
+    "categories": { "location": "Singapore" },
+    "workplaceType": "onsite",
+    "createdAt": 1735689600000,
+    "descriptionPlain": "Good row."
+  },
+  {
+    "id": "bad-posting-0002",
+    "text": "Broken Posting",
+    "hostedUrl": "not a url",
+    "categories": { "location": "Singapore" },
+    "workplaceType": "onsite",
+    "createdAt": 1735689600000,
+    "descriptionPlain": "Bad URL row."
+  }
+]

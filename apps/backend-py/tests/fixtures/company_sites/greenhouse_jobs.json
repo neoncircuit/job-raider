@@ -1,0 +1,20 @@
+{
+  "jobs": [
+    {
+      "id": 4012345001,
+      "title": "Backend Engineer",
+      "location": { "name": "Singapore" },
+      "absolute_url": "https://boards.greenhouse.io/demo/jobs/4012345001",
+      "updated_at": "2026-01-10T08:30:00Z",
+      "content": "<p>Build reliable services for our customers.</p>"
+    },
+    {
+      "id": 4012345002,
+      "title": "Product Designer",
+      "location": { "name": "Remote - APAC" },
+      "absolute_url": "https://boards.greenhouse.io/demo/jobs/4012345002",
+      "updated_at": "2026-01-05T12:00:00Z",
+      "content": "<p>Design clear user flows.</p>"
+    }
+  ]
+}

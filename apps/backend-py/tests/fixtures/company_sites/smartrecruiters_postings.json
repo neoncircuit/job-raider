@@ -1,0 +1,30 @@
+{
+  "totalFound": 2,
+  "offset": 0,
+  "limit": 100,
+  "content": [
+    {
+      "id": "SR-10001",
+      "uuid": "SR-10001",
+      "name": "Security Engineer",
+      "company": { "name": "Demo Corp" },
+      "location": {
+        "city": "Singapore",
+        "country": "sg",
+        "remote": false,
+        "fullLocation": "Singapore, Singapore"
+      },
+      "releasedDate": "2026-01-08T00:00:00.000Z"
+    },
+    {
+      "id": "SR-10002",
+      "name": "Support Specialist",
+      "company": { "name": "Demo Corp" },
+      "location": {
+        "remote": true,
+        "fullLocation": "Remote"
+      },
+      "releasedDate": "2026-01-02T00:00:00.000Z"
+    }
+  ]
+}

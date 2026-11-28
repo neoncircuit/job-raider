@@ -1,0 +1,24 @@
+{
+  "jobs": [
+    {
+      "id": "4f8b2c1a-9e3d-4b1a-8c2d-1a2b3c4d5e6f",
+      "title": "Data Analyst",
+      "isListed": true,
+      "location": "Singapore, Singapore",
+      "isRemote": false,
+      "workplaceType": "OnSite",
+      "publishedAt": "2026-01-12T09:00:00.000Z",
+      "jobUrl": "https://jobs.ashbyhq.com/demo/4f8b2c1a",
+      "descriptionPlain": "Turn data into decisions."
+    },
+    {
+      "id": "5a9c3d2b-0f4e-5c2b-9d3e-2b3c4d5e6f70",
+      "title": "Customer Success",
+      "isListed": false,
+      "location": "Singapore",
+      "publishedAt": "2026-01-01T00:00:00.000Z",
+      "jobUrl": "https://jobs.ashbyhq.com/demo/unlisted",
+      "descriptionPlain": "Hidden posting"
+    }
+  ]
+}

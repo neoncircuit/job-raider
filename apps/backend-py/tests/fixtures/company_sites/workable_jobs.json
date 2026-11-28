@@ -1,0 +1,23 @@
+{
+  "name": "Demo Workable",
+  "jobs": [
+    {
+      "title": "Mobile Engineer",
+      "shortcode": "MOBILE123",
+      "city": "Singapore",
+      "country": "Singapore",
+      "telecommuting": false,
+      "published_on": "2026-01-11",
+      "url": "https://apply.workable.com/demo/j/MOBILE123/",
+      "description": "<p>Build iOS and Android apps.</p>"
+    },
+    {
+      "title": "Technical Writer",
+      "shortcode": "DOC456",
+      "telecommuting": true,
+      "published_on": "2026-01-09",
+      "shortlink": "https://workable.com/p/doc456",
+      "description": "Document our APIs."
+    }
+  ]
+}
