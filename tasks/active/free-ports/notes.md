@@ -18,3 +18,7 @@ flowchart LR
 - `tests/unit/test_dev_launcher.py`: the existing tests now set `BACKEND_PORT=8000` and `FRONTEND_PORT=3000`. In the full run, `test_dev_sh_app_api_runs_without_reload` failed because a program listened on 8000 on this machine, and the script moved to 8001, as designed. The tests check the start flags, not the port search.
 - Checks on the clone: black, ruff, mypy gate (0 new), full backend pytest 2579 passed. No frontend code changed.
 - Applied to `main` after "Yes, apply it" (2026-11-28): the 6 files are the same as on the clone; `scripts/dev.sh` keeps mode 755 and runs; on `main` black, ruff, mypy gate (0 new), full backend pytest 2579 passed. Commit "feat(dev): start on the next free port when 3000 or 8000 is in use". Not pushed. The live check (port 3000 taken, a pipeline run with progress) is for the user after the apply.
+
+## Pushed (2026-11-28)
+
+Pushed after the user's approval, together with the CI fix (`e7ca710..f89b101`); CI run 46109055913 passed. Open: the user's live check with port 3000 taken.

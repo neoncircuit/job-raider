@@ -20,3 +20,7 @@ flowchart LR
 - Applied to `main` after "Yes, apply it" (2026-11-28): the 4 files are the same as on the clone; on `main` black, ruff, mypy gate (0 new), full backend pytest 2579 passed, vitest 413 passed, eslint, tsc, prettier. Commit "fix(ci): pin sentry-sdk below 3, guard the apply pack list, and follow the demo seed". Not pushed.
 
 Lesson candidate: after a demo seed run, the demo E2E test that names the top job must change too; the laptop cannot run that suite, so look for job titles in `tests/e2e-demo/` when the seed changes.
+
+## Pushed (2026-11-28)
+
+Pushed with the free-ports commit and a notes commit after the user's approval (`e7ca710..f89b101`). CI run 46109055913 passed: every job, including Type Check, Test Demo (E2E on the Static Site), and Test Frontend (E2E Tests). The Docker image build was skipped, as on earlier runs.

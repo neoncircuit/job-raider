@@ -3876,3 +3876,20 @@ One narrator sentence ("The text says only ...") fired a detector pattern, so th
 **How to apply:**
 - After applying a patch that changes a script, run `stat -c '%a' <script>` and run the script once (for example `./setup.sh --help`).
 - Set the mode back with `chmod 744` when it changed; check `git show --summary` for mode lines before the commit.
+
+## Checks the laptop cannot run (2026-11-28)
+
+### A change that only CI can check needs a search for what CI checks
+
+**Lesson:** The push of 2026-11-24 failed CI in three jobs, although every local check passed. The demo seed run of the project-scoring task changed the demo's top job, and `tests/e2e-demo/demo.spec.ts` still opened the old one; the Playwright suites cannot start on this laptop. The S2 apply pack list crashed on a reply without a file list, which the E2E mock sends by default. `sentry-sdk>=1.40.0` let CI install 3.0.0, which drops an argument that the code uses; the laptop had 2.75.0, so the local mypy gate passed.
+
+**Why:**
+- A check that cannot run here gives no signal here. A green local run then hides the gap.
+- A version range without an upper bound lets CI test a newer library than the laptop.
+- A component that trusts the shape of an API reply breaks on any other shape (a mock default, an older backend).
+
+**How to apply:**
+- After a demo seed run, search `apps/frontend-ts/tests/e2e-demo/` for job titles, companies, and letter text from the old seed, and update them in the same change.
+- When a new UI section calls a new route, check what the E2E mock (`tests/e2e/support/mock-api.ts`) answers for it; the default is `{}`. Accept only the expected shape (`Array.isArray`), and add a unit test with a reply of another shape. A test of "renders nothing" needs an error boundary, or a crash looks like success.
+- Give each runtime library an upper bound at its next major version when the code uses version-specific arguments, so CI and the laptop install the same major version.
+- Agents never push while a push is on hold. After a push, read the CI run and record it.
