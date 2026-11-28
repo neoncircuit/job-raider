@@ -140,6 +140,24 @@ export function JobListItem({
               Fresh grad friendly
             </Badge>
           )}
+          {job.possibly_stale && job.open_days != null && (
+            <Badge
+              variant="outline"
+              className="text-[10px] px-1.5 py-0 border-warning/30 bg-warning/10 text-warning"
+              title={`Open for ${job.open_days} days. Old postings are often filled or not active.`}
+            >
+              Open {job.open_days} days
+            </Badge>
+          )}
+          {job.repost_count != null && job.repost_count > 0 && (
+            <Badge
+              variant="outline"
+              className="text-[10px] px-1.5 py-0"
+              title="Times the employer reposted this job"
+            >
+              Reposted {job.repost_count}x
+            </Badge>
+          )}
           {showApplied && (
             <Badge className="text-[10px] px-1.5 py-0 bg-success text-success-foreground">
               Applied

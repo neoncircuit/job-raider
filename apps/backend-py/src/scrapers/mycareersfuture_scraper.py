@@ -404,8 +404,53 @@ class MyCareersFutureScraper(BaseScraper):
                 ],
                 "mcf_uen": company_obj.get("uen"),
                 "sg_board_overseas": bool(address.get("isOverseas")),
+                **self._posting_age_metadata(metadata),
             },
         )
+
+    @classmethod
+    def _posting_age_metadata(cls, metadata: Dict[str, Any]) -> Dict[str, Any]:
+        """
+        Keep the values that show how long a posting has been open.
+
+        ``posted_date`` uses the new posting date, which a repost resets. These
+        values keep the first posting date and the repost count, so that the
+        job card can show the real age. Contact fields (for example
+        ``emailRecipient``) are not kept.
+
+        Args:
+            metadata: The ``metadata`` object of one MCF result row.
+
+        Returns:
+            ``mcf_original_posting_date`` (ISO date or None),
+            ``mcf_repost_count`` and ``mcf_applications`` (int or None).
+        """
+        original = cls._parse_date(metadata.get("originalPostingDate"))
+        return {
+            "mcf_original_posting_date": (
+                original.date().isoformat() if original else None
+            ),
+            "mcf_repost_count": cls._parse_count(metadata.get("repostCount")),
+            "mcf_applications": cls._parse_count(
+                metadata.get("totalNumberJobApplication")
+            ),
+        }
+
+    @staticmethod
+    def _parse_count(value: Any) -> Optional[int]:
+        """
+        Parse a non-negative whole-number count from the MCF API.
+
+        Args:
+            value: Raw value.
+
+        Returns:
+            The count, or None when the value is missing, not a whole number,
+            or negative.
+        """
+        if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+            return None
+        return value
 
     @staticmethod
     def _with_singapore(text: str) -> str:

@@ -36,7 +36,11 @@
         "jobDetailsUrl": "https://www.mycareersfuture.gov.sg/job/software-engineer/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
         "newPostingDate": "2026-08-01",
         "originalPostingDate": "2026-07-20",
-        "expiryDate": "2026-09-01"
+        "expiryDate": "2026-09-01",
+        "repostCount": 2,
+        "totalNumberJobApplication": 20,
+        "totalNumberOfView": 257,
+        "emailRecipient": "hiring.contact@example.com"
       }
     },
     {

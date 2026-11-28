@@ -22,6 +22,7 @@ from ..scoring.experience_signals import (
     job_required_years_range,
 )
 from ..scoring.matcher import MatchScore
+from ..scoring.posting_age import posting_signals
 from ..scrapers.listing_lifecycle import attach_lifecycle_fields, lifecycle_fields
 from ..utils.location_normalizer import normalize_all_locations
 
@@ -80,6 +81,25 @@ def _job_and_score(
         return item.job, None, display
     job, score = item
     return job, score, float(score.total_score) if score else None
+
+
+def _age_fields(listing: JobListing) -> Dict[str, Any]:
+    """
+    The posting age label fields (ghost job signals).
+
+    Args:
+        listing: Job listing.
+
+    Returns:
+        ``open_days`` and ``repost_count`` (each None when unknown) and
+        ``possibly_stale``.
+    """
+    signals = posting_signals(listing)
+    return {
+        "open_days": signals.open_days,
+        "repost_count": signals.repost_count,
+        "possibly_stale": signals.possibly_stale,
+    }
 
 
 def _years_fields(listing: JobListing) -> Dict[str, Optional[float]]:
@@ -162,6 +182,7 @@ def serialize_listing(listing: JobListing) -> Dict[str, Any]:
         # Job card labels, read from the full text (not the 5000-character cut).
         **_years_fields(listing),
         "fresh_grad_friendly": job_is_fresh_grad_friendly(listing),
+        **_age_fields(listing),
     }
     job_data.update(lifecycle_fields(listing))
     return job_data

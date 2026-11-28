@@ -83,4 +83,61 @@ describe("JobListItem", () => {
     expect(screen.getByText("1-5 yrs")).toBeInTheDocument();
     expect(screen.queryByText("1+ yrs")).not.toBeInTheDocument();
   });
+
+  it("shows the open days and reposts of a possibly stale job", () => {
+    render(
+      <JobListItem
+        job={{
+          ...job,
+          open_days: 94,
+          repost_count: 2,
+          possibly_stale: true,
+        }}
+        isSelected={false}
+        isSaved={false}
+        isAppliedExternally={false}
+        onClick={vi.fn()}
+        onSave={vi.fn()}
+      />,
+    );
+
+    const age = screen.getByText("Open 94 days");
+    expect(age).toHaveAttribute(
+      "title",
+      "Open for 94 days. Old postings are often filled or not active.",
+    );
+    expect(screen.getByText("Reposted 2x")).toBeInTheDocument();
+  });
+
+  it("hides the age label when the job is not stale", () => {
+    render(
+      <JobListItem
+        job={{ ...job, open_days: 12, repost_count: 0, possibly_stale: false }}
+        isSelected={false}
+        isSaved={false}
+        isAppliedExternally={false}
+        onClick={vi.fn()}
+        onSave={vi.fn()}
+      />,
+    );
+
+    expect(screen.queryByText(/^Open \d+ days$/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/^Reposted/)).not.toBeInTheDocument();
+  });
+
+  it("hides both age labels when the values are missing", () => {
+    render(
+      <JobListItem
+        job={job}
+        isSelected={false}
+        isSaved={false}
+        isAppliedExternally={false}
+        onClick={vi.fn()}
+        onSave={vi.fn()}
+      />,
+    );
+
+    expect(screen.queryByText(/^Open \d+ days$/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/^Reposted/)).not.toBeInTheDocument();
+  });
 });

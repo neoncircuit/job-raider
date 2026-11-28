@@ -207,6 +207,12 @@ export interface JobListing {
   required_years_max?: number | null;
   /** True when the posting says that fresh graduates are welcome. */
   fresh_grad_friendly?: boolean;
+  /** Days since the first posting (a repost does not reset it). */
+  open_days?: number | null;
+  /** Times the employer reposted the job, when the source says. */
+  repost_count?: number | null;
+  /** True when the job has been open for more than 30 days. */
+  possibly_stale?: boolean;
   relevance_score?: number | null;
   scam_score?: number | null;
   classification?: JobClassification | null;

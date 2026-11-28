@@ -19,6 +19,7 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from .experience_signals import job_is_fresh_grad_friendly, job_required_years
 from .matcher import FRESH_GRAD_MAX_YEARS
+from .posting_age import posting_signals
 
 BAND_LABELS: Tuple[str, ...] = (
     "0-9",
@@ -103,7 +104,29 @@ def _signal_counts(pairs: Sequence[Tuple[Any, Any]]) -> Dict[str, int]:
     return {
         f"required_years_at_or_above_{FRESH_GRAD_MAX_YEARS}": many_years,
         "fresh_grad_friendly": friendly,
+        **_age_counts(pairs),
     }
+
+
+def _age_counts(pairs: Sequence[Tuple[Any, Any]]) -> Dict[str, int]:
+    """
+    Count the scored jobs with posting age signals (numbers only).
+
+    Args:
+        pairs: ``(job, score)`` pairs; a job may have ``posted_date`` and
+            ``metadata``.
+
+    Returns:
+        ``possibly_stale`` (open more than ``STALE_AFTER_DAYS``) and
+        ``reposted`` (a repost count of 1 or more).
+    """
+    stale = 0
+    reposted = 0
+    for job, _ in pairs:
+        signals = posting_signals(job)
+        stale += signals.possibly_stale
+        reposted += bool(signals.repost_count)
+    return {"possibly_stale": stale, "reposted": reposted}
 
 
 def score_distribution(pairs: Sequence[Tuple[Any, Any]]) -> Dict[str, Any]:
@@ -122,7 +145,8 @@ def score_distribution(pairs: Sequence[Tuple[Any, Any]]) -> Dict[str, Any]:
         of scored jobs), ``required_years_at_or_above_5`` (the number of
         scored jobs whose stated required years reach
         ``FRESH_GRAD_MAX_YEARS``), ``fresh_grad_friendly`` (the number of
-        scored jobs whose text welcomes fresh graduates), and
+        scored jobs whose text welcomes fresh graduates), ``possibly_stale``
+        and ``reposted`` (posting age counts), and
         ``without_skill_list`` (``count``, ``median`` or
         ``None``, and the two cut counts).
     """
