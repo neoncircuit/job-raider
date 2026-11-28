@@ -70,6 +70,4 @@ export const STATUS_COLORS: Record<string, string> = {
   offer: "bg-success/10 text-success border-success/30",
 };
 
-export const DEFAULT_SOURCES = ["linkedin", "jsearch"];
-
 export const PAGE_SIZE = 20;

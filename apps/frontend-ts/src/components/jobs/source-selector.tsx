@@ -12,17 +12,47 @@ interface SourceSelectorProps {
   selected: string[];
   /** Called when the selection changes. */
   onChange: (selected: string[]) => void;
+  /** True while the source list loads from the backend. */
+  isLoading?: boolean;
+  /** True when the source list could not be loaded. */
+  loadError?: boolean;
+  /** Load the source list again after an error. */
+  onRetry?: () => void;
+}
+
+/**
+ * The text on the selector button.
+ *
+ * @param state - Load state and selection counts.
+ * @returns The button text.
+ */
+function triggerText(state: {
+  isLoading: boolean;
+  loadError: boolean;
+  noneSelected: boolean;
+  allSelected: boolean;
+  count: number;
+}): string {
+  if (state.isLoading) return "Loading sources...";
+  if (state.loadError) return "Sources unavailable";
+  if (state.noneSelected) return "No sources";
+  return state.allSelected ? "All sources" : `${state.count} selected`;
 }
 
 /**
  * Multi-select dropdown for choosing job sources.
  *
  * Keyboard accessible with Escape to close and focus returned to the trigger.
+ * While the list loads, or after it fails, the button is disabled and says
+ * so, and a failed list offers Retry.
  */
 export function SourceSelector({
   available,
   selected,
   onChange,
+  isLoading = false,
+  loadError = false,
+  onRetry,
 }: SourceSelectorProps) {
   const [open, setOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -69,6 +99,15 @@ export function SourceSelector({
   const allSelected =
     available.length > 0 && selected.length === available.length;
   const noneSelected = selected.length === 0;
+  const unavailable = isLoading || loadError;
+  const showWarning = noneSelected && !unavailable;
+  const text = triggerText({
+    isLoading,
+    loadError,
+    noneSelected,
+    allSelected,
+    count: selected.length,
+  });
 
   return (
     <div className="relative">
@@ -80,28 +119,37 @@ export function SourceSelector({
         aria-expanded={open}
         aria-haspopup="listbox"
         aria-controls={open ? panelId : undefined}
+        aria-label={`Sources: ${text}`}
+        disabled={unavailable}
         onClick={() => setOpen((v) => !v)}
         className={cn(
           "w-40 justify-between text-xs font-normal",
-          noneSelected && "border-warning/50 bg-warning/10 text-warning",
+          showWarning && "border-warning/50 bg-warning/10 text-warning",
         )}
       >
-        <span className="truncate">
-          {noneSelected ? (
-            <span className="flex items-center gap-1">
-              <AlertCircle className="h-3 w-3" />
-              No sources
-            </span>
-          ) : allSelected ? (
-            "All sources"
-          ) : (
-            `${selected.length} selected`
-          )}
+        <span className="flex items-center gap-1 truncate">
+          {showWarning && <AlertCircle className="h-3 w-3" />}
+          {text}
         </span>
         <ChevronDown className="h-3.5 w-3.5 opacity-70" />
       </Button>
 
-      {open && (
+      {loadError && (
+        <p className="mt-1 text-xs text-muted-foreground">
+          Could not load the source list.{" "}
+          {onRetry && (
+            <button
+              type="button"
+              onClick={onRetry}
+              className="underline hover:text-foreground"
+            >
+              Retry
+            </button>
+          )}
+        </p>
+      )}
+
+      {open && !unavailable && (
         <div
           ref={panelRef}
           id={panelId}

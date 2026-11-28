@@ -9,7 +9,6 @@ import { toast } from "sonner";
 import { Play, Square, Wifi, WifiOff } from "lucide-react";
 import { getApiErrorMessage } from "@/lib/api/client";
 import { pipelineApi } from "@/lib/api/pipeline";
-import { jobsApi } from "@/lib/api/jobs";
 import type { WSMessage } from "@/lib/types/websocket";
 import { Badge } from "@/components/ui/badge";
 import { CloudBadge } from "@/components/cloud-badge";
@@ -25,7 +24,6 @@ import {
   PIPELINE_STAGES,
   DISCOVER_PIPELINE_STAGES,
   STATUS_COLORS,
-  DEFAULT_SOURCES,
 } from "@/lib/utils/constants";
 import { cn } from "@/lib/utils/cn";
 import { splitList } from "@/lib/utils/split-list";
@@ -42,6 +40,7 @@ import { PageHeader } from "@/components/layout/PageHeader";
 import { EmptyState } from "@/components/layout/EmptyState";
 import { QueryErrorBanner } from "@/components/layout/QueryErrorBanner";
 import { SourceSelector } from "@/components/jobs/source-selector";
+import { useJobSources } from "@/lib/hooks/use-job-sources";
 import { useProfileTargets } from "@/lib/hooks/use-profile-targets";
 import Link from "next/link";
 
@@ -115,16 +114,12 @@ type FormValues = z.infer<typeof schema>;
 // ── Start form ─────────────────────────────────────────────────────────────────
 
 function StartForm({ onStarted }: { onStarted: (runId: string) => void }) {
-  const sources = useQuery({
-    queryKey: ["job-sources"],
-    queryFn: jobsApi.getSources,
-    staleTime: Infinity,
-  });
+  const sources = useJobSources();
 
   const { targets, hasKeywords } = useProfileTargets();
   const [applyTargetsEnabled, setApplyTargetsEnabled] = useState(false);
 
-  const availableSources = sources.data?.sources ?? DEFAULT_SOURCES;
+  const availableSources = sources.sources ?? [];
   /** Null means “follow whatever sources are available”; set once the user edits. */
   const [selectedSources, setSelectedSources] = useState<string[] | null>(null);
   const effectiveSources = selectedSources ?? availableSources;
@@ -168,8 +163,8 @@ function StartForm({ onStarted }: { onStarted: (runId: string) => void }) {
       pipelineApi.start({
         keywords: splitList(v.keywords),
         locations: splitList(v.locations),
-        sources:
-          effectiveSources.length > 0 ? effectiveSources : availableSources,
+        // An empty or unknown list lets the backend use its default sources.
+        sources: effectiveSources.length > 0 ? effectiveSources : null,
         min_score: v.minScore,
         max_jobs: v.maxJobs,
         scam_threshold: v.scamThreshold,
@@ -353,13 +348,11 @@ function StartForm({ onStarted }: { onStarted: (runId: string) => void }) {
               available={availableSources}
               selected={effectiveSources}
               onChange={setSelectedSources}
+              isLoading={sources.isLoading}
+              loadError={sources.isError}
+              onRetry={sources.retry}
             />
           </div>
-          {sources.isError && (
-            <p className="text-xs text-muted-foreground">
-              Using default sources (could not load source list).
-            </p>
-          )}
         </div>
       </div>
 

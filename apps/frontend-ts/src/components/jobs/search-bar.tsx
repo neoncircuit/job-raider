@@ -1,12 +1,10 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { toast } from "sonner";
 import Link from "next/link";
 import { Search } from "lucide-react";
-import { jobsApi } from "@/lib/api/jobs";
 import { splitList } from "@/lib/utils/split-list";
 import type { JobSearchRequest } from "@/lib/api/jobs";
 import { Button } from "@/components/ui/button";
@@ -14,8 +12,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { SourceSelector } from "./source-selector";
-import { DEFAULT_SOURCES } from "@/lib/utils/constants";
 import { createLogger } from "@/lib/logger";
+import { useJobSources } from "@/lib/hooks/use-job-sources";
 import { useProfileTargets } from "@/lib/hooks/use-profile-targets";
 
 const logger = createLogger("SearchBar");
@@ -68,30 +66,17 @@ export function SearchBar({
   const { targets, hasKeywords } = useProfileTargets();
   const [applyTargetsEnabled, setApplyTargetsEnabled] = useState(false);
 
-  const sourcesQuery = useQuery({
-    queryKey: ["job-sources"],
-    queryFn: jobsApi.getSources,
-    staleTime: Infinity,
-  });
-
-  const available = sourcesQuery.data?.sources ?? DEFAULT_SOURCES;
+  const sourceList = useJobSources();
+  const available = sourceList.sources ?? [];
+  /** Null means "follow the backend list"; set once the user edits. */
   const [manualSources, setManualSources] = useState<string[] | null>(
     initialRequest?.sources ?? null,
   );
-  const initializedRef = useRef(initialRequest?.sources != null);
 
-  // Initialize the manual selection to the resolved available sources exactly
-  // once, preventing the selection from drifting back to defaults after the
-  // query loads.
-  useEffect(() => {
-    if (!initializedRef.current && available.length > 0) {
-      initializedRef.current = true;
-      setManualSources(available);
-    }
-  }, [available]);
-
-  const selectedSources = manualSources ?? available;
-  const noSources = selectedSources.length === 0;
+  /** Undefined until the list is known: the backend then uses its default. */
+  const requestSources = manualSources ?? sourceList.sources ?? undefined;
+  const selectedSources = requestSources ?? [];
+  const noSources = requestSources !== undefined && requestSources.length === 0;
 
   const remoteOnly = useWatch({ control, name: "remoteOnly" });
   const freshGrad = useWatch({ control, name: "freshGrad" });
@@ -130,7 +115,7 @@ export function SearchBar({
     const request: JobSearchRequest = {
       keywords: keywordsArray,
       locations: values.location ? [values.location] : [],
-      sources: selectedSources,
+      sources: requestSources,
       limit: values.limit,
       remote_only: values.remoteOnly,
       fresh_grad_mode: values.freshGrad,
@@ -191,6 +176,9 @@ export function SearchBar({
             available={available}
             selected={selectedSources}
             onChange={setManualSources}
+            isLoading={sourceList.isLoading}
+            loadError={sourceList.isError}
+            onRetry={sourceList.retry}
           />
         </div>
         <div className="flex items-center gap-2 pb-0.5">
