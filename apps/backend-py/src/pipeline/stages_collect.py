@@ -15,6 +15,7 @@ from ..scoring.scam_detector import (
     ScamFilter,
 )
 from ..scrapers.base import SearchParams
+from ..scrapers.company_sites.portal_copies import drop_company_site_portal_copies
 from ..submission.applied_guard import AppliedGuard
 from ..submission.applied_tracker import AppliedJobsTracker
 from .stage_base import StageBase, StageResult
@@ -57,6 +58,7 @@ class CollectStages(StageBase):
                 "mycareersfuture": JobSource.MYCAREERSFUTURE,
                 "jobstreet": JobSource.JOBSTREET,
                 "careersatgov": JobSource.CAREERSATGOV,
+                "company_site": JobSource.COMPANY_SITE,
             }
             source_enums = (
                 [source_map[s] for s in sources if s in source_map] if sources else None
@@ -126,7 +128,9 @@ class CollectStages(StageBase):
             # Use collection's deduplicate method
             collection = JobListingCollection(listings=listings)
             deduplicated_collection = collection.deduplicate()
-            deduplicated = deduplicated_collection.listings
+            deduplicated = drop_company_site_portal_copies(
+                deduplicated_collection.listings
+            )
             flag_stats = summarize_duplicate_flags(deduplicated)
 
             # Store in context and persistent storage

@@ -22,7 +22,8 @@ PIPELINE_STAGE_ORDER = tuple(stage.value for stage in STAGE_ORDER)
 DISCOVER_LAST_STAGE = _DISCOVER_LAST_STAGE.value
 
 # Accepted by pipeline/search request models. Careers@Gov is a delayed
-# dump adapter (opt-in via CAREERSATGOV_ENABLED).
+# dump adapter (opt-in via CAREERSATGOV_ENABLED). Company site is opt-in
+# via COMPANY_SITES_ENABLED.
 KNOWN_JOB_SOURCES = frozenset(
     {
         "linkedin",
@@ -30,6 +31,7 @@ KNOWN_JOB_SOURCES = frozenset(
         "mycareersfuture",
         "careersatgov",
         "jobstreet",
+        "company_site",
     }
 )
 
@@ -79,7 +81,7 @@ class PipelineStartRequest(BaseModel):
         default=None,
         description=(
             "Job sources (linkedin, jsearch, mycareersfuture, jobstreet, "
-            "careersatgov)"
+            "careersatgov, company_site)"
         ),
     )
 
@@ -204,7 +206,7 @@ class JobSearchRequest(BaseModel):
         default=None,
         description=(
             "Job sources (linkedin, jsearch, mycareersfuture, jobstreet, "
-            "careersatgov)"
+            "careersatgov, company_site)"
         ),
     )
     limit: int = Field(default=50, ge=1, le=200, description="Maximum results")

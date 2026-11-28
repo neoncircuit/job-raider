@@ -123,6 +123,7 @@ async def search_jobs(
         "mycareersfuture": JobSource.MYCAREERSFUTURE,
         "jobstreet": JobSource.JOBSTREET,
         "careersatgov": JobSource.CAREERSATGOV,
+        "company_site": JobSource.COMPANY_SITE,
     }
     source_names = request.sources or ["linkedin", "jsearch"]
     sources = [source_map[s] for s in source_names if s in source_map]

@@ -55,7 +55,13 @@ def _apply_method(source: str, already_applied: bool) -> str:
     """
     if already_applied:
         return "already_applied"
-    if source in {"jsearch", "mycareersfuture", "jobstreet", "careersatgov"}:
+    if source in {
+        "jsearch",
+        "mycareersfuture",
+        "jobstreet",
+        "careersatgov",
+        "company_site",
+    }:
         return "external_site"
     return "easy_apply"
 

@@ -19,6 +19,10 @@ from ..models.job_listing import JobListing, JobListingCollection, JobSource
 from ..utils.logger import Components, get_logger
 from .base import BaseScraper, SearchParams
 from .careersatgov_scraper import CareersAtGovScraper, careersatgov_enabled
+from .company_sites.company_sites_scraper import (
+    CompanySitesScraper,
+    company_sites_enabled,
+)
 from .jobstreet_scraper import JobStreetScraper, jobstreet_enabled
 from .jsearch_scraper import JSearchScraper
 from .linkedin_scraper import LinkedInScraper
@@ -43,6 +47,8 @@ def available_sources() -> List[JobSource]:
         sources.append(JobSource.JOBSTREET)
     if careersatgov_enabled():
         sources.append(JobSource.CAREERSATGOV)
+    if company_sites_enabled():
+        sources.append(JobSource.COMPANY_SITE)
     return sources
 
 
@@ -114,6 +120,7 @@ class ScraperManager:
             JobSource.MYCAREERSFUTURE: MyCareersFutureScraper,
             JobSource.JOBSTREET: JobStreetScraper,
             JobSource.CAREERSATGOV: CareersAtGovScraper,
+            JobSource.COMPANY_SITE: CompanySitesScraper,
         }
         self.scrapers: Dict[JobSource, BaseScraper] = {
             source: scraper_classes[source]() for source in available_sources()
@@ -132,7 +139,9 @@ class ScraperManager:
         Each keyword is its own search phrase ("python engineer" is one
         phrase), so each source is searched once for each keyword and the
         results are merged. A single search with all keywords would match
-        only postings that contain every keyword (often none).
+        only postings that contain every keyword (often none). Company-site
+        boards are read once for the call; each keyword thread filters that
+        read.
 
         Args:
             params: Search parameters
@@ -146,6 +155,34 @@ class ScraperManager:
         if sources is None:
             sources = list(self.scrapers.keys())
 
+        company_scraper = self.scrapers.get(JobSource.COMPANY_SITE)
+        share_company_run = (
+            isinstance(company_scraper, CompanySitesScraper)
+            and JobSource.COMPANY_SITE in sources
+        )
+        if share_company_run and isinstance(company_scraper, CompanySitesScraper):
+            company_scraper.begin_run(list(params.keywords))
+        try:
+            return self._collect_searches(params, sources)
+        finally:
+            if share_company_run and isinstance(company_scraper, CompanySitesScraper):
+                company_scraper.end_run()
+
+    def _collect_searches(
+        self,
+        params: SearchParams,
+        sources: List[JobSource],
+    ) -> JobListingCollection:
+        """
+        Run one search per keyword and source, then merge the listings.
+
+        Args:
+            params: Search parameters.
+            sources: Sources to search.
+
+        Returns:
+            Combined listings and per-search records.
+        """
         searches = keyword_searches(params)
         self.logger.info(
             f"Searching {len(sources)} sources x {len(searches)} keyword searches "

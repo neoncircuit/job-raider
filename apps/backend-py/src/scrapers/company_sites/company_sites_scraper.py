@@ -1,0 +1,413 @@
+"""
+Company-site source: read stored ATS boards and filter the jobs (step 3).
+
+The source is off unless ``COMPANY_SITES_ENABLED`` is a true value.
+One pipeline run reads each board once. Keyword threads filter that read.
+"""
+
+from __future__ import annotations
+
+import os
+import threading
+import time
+from dataclasses import dataclass
+from typing import Any, Callable
+
+import requests
+
+from ...models.job_listing import JobListing, JobListingCollection, JobSource
+from ..base import BaseScraper, SearchParams
+from .board_discovery import DiscoveryCap, discover_boards
+from .board_models import CompanySiteBoard
+from .board_store import DEFAULT_STORE_PATH, BoardStore
+from .filter_jobs import filter_company_site_jobs
+from .readers import read_board
+from .types import AtsProvider, FetchFn
+
+MAX_BOARDS_PER_RUN = 20
+MAX_REQUESTS_PER_RUN = 40
+REQUEST_DELAY_SECONDS = 1.0
+
+SleepFn = Callable[[float], None]
+SearchFn = Callable[[str], list[dict[str, str]]]
+
+
+def company_sites_enabled() -> bool:
+    """
+    Return whether the company-site source is enabled.
+
+    Returns:
+        True only when ``COMPANY_SITES_ENABLED`` is ``1``, ``true``, ``yes``,
+        or ``on``. The default is off.
+    """
+    raw = os.environ.get("COMPANY_SITES_ENABLED", "false").strip().lower()
+    return raw in {"1", "true", "yes", "on"}
+
+
+def _http_fetch(url: str) -> tuple[int, str]:
+    """
+    GET one public board URL.
+
+    Args:
+        url: Request URL.
+
+    Returns:
+        HTTP status and body text.
+    """
+    response = requests.get(url, timeout=20)
+    return response.status_code, response.text
+
+
+@dataclass
+class _BoardBatch:
+    """
+    Unfiltered rows from one board read.
+
+    Attributes:
+        provider: ATS provider id.
+        slug: Board slug.
+        listings: Listings before the keyword filter.
+        skipped_rows: Rows the reader skipped.
+        error: Read error, or None.
+    """
+
+    provider: str
+    slug: str
+    listings: list[JobListing]
+    skipped_rows: int
+    error: str | None
+
+
+@dataclass
+class _ReadPayload:
+    """
+    One shared board read for a pipeline run.
+
+    Attributes:
+        boards: Boards read in this run.
+        requests: HTTP calls counted for the run.
+    """
+
+    boards: list[_BoardBatch]
+    requests: int
+
+
+class _SharedRead:
+    """Board read shared by the keyword threads of one run."""
+
+    def __init__(self) -> None:
+        """Create an empty shared read."""
+        self.ready = threading.Event()
+        self.payload: _ReadPayload | None = None
+        self.error: BaseException | None = None
+
+
+class CompanySitesScraper(BaseScraper):
+    """
+    Read company ATS boards from the board store.
+
+    ``begin_run`` and ``end_run`` bracket one pipeline run. Keyword threads
+    inside that run share one board read. A direct ``search`` call is its
+    own run. Tests inject the store, fetch, and search function.
+    """
+
+    def __init__(
+        self,
+        *,
+        store: BoardStore | None = None,
+        fetch: FetchFn | None = None,
+        search_fn: SearchFn | None = None,
+        sleep: SleepFn | None = None,
+        max_boards: int = MAX_BOARDS_PER_RUN,
+        max_requests: int = MAX_REQUESTS_PER_RUN,
+        delay_s: float = REQUEST_DELAY_SECONDS,
+        **kwargs: Any,
+    ) -> None:
+        """
+        Create the scraper.
+
+        Args:
+            store: Board list. The default file is under ``data/``.
+            fetch: HTTP ``(url) -> (status, body)``. Default uses requests.
+            search_fn: Discovery search. Default is DuckDuckGo HTML search.
+            sleep: Delay between board requests.
+            max_boards: Boards read in one run.
+            max_requests: Board HTTP calls in one run.
+            delay_s: Seconds between board HTTP calls.
+            **kwargs: Forwarded to ``BaseScraper``.
+        """
+        kwargs.setdefault("rate_limit", delay_s)
+        super().__init__(**kwargs)
+        self._store = store if store is not None else BoardStore(DEFAULT_STORE_PATH)
+        self._fetch = fetch if fetch is not None else _http_fetch
+        self._search_fn = search_fn
+        self._sleep = sleep if sleep is not None else time.sleep
+        self._max_boards = max_boards
+        self._max_requests = max_requests
+        self._delay_s = delay_s
+        self._lock = threading.Lock()
+        self._run_depth = 0
+        self._shared: _SharedRead | None = None
+        self._discovered = False
+        self._requests = 0
+        self._run_keywords: list[str] | None = None
+
+    @property
+    def source_name(self) -> JobSource:
+        """Return the company-site source id."""
+        return JobSource.COMPANY_SITE
+
+    @property
+    def base_url(self) -> str:
+        """Return an empty base URL. Boards have their own hosts."""
+        return ""
+
+    def build_search_url(self, params: SearchParams) -> str:
+        """
+        Return an empty URL. This source does not use one search page.
+
+        Args:
+            params: Search parameters.
+
+        Returns:
+            An empty string.
+        """
+        del params
+        return ""
+
+    def parse_job_listings(self, html: str) -> list[JobListing]:
+        """
+        Return no listings. Parsing is done by the ATS readers.
+
+        Args:
+            html: Unused.
+
+        Returns:
+            An empty list.
+        """
+        del html
+        return []
+
+    def get_job_details(self, job_id: str) -> JobListing | None:
+        """
+        Return no extra detail. The board read is the listing.
+
+        Args:
+            job_id: Unused.
+
+        Returns:
+            None.
+        """
+        del job_id
+        return None
+
+    def begin_run(self, keywords: list[str] | None = None) -> None:
+        """
+        Open one pipeline run.
+
+        Keyword threads inside the run share one board read. The board cap,
+        the request cap, and discovery apply to the run.
+
+        Args:
+            keywords: Every keyword of the run. Discovery searches with all of
+                them; without them, it uses the keyword of the reading thread.
+
+        Returns:
+            None.
+        """
+        with self._lock:
+            self._run_depth += 1
+            if self._run_depth == 1:
+                self._shared = None
+                self._requests = 0
+                self._discovered = False
+                self._run_keywords = list(keywords) if keywords else None
+
+    def end_run(self) -> None:
+        """
+        Close one pipeline run and drop the shared board read.
+
+        Returns:
+            None.
+        """
+        with self._lock:
+            if self._run_depth > 0:
+                self._run_depth -= 1
+            if self._run_depth == 0:
+                self._shared = None
+                self._discovered = False
+                self._run_keywords = None
+
+    def search(self, params: SearchParams) -> JobListingCollection:
+        """
+        Read the oldest boards once per run and filter jobs for this keyword.
+
+        Args:
+            params: Keywords, location, and remote flag.
+
+        Returns:
+            Kept listings and per-board metadata.
+        """
+        shared, leader = self._claim_read()
+        if shared is None:
+            return self._filter_payload(self._read_boards(params), params)
+        if leader:
+            try:
+                shared.payload = self._read_boards(params)
+            except Exception as exc:
+                shared.error = exc
+                raise
+            finally:
+                shared.ready.set()
+        else:
+            shared.ready.wait()
+            if shared.error is not None:
+                raise shared.error
+        if shared.payload is None:
+            raise RuntimeError("company-site board read did not finish")
+        return self._filter_payload(shared.payload, params)
+
+    def _claim_read(self) -> tuple[_SharedRead | None, bool]:
+        """
+        Claim the shared board read, or start a standalone read.
+
+        Returns:
+            The shared read and whether this thread performs it. A standalone
+            search returns ``(None, True)``.
+        """
+        with self._lock:
+            if self._run_depth == 0:
+                self._discovered = False
+                self._requests = 0
+                return None, True
+            if self._shared is None:
+                self._shared = _SharedRead()
+                return self._shared, True
+            return self._shared, False
+
+    def _read_boards(self, params: SearchParams) -> _ReadPayload:
+        """
+        Discover once, then read boards up to the run caps.
+
+        Args:
+            params: Search parameters. Discovery uses these keywords.
+
+        Returns:
+            Unfiltered board rows and the request count.
+        """
+        self._requests = 0
+        self._maybe_discover(params)
+        batches: list[_BoardBatch] = []
+        for board in self._boards_to_read():
+            if self._requests >= self._max_requests:
+                break
+            result = read_board(
+                board.provider,
+                board.slug,
+                company=board.company,
+                fetch=self._limited_fetch,
+                **({"eu": board.eu} if board.provider == AtsProvider.LEVER else {}),
+            )
+            batches.append(
+                _BoardBatch(
+                    provider=board.provider.value,
+                    slug=board.slug,
+                    listings=result.listings,
+                    skipped_rows=result.skipped_rows,
+                    error=result.error,
+                )
+            )
+            if result.error is None:
+                self._store.mark_last_read(board.provider, board.slug)
+        return _ReadPayload(boards=batches, requests=self._requests)
+
+    def _filter_payload(
+        self, payload: _ReadPayload, params: SearchParams
+    ) -> JobListingCollection:
+        """
+        Apply the keyword and location filter to one shared read.
+
+        Args:
+            payload: Unfiltered board rows.
+            params: Keyword and location for this thread.
+
+        Returns:
+            Kept listings and per-board metadata.
+        """
+        kept: list[JobListing] = []
+        rows: list[dict[str, Any]] = []
+        for batch in payload.boards:
+            matched = filter_company_site_jobs(batch.listings, params)
+            kept.extend(matched)
+            rows.append(
+                {
+                    "provider": batch.provider,
+                    "slug": batch.slug,
+                    "count": len(matched),
+                    "skipped_rows": batch.skipped_rows,
+                    "error": batch.error,
+                }
+            )
+        return JobListingCollection(
+            listings=kept,
+            source=JobSource.COMPANY_SITE,
+            metadata={
+                "boards": rows,
+                "requests": payload.requests,
+                "totals": {"kept": len(kept), "boards_read": len(rows)},
+            },
+        )
+
+    def _maybe_discover(self, params: SearchParams) -> None:
+        """
+        Run discovery once per run.
+
+        Args:
+            params: Search parameters of the reading thread. The run keywords
+                from ``begin_run`` are used when they are known.
+        """
+        if self._discovered:
+            return
+        self._discovered = True
+        search = self._search_fn
+        if search is None:
+            from ...generation.company_mission_search import search_duckduckgo_html
+
+            search = search_duckduckgo_html
+        found = discover_boards(
+            self._run_keywords or list(params.keywords),
+            location=params.location or "Singapore",
+            search=search,
+            cap=DiscoveryCap(),
+        )
+        if found:
+            self._store.upsert_many(found)
+
+    def _boards_to_read(self) -> list[CompanySiteBoard]:
+        """Return boards with never-read rows first, then the oldest read."""
+        boards = self._store.list_boards()
+
+        def sort_key(board: CompanySiteBoard) -> tuple[int, str]:
+            if board.last_read_at is None:
+                return (0, board.added_at.isoformat())
+            return (1, board.last_read_at.isoformat())
+
+        boards.sort(key=sort_key)
+        return boards[: self._max_boards]
+
+    def _limited_fetch(self, url: str) -> tuple[int, str]:
+        """
+        Fetch one URL, count it, and wait between calls.
+
+        Args:
+            url: Request URL.
+
+        Returns:
+            Status and body. A cap hit returns HTTP 429 without a request.
+        """
+        if self._requests >= self._max_requests:
+            return 429, ""
+        if self._requests > 0 and self._delay_s > 0:
+            self._sleep(self._delay_s)
+        self._requests += 1
+        return self._fetch(url)

@@ -62,7 +62,7 @@ class TestGreenhouseReader:
         first = result.listings[0]
         assert first.title == "Backend Engineer"
         assert first.company == "Demo Co"
-        assert first.source == JobSource.OTHER
+        assert first.source == JobSource.COMPANY_SITE
         assert first.location == "Singapore"
         assert first.job_id.startswith("cs-greenhouse-demo-")
         assert first.metadata["ats_provider"] == "greenhouse"

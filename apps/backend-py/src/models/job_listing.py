@@ -137,6 +137,7 @@ class JobSource(str, Enum):
     MYCAREERSFUTURE = "mycareersfuture"
     JOBSTREET = "jobstreet"
     CAREERSATGOV = "careersatgov"
+    COMPANY_SITE = "company_site"
     MANUAL = "manual"
     OTHER = "other"
 

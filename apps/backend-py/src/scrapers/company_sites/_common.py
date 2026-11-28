@@ -235,7 +235,7 @@ def base_listing(
     work_mode: WorkMode | None = None,
 ) -> JobListing:
     """
-    Build a ``JobListing`` for a company-site ATS row (step 1 uses ``OTHER`` source).
+    Build a ``JobListing`` for a company-site ATS row.
 
     Args:
         provider: ATS name.
@@ -260,7 +260,7 @@ def base_listing(
         title=title.strip(),
         company=company.strip() or slug,
         job_id=make_job_id(provider, slug, native_id),
-        source=JobSource.OTHER,
+        source=JobSource.COMPANY_SITE,
         source_url=source_url,  # type: ignore[arg-type]
         location=location,
         work_mode=mode,

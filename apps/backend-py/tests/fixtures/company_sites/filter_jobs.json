@@ -1,0 +1,30 @@
+{
+  "keyword": "python",
+  "jobs": [
+    {"id": "sg-1", "title": "Python Engineer", "description": "Backend services", "location": "Singapore", "is_remote": false, "keep": true},
+    {"id": "sg-2", "title": "Backend Engineer", "description": "Python APIs", "location": "Singapore", "is_remote": false, "keep": true},
+    {"id": "sg-3", "title": "Python Developer", "description": "Web apps", "location": "Singapore", "is_remote": false, "keep": true},
+    {"id": "sg-4", "title": "Data Engineer", "description": "Python pipelines", "location": "Singapore", "is_remote": false, "keep": true},
+    {"id": "sg-5", "title": "Python Analyst", "description": "Reports", "location": "Singapore", "is_remote": false, "keep": true},
+    {"id": "sg-6", "title": "Platform Engineer", "description": "python tooling", "location": "Kallang, Singapore", "is_remote": false, "keep": true},
+    {"id": "sg-7", "title": "Python Engineer", "description": "Payments", "location": "Singapore", "is_remote": false, "keep": true},
+    {"id": "sg-8", "title": "ML Engineer", "description": "Python models", "location": "Singapore", "is_remote": false, "keep": true},
+    {"id": "sg-9", "title": "Python Engineer", "description": "Infra", "location": "Singapore", "is_remote": false, "keep": true},
+    {"id": "sg-10", "title": "Software Engineer", "description": "Strong python skills", "location": "Singapore", "is_remote": false, "keep": true},
+    {"id": "rm-1", "title": "Python Engineer", "description": "Remote team", "location": "United States", "is_remote": true, "keep": true},
+    {"id": "rm-2", "title": "Engineer", "description": "Python services", "location": "Germany", "is_remote": true, "keep": true},
+    {"id": "rm-3", "title": "Python Developer", "description": "Distributed", "location": "Remote", "is_remote": true, "keep": true},
+    {"id": "rm-4", "title": "Backend Engineer", "description": "python", "location": "Canada", "is_remote": true, "keep": true},
+    {"id": "rm-5", "title": "Python Engineer", "description": "Global", "location": "Australia", "is_remote": true, "keep": true},
+    {"id": "os-1", "title": "Python Engineer", "description": "London office", "location": "London, United Kingdom", "is_remote": false, "keep": false},
+    {"id": "os-2", "title": "Python Engineer", "description": "NYC", "location": "New York, United States", "is_remote": false, "keep": false},
+    {"id": "os-3", "title": "Python Developer", "description": "Paris", "location": "Paris, France", "is_remote": false, "keep": false},
+    {"id": "os-4", "title": "Python Engineer", "description": "Tokyo", "location": "Tokyo, Japan", "is_remote": false, "keep": false},
+    {"id": "os-5", "title": "Python Engineer", "description": "Sydney office", "location": "Sydney, Australia", "is_remote": false, "keep": false},
+    {"id": "kw-1", "title": "Java Engineer", "description": "Spring services", "location": "Singapore", "is_remote": false, "keep": false},
+    {"id": "kw-2", "title": "Designer", "description": "Visual design", "location": "Singapore", "is_remote": false, "keep": false},
+    {"id": "kw-3", "title": "Accountant", "description": "Ledgers", "location": "Singapore", "is_remote": false, "keep": false},
+    {"id": "kw-4", "title": "Nurse", "description": "Ward care", "location": "Singapore", "is_remote": false, "keep": false},
+    {"id": "kw-5", "title": "Sales Lead", "description": "Quota", "location": "Singapore", "is_remote": false, "keep": false}
+  ]
+}

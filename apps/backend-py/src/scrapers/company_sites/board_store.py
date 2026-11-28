@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import json
 import os
+import threading
+import uuid
 from collections.abc import Iterable
 from datetime import UTC, datetime
 from pathlib import Path
@@ -29,9 +31,13 @@ def _atomic_write(path: Path, content: str) -> None:
         content: UTF-8 text to write.
     """
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(path.name + ".tmp")
-    tmp.write_text(content, encoding="utf-8")
-    os.replace(tmp, path)
+    tmp = path.with_name(f"{path.name}.{uuid.uuid4().hex}.tmp")
+    try:
+        tmp.write_text(content, encoding="utf-8")
+        os.replace(tmp, path)
+    finally:
+        if tmp.exists():
+            tmp.unlink()
 
 
 def _quarantine_corrupt_store(path: Path) -> None:
@@ -65,6 +71,7 @@ class BoardStore:
     def __init__(self, path: Path | str = DEFAULT_STORE_PATH) -> None:
         self.path = Path(path)
         self._rows: dict[str, CompanySiteBoard] = {}
+        self._lock = threading.Lock()
         self._load()
 
     def _load(self) -> None:
@@ -103,7 +110,8 @@ class BoardStore:
         Returns:
             Boards sorted by key.
         """
-        return sorted(self._rows.values(), key=lambda b: b.key)
+        with self._lock:
+            return sorted(self._rows.values(), key=lambda b: b.key)
 
     def upsert(self, board: CompanySiteBoard) -> None:
         """
@@ -112,12 +120,13 @@ class BoardStore:
         Args:
             board: Row to add or merge.
         """
-        existing = self._rows.get(board.key)
-        if existing is None:
-            self._rows[board.key] = board
-        else:
-            self._rows[board.key] = merge_board(existing, board)
-        self._save()
+        with self._lock:
+            existing = self._rows.get(board.key)
+            if existing is None:
+                self._rows[board.key] = board
+            else:
+                self._rows[board.key] = merge_board(existing, board)
+            self._save()
 
     def upsert_many(self, boards: Iterable[CompanySiteBoard]) -> None:
         """
@@ -126,13 +135,14 @@ class BoardStore:
         Args:
             boards: Rows to merge.
         """
-        for board in boards:
-            existing = self._rows.get(board.key)
-            if existing is None:
-                self._rows[board.key] = board
-            else:
-                self._rows[board.key] = merge_board(existing, board)
-        self._save()
+        with self._lock:
+            for board in boards:
+                existing = self._rows.get(board.key)
+                if existing is None:
+                    self._rows[board.key] = board
+                else:
+                    self._rows[board.key] = merge_board(existing, board)
+            self._save()
 
     def mark_last_read(
         self, provider: AtsProvider, slug: str, when: datetime | None = None
@@ -148,21 +158,22 @@ class BoardStore:
         Returns:
             True when the board existed and was updated.
         """
-        key = board_key(provider, slug)
-        row = self._rows.get(key)
-        if row is None:
-            return False
-        ts = when or datetime.now(tz=UTC)
-        self._rows[key] = CompanySiteBoard(
-            provider=row.provider,
-            slug=row.slug,
-            company=row.company,
-            source=row.source,
-            added_at=row.added_at,
-            last_read_at=ts,
-            source_url=row.source_url,
-            discovered_keyword=row.discovered_keyword,
-            eu=row.eu,
-        )
-        self._save()
-        return True
+        with self._lock:
+            key = board_key(provider, slug)
+            row = self._rows.get(key)
+            if row is None:
+                return False
+            ts = when or datetime.now(tz=UTC)
+            self._rows[key] = CompanySiteBoard(
+                provider=row.provider,
+                slug=row.slug,
+                company=row.company,
+                source=row.source,
+                added_at=row.added_at,
+                last_read_at=ts,
+                source_url=row.source_url,
+                discovered_keyword=row.discovered_keyword,
+                eu=row.eu,
+            )
+            self._save()
+            return True
