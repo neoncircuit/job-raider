@@ -14,6 +14,20 @@ Each reader was checked against the provider's public documentation before code.
 | SmartRecruiters | `GET https://api.smartrecruiters.com/v1/companies/{companyIdentifier}/postings?limit=100&offset={offset}` | https://developers.smartrecruiters.com/docs/endpoints |
 | Workable | `GET https://apply.workable.com/api/v1/widget/accounts/{slug}?details=true` | Workable career-site widget API (public JSON) |
 
+## Step 5: posting text in list replies (2026-11-29)
+
+Live check 1 showed Lever list rows carry more than the introduction field. Each reader uses the fullest text the documented list endpoint returns:
+
+| Provider | List reply fields used for description |
+| --- | --- |
+| Greenhouse | `content` with `?content=true` (unchanged) |
+| Lever | `descriptionPlain` or `description`, then each `lists` item (`text` plus `content`), then `additionalPlain` or `additional` |
+| Ashby | `descriptionPlain`, else `descriptionHtml` (unchanged) |
+| Workable | `description` with `?details=true` (unchanged) |
+| SmartRecruiters | No description on the list endpoint (title only; unchanged) |
+
+Lever field order matches https://github.com/lever/postings-api (list posting object).
+
 ```mermaid
 flowchart LR
   S[Board slug and provider] --> R[read_board]

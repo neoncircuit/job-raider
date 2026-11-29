@@ -21,6 +21,51 @@ API_BASE = "https://api.lever.co/v0/postings"
 PAGE_SIZE = 100
 
 
+def lever_posting_description(row: dict[str, object]) -> str:
+    """
+    Build full posting text from a Lever list reply row.
+
+    The list endpoint includes ``description``, structured ``lists``, and
+    ``additional`` sections. All are kept in order for keyword search.
+
+    Args:
+        row: One posting object from the Lever JSON array.
+
+    Returns:
+        Plain text for the job description field.
+    """
+    parts: list[str] = []
+    main = row.get("descriptionPlain") or row.get("description")
+    if main:
+        intro = html_to_text(str(main))
+        if intro:
+            parts.append(intro)
+    lists = row.get("lists")
+    if isinstance(lists, list):
+        for item in lists:
+            if not isinstance(item, dict):
+                continue
+            heading = item.get("text")
+            content = item.get("content")
+            block_parts: list[str] = []
+            if heading:
+                heading_text = html_to_text(str(heading))
+                if heading_text:
+                    block_parts.append(heading_text)
+            if content:
+                body_text = html_to_text(str(content))
+                if body_text:
+                    block_parts.append(body_text)
+            if block_parts:
+                parts.append("\n".join(block_parts))
+    additional = row.get("additionalPlain") or row.get("additional")
+    if additional:
+        footer = html_to_text(str(additional))
+        if footer:
+            parts.append(footer)
+    return "\n\n".join(part for part in parts if part.strip())
+
+
 def read_board(
     slug: str,
     *,
@@ -77,11 +122,7 @@ def read_board(
                     location = ", ".join(str(x) for x in all_locs)
             workplace = str(row.get("workplaceType") or "").lower()
             is_remote = workplace == "remote"
-            desc = html_to_text(
-                row.get("description")
-                or row.get("descriptionPlain")
-                or row.get("lists")
-            )
+            desc = lever_posting_description(row)
             if append_listing(
                 listings,
                 provider=AtsProvider.LEVER,

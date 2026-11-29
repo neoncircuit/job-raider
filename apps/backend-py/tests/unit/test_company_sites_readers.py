@@ -114,6 +114,20 @@ class TestLeverReader:
         assert result.listings[1].is_remote is True
         assert result.listings[1].work_mode == WorkMode.REMOTE
 
+    def test_includes_lists_and_additional_in_description(self) -> None:
+        """List reply text includes responsibilities and additional sections."""
+        body = _load("lever_postings.json")
+        result = read_board(
+            AtsProvider.LEVER,
+            "demo",
+            company="Demo Co",
+            fetch=_map_fetch({self.URL: (200, body)}),
+        )
+        description = result.listings[0].description or ""
+        assert "Ship features for our platform." in description
+        assert "Build APIs and platform services." in description
+        assert "We offer flexible hours." in description
+
     @pytest.mark.parametrize(
         "status,body,expected_substr",
         [

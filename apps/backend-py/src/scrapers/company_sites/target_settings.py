@@ -30,6 +30,9 @@ from .board_targets import target_board_from_url
 
 UNSUPPORTED_LINK = "not a supported job board link"
 
+# Short names or slugs use exact or prefix-with-separator match only.
+SLUG_MATCH_MIN_LEN_FOR_CONTAINS = 5
+
 
 def open_board_store() -> BoardStore:
     """
@@ -70,21 +73,51 @@ def _normalize_slug_piece(value: str) -> str:
     return re.sub(r"[^a-z0-9]", "", value.lower())
 
 
+def _slug_prefix_with_separator(raw_slug: str, name: str) -> bool:
+    """
+    Return whether the raw slug starts with the name and a separator.
+
+    Args:
+        raw_slug: Board slug as stored on the careers site.
+        name: Name the user typed.
+
+    Returns:
+        True for prefixes such as ``ncs-group`` for the name ``NCS``.
+    """
+    raw = raw_slug.strip().lower()
+    name_lower = name.strip().lower()
+    if not raw.startswith(name_lower):
+        return False
+    if len(raw) == len(name_lower):
+        return True
+    return raw[len(name_lower)] in "-_."
+
+
 def slug_matches_company_name(slug: str, name: str) -> bool:
     """
     Return whether a board slug plausibly matches the typed company name.
+
+    Names or slugs shorter than five characters after normalization accept
+    only an exact match or a slug prefix followed by ``-``, ``_``, or ``.``.
 
     Args:
         slug: ATS board slug.
         name: Name the user typed.
 
     Returns:
-        True when normalized forms are equal or one contains the other.
+        True when the slug matches under the short or long name rules.
     """
     left = _normalize_slug_piece(slug)
     right = _normalize_slug_piece(name)
     if not left or not right:
         return False
+    if (
+        len(left) < SLUG_MATCH_MIN_LEN_FOR_CONTAINS
+        or len(right) < SLUG_MATCH_MIN_LEN_FOR_CONTAINS
+    ):
+        if left == right:
+            return True
+        return _slug_prefix_with_separator(slug, name)
     return left == right or left in right or right in left
 
 

@@ -216,6 +216,12 @@ class ScraperManager:
                     collection = future.result(timeout=120)
                     all_listings.extend(collection.listings)
                     record["count"] = len(collection.listings)
+                    meta = collection.metadata or {}
+                    if source == JobSource.COMPANY_SITE:
+                        if "boards" in meta:
+                            record["boards"] = meta["boards"]
+                        if "requests" in meta:
+                            record["requests"] = meta["requests"]
                     self.logger.info(
                         f"{source.value} [{keyword}]: found "
                         f"{len(collection.listings)} listings"

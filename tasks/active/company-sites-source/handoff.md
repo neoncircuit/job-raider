@@ -680,3 +680,137 @@ flowchart LR
 **Known limits (not blocking):**
 - A very short name can match a longer slug (for example "Sea" matches `seatgeek`), because the rule accepts one name inside the other.
 - The Settings PUT route still loads and saves without the new lock. Its window has no network call, so the risk is small.
+
+## Live check 1 (2026-11-29, `run_79aeebbf9dd2`)
+
+**Settings (checked against the run record):** mode discover; sources `company_site` only; keywords "Computer Science Graduate", "AI Systems", "Backend Development"; location Singapore; Min Score 50 with fresh graduate scoring on; Max Jobs 10. The run completed in 9 seconds with 0 jobs and no errors.
+
+**Target names:** ShopBack found on Lever (`shopback-2`, 2 searches). Hudson River Trading not found (5 searches). DBS Bank waiting at host index 3 (3 searches). 10 searches in total, equal to the cap. The other 7 names are waiting.
+
+**Why 0 jobs (probe on the live Lever board):** the board gave 61 rows, 16 in Singapore. The Singapore roles are business, marketing, and analyst roles. With the full posting text, none contains the three keywords, as phrases or as all words. So 0 is the correct result for this board.
+
+```mermaid
+flowchart LR
+    T[10 names] --> S[10 searches: ShopBack found]
+    S --> R[read shopback-2: 61 rows]
+    R --> L[Singapore: 16 rows]
+    L --> K[keyword filter: 0 rows]
+```
+
+### Findings for a fix step
+1. **The Lever reader drops most of the posting text.** It reads `description` only (the company introduction, about 1,000 characters). `lists` (responsibilities and requirements) and `additional` are dropped. With them, the text is about 3,500 characters. The keyword filter, the scoring, and the letter writer see only the introduction. Check the other four readers for the same gap.
+2. **The scrape stage does not keep the per-board metadata.** `CompanySitesScraper` returns `boards`, `requests`, and `totals`, but the run record shows only per-keyword counts. Step 3 required per-board counts and errors in the scrape stage metadata. The 0-job cause needed a manual probe.
+3. **Target names use the whole discovery cap.** Names are searched before keywords, so a list of 10 names leaves no keyword discovery for several runs. Consider a share of the cap for keywords.
+4. **Short names can match the wrong board** (for example "NCS", "HTX", "UOB"), because the slug rule accepts one string inside the other.
+5. **The keyword filter needs the whole phrase.** It made no difference on this board, but a phrase such as "Computer Science Graduate" is rare word for word. Decide with data from more boards.
+
+## Brief: Step 5 fixes from live check 1 (2026-11-29)
+
+**State:** Steps 1 to 4 are on `main` and pushed (step 4: commit f00b6ba, CI run 46225179910 passed). Live check 1 is above. Fix findings 1 to 4. Do not change finding 5 (the phrase rule) in this step. Do not write `docs/usage.md` yet.
+
+```mermaid
+flowchart TD
+    R[Board reader: full posting text] --> F[Keyword and location filter]
+    F --> M[Search record keeps per-board rows]
+    C[Discovery cap 10] --> N[Target names: at most 6]
+    C --> K[Keyword discovery: the rest, at least 4]
+    N --> X[Slug match: stricter for short names]
+```
+
+### Scope
+1. **Lever full text.** In `readers/lever.py`, build the description from `description` (or `descriptionPlain`), then each item in `lists` (its `text` as a heading, then its `content`), then `additional` (or `additionalPlain`). Keep the order. Confirm the field names in the Lever postings API documentation and record the link in `notes.md`. Check the other four readers against their documentation for the same gap:
+   - Greenhouse `content` with `content=true`;
+   - Ashby `descriptionPlain` or `descriptionHtml`;
+   - Workable with `details=true`;
+   - SmartRecruiters has no description on the list endpoint. Keep it as it is (title only) and do not add per-job requests.
+   Update the reader fixtures so a test fails when `lists` or `additional` is dropped.
+2. **Per-board metadata in the run record.** `ScraperManager.search_all` (`src/scrapers/manager.py`, the `records` list) keeps only `source`, `keyword`, `count`, and `error`. For `company_site` search records, also keep the collection metadata `boards` (provider, slug, count, skipped_rows, error) and `requests`. `stages_collect.py` copies `searches` into the scrape stage metadata, so the run record then shows them. Other sources stay as they are. Test: a manager search with a fake company-site scraper gives a search record with `boards` and `requests`.
+3. **A share of the discovery cap for keywords.** In `_maybe_discover` (`company_sites_scraper.py`), target names may use at most `ceil(0.6 * cap)` searches (6 of 10). Keyword discovery gets the rest. If no names are waiting, keywords get the full cap. If there are no run keywords, names may use the full cap. Use a named constant. Tests: 10 waiting names leave 4 searches for keywords; 0 waiting names give keywords 10; a name paused by the share continues at its `next_host_index` in the next run.
+4. **Stricter slug match for short names.** In `slug_matches_company_name` (`target_settings.py`): when the normalized name or slug is shorter than 5 characters, accept only an exact match, or a slug that starts with the name followed by a separator in the raw slug (for example `ncs-group` or `uob_careers` for "NCS" or "UOB"). Otherwise keep the current rule. Use a named constant. Tests: "NCS" does not match `lincsgroup`; "NCS" matches `ncs` and `ncs-group`; "ShopBack" still matches `shopback-2`; "Hudson River Trading" still matches `hudsonrivertrading`.
+
+### Decision rules
+- R1 and R2 tests stay green. Each reader keeps returning 0 jobs and an error for a malformed reply.
+- R5: dry run stays the default. Nothing submits a form.
+- No new network calls: the Lever change uses fields already in the list reply.
+
+### Workflow
+- Scratch clone from `main` at f00b6ba with its own `.venv` and `node_modules`. Do not build on the `main` working tree.
+- Red tests first, `--maxfail=100`. Record the count of new tests that failed before the code.
+- Full checks: backend black, ruff, mypy gate (0 new; never `--update`), full pytest. This step should change no frontend code. If it does, run eslint, tsc, vitest, prettier, and build with `. ~/.nvm/nvm.sh`.
+- Never read `apps/backend-py/.env`, `apps/frontend-ts/.env.local`, `user_settings.json`, or any `data/` folder contents.
+- No commit and no push. Add "Agent report: Step 5 fixes" below this brief, with the apply set.
+
+## Agent report: Step 5 fixes (2026-11-29)
+
+**Status:** Built on scratch clone from `main` at f00b6ba. **Not committed. Not pushed.** Finding 5 (phrase keyword rule) is unchanged. `docs/usage.md` is not written.
+
+### Red tests first
+
+Eleven new tests were added before the code (`test_includes_lists_and_additional_in_description`, `test_company_sites_live_fixes.py`).
+
+On `f00b6ba` without the fixes (`pytest --maxfail=100` on those tests): **11 failed, 0 passed**. Failures: Lever text omitted `lists` and `additional`; search records had no `boards` or `requests`; ten waiting names used all 10 discovery searches (no keyword budget); short-name slug checks; pause-at-share behavior.
+
+After the fixes: **2690** backend tests pass (full suite).
+
+### What changed
+
+| Finding | Change |
+| --- | --- |
+| 1 Lever full text | `lever_posting_description()` builds text from intro, each `lists` block, and `additional`. Other readers checked against docs; only Lever needed a change. SmartRecruiters stays title-only. |
+| 2 Run metadata | `ScraperManager._collect_searches` copies `boards` and `requests` from company-site collection metadata into each search record. |
+| 3 Discovery cap share | `NAME_DISCOVERY_CAP_FRACTION = 0.6` and `name_discovery_search_budget()`. Names use at most 6 of 10 searches when run keywords exist; keywords get the rest. No keywords: names may use 10. |
+| 4 Short slug match | `SLUG_MATCH_MIN_LEN_FOR_CONTAINS = 5`. Below 5: exact match or slug prefix plus `-`, `_`, or `.`. Longer names keep the contains rule. |
+
+```mermaid
+flowchart LR
+    L[Lever lists + additional] --> D[JobListing description]
+    M[Scrape metadata] --> R[search record boards]
+    C[Cap 10] --> N[Names up to 6]
+    C --> K[Keywords 4+]
+    S[Short name] --> X[Exact or prefix match]
+```
+
+### Checks on the scratch clone
+
+| Check | Result |
+| --- | --- |
+| black, ruff (CI paths) | pass |
+| mypy gate | 177 known, 0 new; baseline not updated |
+| full backend pytest | **2690 passed**, 1 warning |
+| frontend | not run (no frontend files changed) |
+
+### Apply set (when the user says yes)
+
+Copy from the scratch clone onto `main`, then commit with a `feat:` message. Do not push unless approved separately.
+
+- `apps/backend-py/src/scrapers/company_sites/readers/lever.py`
+- `apps/backend-py/src/scrapers/company_sites/company_sites_scraper.py`
+- `apps/backend-py/src/scrapers/company_sites/target_settings.py`
+- `apps/backend-py/src/scrapers/manager.py`
+- `apps/backend-py/tests/fixtures/company_sites/lever_postings.json`
+- `apps/backend-py/tests/unit/test_company_sites_readers.py`
+- `apps/backend-py/tests/unit/test_company_sites_live_fixes.py`
+- `tasks/active/company-sites-source/notes.md`
+- this `handoff.md` section
+
+## Review: Step 5 fixes (2026-11-29)
+
+**Result:** Ready to apply. Findings 1 to 4 are fixed.
+
+- **Lever text:** the live `shopback-2` board through the new reader gives descriptions of 2,743 to 6,515 characters (median 4,057), up from about 1,000. Both list sections of the sample posting ("What You'll Own", "Essentials to Succeed") are in the text.
+- **Cap share:** `name_discovery_search_budget(10)` gives 6 with run keywords and 10 without.
+- **Short names:**
+  - "NCS" matches `ncs` and `ncs-group`, and does not match `lincsgroup` or `ncsgroup`;
+  - "UOB" and "PwC" match only the exact slug;
+  - "ShopBack" still matches `shopback-2`, and "Hudson River Trading" still matches `hudsonrivertrading`.
+- **Run record:** company-site search records carry `boards` and `requests`.
+- **Full backend checks on the clone:** black, ruff, mypy gate (177 known, 0 new), pytest 2690 passed. No frontend file changed.
+
+```mermaid
+flowchart LR
+    F[Findings 1 to 4] --> C[Fixes on the clone]
+    C --> P[Live Lever probe and full checks pass]
+    P --> A[Apply after Yes, apply it]
+```
+
+**Known limit (not blocking):** all keyword threads share one board read, so each company-site search record repeats the same `requests` value. Do not add the values across records.

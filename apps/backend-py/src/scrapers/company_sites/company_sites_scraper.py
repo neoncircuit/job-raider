@@ -8,6 +8,7 @@ One pipeline run reads each board once. Keyword threads filter that read.
 
 from __future__ import annotations
 
+import math
 import os
 import threading
 import time
@@ -28,9 +29,29 @@ from .types import AtsProvider, FetchFn
 MAX_BOARDS_PER_RUN = 20
 MAX_REQUESTS_PER_RUN = 40
 REQUEST_DELAY_SECONDS = 1.0
+NAME_DISCOVERY_CAP_FRACTION = 0.6
 
 SleepFn = Callable[[float], None]
 SearchFn = Callable[[str], list[dict[str, str]]]
+
+
+def name_discovery_search_budget(total: int, *, has_run_keywords: bool) -> int:
+    """
+    Return how many discovery searches target names may use this run.
+
+    When the run has pipeline keywords, names may use at most 60 percent of
+    the cap (for example 6 of 10). With no keywords, names may use the cap.
+
+    Args:
+        total: Per-run discovery search cap.
+        has_run_keywords: True when keyword discovery will run afterward.
+
+    Returns:
+        Maximum searches for ``resolve_waiting_names``.
+    """
+    if not has_run_keywords:
+        return total
+    return math.ceil(NAME_DISCOVERY_CAP_FRACTION * total)
 
 
 def company_sites_enabled() -> bool:
@@ -386,12 +407,17 @@ class CompanySitesScraper(BaseScraper):
 
         cap = DiscoveryCap()
         location = params.location or "Singapore"
+        run_keywords = self._run_keywords or list(params.keywords)
+        name_budget = name_discovery_search_budget(
+            cap.max_searches,
+            has_run_keywords=bool(run_keywords),
+        )
         used = resolve_waiting_names(
             search=search,
             location=location,
             store=self._store,
             settings_store=get_storage(),
-            max_searches=cap.max_searches,
+            max_searches=name_budget,
         )
         remaining = cap.max_searches - used
         if remaining <= 0:
