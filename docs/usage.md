@@ -920,6 +920,108 @@ When the job already shows **Applied**, job detail does not show **Find company 
 - Recommended defaults remain `qwen2.5:3b` and `qwen2.5:7b`; any installed model may be saved as your default
 - Local cover letters are drafted with `qwen2.5:7b` by default (see the 2026-11-05 entry of `docs/decision-log.md`). A saved Settings route wins over the default. Close other GPU-heavy apps before you write letters: `qwen2.5:7b` needs about 5 GB, and a guard moves the work to the CPU when the GPU is 90% full. Enable **Review & rewrite** on the Cover Letter page for one critique and rewrite pass; it improves structure. Do not use `qwen3.5:9b` or other models above 7B on hosts with GPU IRQL / StoreMI instability; compare writer models one at a time with `main.py eval writer` (see "Writer Model Comparison").
 
+### Company career sites as a job source
+
+The **Company site** source reads jobs directly from company job boards. It is a pipeline source, as LinkedIn and MyCareersFuture are. It is not the same as **Find company site**: that button finds the apply page for a job that you already have. This source adds new jobs.
+
+The source reads public job boards on five services: Greenhouse, Lever, Ashby, SmartRecruiters, and Workable. It does not sign in. It does not submit a form. Many large employers use other systems (for example Workday, Oracle, or their own sites). The source cannot read those boards.
+
+```mermaid
+flowchart TD
+    Settings["Settings: turn on Company career sites"] --> Targets["Add target companies: names or board links"]
+    Targets --> Save["Save Settings"]
+    Save --> Link["A board link: stored at once, no search"]
+    Save --> Name["A name: waiting for the next run"]
+    Run["Pipeline run with Company site selected"] --> Names["Search for waiting names: up to 6 searches"]
+    Names --> Keywords["Search with your keywords: the remaining searches"]
+    Keywords --> Read["Read known boards: up to 20 boards, 40 requests"]
+    Link --> Read
+    Read --> Filter["Keep jobs that match a keyword and Singapore"]
+    Filter --> Jobs["Jobs page: badge Company site"]
+    Names -.->|search blocked| Stop["Stop searching for this run. Names stay waiting."]
+    Keywords -.->|search blocked| Stop
+```
+
+#### Turn the source on
+
+1. Open **Settings**.
+2. In the **Company career sites** card, turn on the switch **Company career sites**. The switch is off by default.
+3. Click **Save Settings**.
+4. On the **Pipeline** page, open **Sources**. Select **Company site**.
+
+The switch controls only this source. The **Company site search** switch in the **Cost Limits** card controls **Find company site**.
+
+If **Company site** is not in the **Sources** menu after you turn on the switch, the backend `.env` file can override the switch. Make sure that `COMPANY_SITES_ENABLED` is not set to `false`.
+
+#### Target companies
+
+Write one company per line in **Target companies**. Each line is a company name or a board link.
+
+- **Board link.** Use a link on one of these hosts: `boards.greenhouse.io`, `job-boards.greenhouse.io`, `jobs.lever.co`, `jobs.eu.lever.co`, `jobs.ashbyhq.com`, `careers.smartrecruiters.com`, `jobs.smartrecruiters.com`, or `apply.workable.com`. The app stores the board when you save. It does not search the web for a link.
+- **Company name.** The app searches for the board at the start of the next pipeline run. Write the full name. A short name of fewer than five letters, such as "NCS", matches only a board with exactly that name, or a board name that starts with it and a separator (for example `ncs-group`).
+
+Do not write the names of the five services (for example "Greenhouse"). The app searches all five services for each name.
+
+Under the list, each line shows its state:
+
+| State | Meaning |
+|---|---|
+| board found (provider and board name) | The app found a board. Pipeline runs read it. |
+| waiting for the next run | The app has not finished the search for this name. |
+| no board found | The app searched all five services and found no matching board. |
+| not a supported job board link | The link is not on one of the hosts above. |
+
+The app does not search again for a name that shows **no board found**. To search again, remove the line, click **Save Settings**, then add the line again and save.
+
+When you remove a line, the board that the app found stays in the board list. Pipeline runs continue to read it.
+
+#### Search limits
+
+Each pipeline run can do 10 web searches for boards:
+
+- Target names can use up to 6 searches. Each name can use up to 5 searches (one for each service). The search stops at the first service that has a matching board.
+- Your pipeline keywords use the remaining searches to find more boards.
+- When no names are waiting, the keywords can use all 10 searches.
+
+A long list of names can need several runs. A name that is not complete at the end of a run continues at the next service in the next run.
+
+Each run then reads up to 20 known boards, with up to 40 requests and a delay of one second between requests.
+
+#### Which jobs the source keeps
+
+The source keeps a job when both of these are true:
+
+- A pipeline keyword is in the job title or description as a whole phrase. For example, the keyword "Backend Development" does not match a job that has only "backend".
+- The job location is in Singapore, or the job is remote and your profile allows remote work.
+
+SmartRecruiters boards do not give a job description in their list. For those boards, the source checks the title only.
+
+A company-site job and the same job on MyCareersFuture become one job after the deduplicate stage.
+
+On the **Jobs** page, a job from this source has the badge **Company site**. In job detail, the apply button is **Apply on company site**. **Find company site** is not shown for these jobs.
+
+#### Blocked searches
+
+The board searches use DuckDuckGo. DuckDuckGo can block automated searches for some hours. When it blocks a search:
+
+- The run stops all board searches for that run.
+- A name that was in progress stays **waiting** at the same service.
+- The run continues and reads the boards that are already known.
+- The run record shows the error under `discovery` in the scrape stage.
+
+The app does not try to get past the block. Wait some hours, then run the pipeline again.
+
+**Find company site** and the company research for cover letters use the same search. During a block, they show a search error.
+
+#### Troubleshooting
+
+| What you see | Check |
+|---|---|
+| **Company site** is not in **Sources** | The switch is on and saved. `COMPANY_SITES_ENABLED` in the backend `.env` is not `false`. |
+| The run finds 0 company-site jobs | Open the run record. In the scrape stage, each company-site search lists the boards it read, with a count and an error for each board. A count of 0 with no error means that the board had no job that matched your keywords in Singapore. |
+| All names stay **waiting** | The run record shows a `discovery` error. Searches were blocked. Wait some hours. |
+| A name shows the wrong board | Remove the line and add the full company name or a board link. |
+
 ### Logs page
 
 The **Logs** page (sidebar, between Metrics and Settings) shows the recent API log records. The API keeps the last 2000 records at INFO level or higher in memory. The API removes secrets from each record before it keeps it: values of environment variables with KEY, TOKEN, SECRET, PASSWORD, or DSN in the name, and known API key patterns. The buffer clears when the API restarts. Use `docker compose logs` for older records.
