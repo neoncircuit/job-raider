@@ -27,7 +27,12 @@ import { formatDate, formatSalaryRange } from "@/lib/utils/format";
 import { JobDescriptionBody } from "@/components/jobs/job-description-body";
 import { CompanySiteAction } from "@/components/jobs/company-site-action";
 import { ApplicationFiles } from "@/components/jobs/application-files";
-import { SOURCE_COLORS, STATUS_COLORS } from "@/lib/utils/constants";
+import {
+  SOURCE_COLORS,
+  STATUS_COLORS,
+  applyOnLabel,
+  sourceLabel,
+} from "@/lib/utils/constants";
 import { toast } from "sonner";
 import type { JobListing } from "@/lib/types/api";
 import {
@@ -153,7 +158,9 @@ export function JobDetail({
 
           {/* Job metadata badges */}
           <div className="flex flex-wrap gap-2">
-            <Badge className={cn("text-xs", sourceColor)}>{job.source}</Badge>
+            <Badge className={cn("text-xs", sourceColor)}>
+              {sourceLabel(job.source)}
+            </Badge>
 
             {alreadyTracked && (
               <Badge className="text-xs bg-success text-success-foreground">
@@ -509,16 +516,7 @@ export function JobDetail({
                 className="flex-1"
               >
                 <Button size="sm" className="w-full">
-                  Apply on{" "}
-                  {job.source === "jsearch"
-                    ? "Job Board"
-                    : job.source === "mycareersfuture"
-                      ? "MyCareersFuture"
-                      : job.source === "jobstreet"
-                        ? "JobStreet"
-                        : job.source === "careersatgov"
-                          ? "Careers@Gov"
-                          : job.source}
+                  {applyOnLabel(job.source)}
                 </Button>
               </a>
               <Button size="sm" variant="outline" onClick={handleCopyLink}>
@@ -530,7 +528,9 @@ export function JobDetail({
               Simulate Apply
             </Button>
           )}
-          {!alreadyTracked && <CompanySiteAction job={job} />}
+          {!alreadyTracked && job.source !== "company_site" && (
+            <CompanySiteAction job={job} />
+          )}
           <Button size="sm" variant="outline" onClick={onSave}>
             {isSaved ? "Unsave" : "Save"}
           </Button>

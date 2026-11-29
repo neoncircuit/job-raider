@@ -7,7 +7,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod/v4";
 import { toast } from "sonner";
 import { settingsApi } from "@/lib/api/settings";
-import type { AppSettings } from "@/lib/types/api";
+import type { AppSettings, CompanySiteTargetEntry } from "@/lib/types/api";
 import {
   RECOMMENDED_OLLAMA_LARGE,
   RECOMMENDED_OLLAMA_SMALL,
@@ -55,6 +55,25 @@ function ollamaOptionLabel(
   return notes.length > 0 ? `${name} (${notes.join(", ")})` : name;
 }
 
+/**
+ * The state sentence for one saved target company.
+ *
+ * @param row - A target from the settings reply.
+ * @returns The state text shown under the list.
+ */
+function companySiteTargetState(row: CompanySiteTargetEntry): string {
+  if (row.message) return row.message;
+  if (row.status === "unsupported") return "not a supported job board link";
+  if (row.status === "not_found") return "no board found";
+  if (row.status === "found") {
+    if (row.provider && row.slug) {
+      return `board found (${row.provider} ${row.slug})`;
+    }
+    return "board found";
+  }
+  return "waiting for the next run";
+}
+
 // ── Schema ────────────────────────────────────────────────────────────────────
 
 const schema = z.object({
@@ -82,6 +101,10 @@ const schema = z.object({
   }),
   hardware: z.object({
     vram_headroom_percent: z.number().int().min(30).max(100),
+  }),
+  sources: z.object({
+    company_sites_enabled: z.boolean(),
+    target_text: z.string(),
   }),
 });
 
@@ -150,8 +173,49 @@ function SettingsForm({
       hardware: {
         vram_headroom_percent: initial.hardware?.vram_headroom_percent ?? 75,
       },
+      sources: {
+        company_sites_enabled: initial.sources?.company_sites_enabled ?? false,
+        target_text: (initial.sources?.company_site_targets ?? [])
+          .map((row) => row.text)
+          .join("\n"),
+      },
     },
   });
+
+  const savedTargets = initial.sources?.company_site_targets ?? [];
+
+  /**
+   * Build the settings body for save and validate.
+   *
+   * A reply with no sources section stays off and has no targets.
+   *
+   * @param values - Current form values.
+   * @returns Settings for the API.
+   */
+  const toSavedSettings = (values: FormValues): AppSettings => {
+    const lines = values.sources.target_text
+      .split("\n")
+      .map((line) => line.trim())
+      .filter((line) => line.length > 0);
+    const company_site_targets = lines.map((text) => {
+      const match = savedTargets.find((row) => row.text === text);
+      return match ? { ...match, text } : { text };
+    });
+    const { sources, ...rest } = values;
+    return applyOllamaTierModelsLocally(
+      {
+        ...initial,
+        routing,
+        ...rest,
+        sources: {
+          company_sites_enabled: sources.company_sites_enabled,
+          company_site_targets,
+        },
+      },
+      smallModel,
+      largeModel,
+    );
+  };
 
   const { data: models } = useQuery({
     queryKey: ["settings-models"],
@@ -188,14 +252,8 @@ function SettingsForm({
   };
 
   const save = useMutation({
-    mutationFn: (values: FormValues) => {
-      const withTiers = applyOllamaTierModelsLocally(
-        { ...initial, routing, ...values },
-        smallModel,
-        largeModel,
-      );
-      return settingsApi.update(withTiers);
-    },
+    mutationFn: (values: FormValues) =>
+      settingsApi.update(toSavedSettings(values)),
     onSuccess: (settings) => {
       replaceFormValues(settings);
       qc.invalidateQueries({ queryKey: ["settings"] });
@@ -229,14 +287,8 @@ function SettingsForm({
   });
 
   const validate = useMutation({
-    mutationFn: (values: FormValues) => {
-      const withTiers = applyOllamaTierModelsLocally(
-        { ...initial, routing, ...values },
-        smallModel,
-        largeModel,
-      );
-      return settingsApi.validate(withTiers);
-    },
+    mutationFn: (values: FormValues) =>
+      settingsApi.validate(toSavedSettings(values)),
     onSuccess: (result) => {
       if (result.valid) {
         toast.success("Settings are valid.");
@@ -742,6 +794,58 @@ function SettingsForm({
                 GPU memory. Keep on for GPUs of 8 GB or less; turn off if your
                 GPU has room for several models. Default on.
               </p>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">Company career sites</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              <div className="flex items-center gap-3">
+                <Switch
+                  id="company_sites_enabled"
+                  checked={useWatch({
+                    control,
+                    name: "sources.company_sites_enabled",
+                  })}
+                  onCheckedChange={(value) =>
+                    setValue("sources.company_sites_enabled", value, {
+                      shouldDirty: true,
+                    })
+                  }
+                />
+                <Label htmlFor="company_sites_enabled">
+                  Company career sites
+                </Label>
+              </div>
+              <p className="text-xs text-muted-foreground">
+                When on, Pipeline and Jobs can include company job boards.
+                Default off. A name is searched at the next run. A supported
+                board link is saved with no network call. Removing a line keeps
+                the board that was already stored.
+              </p>
+              <div className="space-y-2">
+                <Label htmlFor="company_site_targets">Target companies</Label>
+                <textarea
+                  id="company_site_targets"
+                  rows={4}
+                  placeholder="One company name or board link per line"
+                  className="w-full rounded-lg border border-input bg-transparent px-2.5 py-1 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+                  {...register("sources.target_text")}
+                />
+              </div>
+              {savedTargets.length > 0 && (
+                <ul className="space-y-1 text-xs text-muted-foreground">
+                  {savedTargets.map((row) => (
+                    <li key={row.text}>
+                      <span>{row.text}</span>
+                      {": "}
+                      <span>{companySiteTargetState(row)}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </CardContent>
           </Card>
 

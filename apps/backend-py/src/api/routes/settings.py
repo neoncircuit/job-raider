@@ -34,6 +34,10 @@ from ...config.loader import get_config_loader
 from ...hardware import service as hardware_service
 from ...hardware.fit import FitLabel
 from ...hardware.service import PullCheck
+from ...scrapers.company_sites.target_settings import (
+    apply_saved_targets,
+    open_board_store,
+)
 from ...utils.logger import Components, get_logger
 
 router = APIRouter()
@@ -85,6 +89,10 @@ async def update_settings(settings: UserSettings) -> UserSettings:
     storage = get_storage()
     current = storage.load_settings()
     merged = merge_preserving_api_keys(current, settings)
+    merged.sources.company_site_targets = apply_saved_targets(
+        list(merged.sources.company_site_targets),
+        open_board_store(),
+    )
     storage.save_settings(merged)
     logger.info(f"Settings updated at {merged.updated_at}")
     return for_client(merged)

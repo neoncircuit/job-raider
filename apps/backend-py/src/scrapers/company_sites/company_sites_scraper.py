@@ -1,7 +1,8 @@
 """
 Company-site source: read stored ATS boards and filter the jobs (step 3).
 
-The source is off unless ``COMPANY_SITES_ENABLED`` is a true value.
+The source is off unless the Settings switch is on. The env var
+``COMPANY_SITES_ENABLED`` overrides that switch for tests and CI.
 One pipeline run reads each board once. Keyword threads filter that read.
 """
 
@@ -36,12 +37,18 @@ def company_sites_enabled() -> bool:
     """
     Return whether the company-site source is enabled.
 
+    ``COMPANY_SITES_ENABLED``, when set, overrides the Settings switch.
+    With no env value, the switch in Settings decides. The default is off.
+
     Returns:
-        True only when ``COMPANY_SITES_ENABLED`` is ``1``, ``true``, ``yes``,
-        or ``on``. The default is off.
+        True when this process should register the company-site scraper.
     """
-    raw = os.environ.get("COMPANY_SITES_ENABLED", "false").strip().lower()
-    return raw in {"1", "true", "yes", "on"}
+    raw = os.environ.get("COMPANY_SITES_ENABLED")
+    if raw is not None and raw.strip() != "":
+        return raw.strip().lower() in {"1", "true", "yes", "on"}
+    from ...api.settings import get_storage
+
+    return get_storage().load_settings().sources.company_sites_enabled
 
 
 def _http_fetch(url: str) -> tuple[int, str]:
@@ -374,11 +381,29 @@ class CompanySitesScraper(BaseScraper):
             from ...generation.company_mission_search import search_duckduckgo_html
 
             search = search_duckduckgo_html
+        from ...api.settings import get_storage
+        from .target_settings import resolve_waiting_names
+
+        cap = DiscoveryCap()
+        location = params.location or "Singapore"
+        used = resolve_waiting_names(
+            search=search,
+            location=location,
+            store=self._store,
+            settings_store=get_storage(),
+            max_searches=cap.max_searches,
+        )
+        remaining = cap.max_searches - used
+        if remaining <= 0:
+            return
         found = discover_boards(
             self._run_keywords or list(params.keywords),
-            location=params.location or "Singapore",
+            location=location,
             search=search,
-            cap=DiscoveryCap(),
+            cap=DiscoveryCap(
+                max_searches=remaining,
+                max_results_per_search=cap.max_results_per_search,
+            ),
         )
         if found:
             self._store.upsert_many(found)

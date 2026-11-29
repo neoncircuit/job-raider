@@ -35,8 +35,50 @@ export const SOURCE_COLORS: Record<string, string> = {
   mycareersfuture: "border-success/30 bg-success/10 text-success",
   jobstreet: "border-warning/30 bg-warning/10 text-warning",
   careersatgov: "border-accent/30 bg-accent/10 text-accent",
+  company_site: "border-primary/40 bg-secondary text-secondary-foreground",
   manual: "border-border bg-muted text-muted-foreground",
 };
+
+/**
+ * Names shown for job sources in menus, badges, and apply buttons.
+ */
+export const SOURCE_LABELS: Record<string, string> = {
+  linkedin: "LinkedIn",
+  jsearch: "JSearch",
+  mycareersfuture: "MyCareersFuture",
+  jobstreet: "JobStreet",
+  careersatgov: "Careers@Gov",
+  company_site: "Company site",
+  manual: "Manual",
+};
+
+/**
+ * The label for a job source.
+ *
+ * @param source - Source id from the API.
+ * @returns The display name, or the id when it has no label.
+ */
+export function sourceLabel(source: string): string {
+  const key = source.trim().toLowerCase();
+  return SOURCE_LABELS[key] ?? source;
+}
+
+/**
+ * The text of an external apply button.
+ *
+ * @param source - Source id from the API.
+ * @returns The button label.
+ */
+export function applyOnLabel(source: string): string {
+  const key = source.trim().toLowerCase();
+  if (key === "company_site") {
+    return "Apply on company site";
+  }
+  if (key === "jsearch") {
+    return "Apply on Job Board";
+  }
+  return `Apply on ${sourceLabel(source)}`;
+}
 
 /**
  * Theme-aware Tailwind classes for status badges.

@@ -438,3 +438,245 @@ Copy these paths from the scratch clone onto `main`. Commit with a `feat:` messa
 ## Review: Step 3 fixes (2026-11-29)
 
 **Result:** All 5 items checked with probes and passed: 3 keywords read each board once with no error; `PipelineStartRequest` accepts `company_site`; a MyCareersFuture job at "Central, Singapore" and its company-site copy at "Singapore" end as one job. One gap was found and fixed in the apply: discovery used only the keyword of the thread that read the boards (3 keywords gave 5 searches, all for one keyword). `ScraperManager.search_all` now passes the run keywords to `begin_run`, and discovery searches with all of them up to its cap. Tests: `test_discovery_uses_every_keyword_of_the_run` (new) and `test_search_all_reads_each_board_once` (now expects 10 searches); both failed before the fix. Step 3 applied to `main` after "Yes, apply it", without `apps/frontend-ts/package-lock.json` from the clone. Not pushed.
+
+## Brief: Step 4 (2026-11-29)
+
+**State:** Steps 1 to 3 are on `main` and pushed (step 3: commit 596e97b, CI run 46182067688 passed). Build step 4 now. Do not start step 5.
+
+```mermaid
+flowchart TD
+    S[Settings page: source switch and target companies] --> A[PUT settings]
+    A --> E{company_sites_enabled}
+    E -- on --> L[/jobs/sources lists company_site/]
+    L --> P[Pipeline and Jobs source menus: 'Company site']
+    A --> T[Target links: BoardStore TARGET rows]
+    A --> N[Target names: searched at the next run start]
+    P --> R[Run: company-site jobs]
+    R --> C[Job card and detail: 'Company site', 'Apply on company site']
+```
+
+### Scope (from "Steps" item 4)
+1. **Source switch in Settings.** A new setting, off by default, for example `sources.company_sites_enabled` in `UserSettings` (`src/api/settings.py`). Do not reuse `cost_limits.enable_company_site_search`: that is the "Find company site" finder switch from the company-site-apply task, a different feature. `company_sites_enabled()` returns the setting; the env var `COMPANY_SITES_ENABLED` stays as an override for tests and CI. `ScraperManager` is built per request, so a changed setting takes effect at the next request; check that.
+2. **Target companies in Settings.** A list field. Each entry is a company name or a careers or board link.
+   - A link that `parse_ats_board_url` accepts becomes a `TARGET` row in `BoardStore` when the settings are saved (`target_board_from_url`). Saving makes no network call.
+   - A link that it does not accept is shown as "not a supported job board link" in the form; the save still stores the other entries.
+   - A name is resolved at the start of the next run: one discovery search per unresolved name (`discover_boards([name], ...)`), counted in the per-run discovery cap, names before keywords. A found board is stored as `TARGET` for that company.
+   - The Settings page shows each entry's state: board found (provider and slug), waiting for the next run, or no board found.
+   - Removing an entry does not delete its board row (learned and discovered rows stay); a removed `TARGET` row can stay as it is. Say in the report what you chose.
+3. **Source menus.** When on, `/jobs/sources` lists `company_site`. Both menus (`SourceSelector` on Pipeline and Jobs) show it as "Company site", not the raw id. Add one display-name map (for example in `src/lib/utils/constants.ts`) and use it for every source label in the menus.
+4. **Job card and detail.**
+   - `SOURCE_COLORS` gets a `company_site` entry; the card badge reads "Company site".
+   - The detail apply button reads "Apply on company site" for `company_site` jobs (`job-detail.tsx` has a source-name chain at the "Apply on" button; replace the chain with the display-name map).
+   - The existing "Find company site" action (`company-site-action.tsx`) is not needed for a job that already comes from a company site: hide it for `company_site` jobs.
+5. **Settings response shape.** The frontend must work when the settings reply has no `sources` section (older backend, E2E mock, demo): treat it as off and no targets.
+
+### Decision rule for this step
+- R5: dry run stays the default; nothing submits a form; the source stays off until the user turns it on.
+- Settings: a saved switch and target list survive a backend restart (test with a temp settings file, never `user_settings.json`).
+- No network call on save (test with a fetch or search function that fails the test if called).
+
+### Workflow
+- Scratch clone with its own `.venv` and `node_modules`. Do not build on the `main` working tree. Do not copy a changed `package-lock.json` from the clone unless the step adds a package (it should not).
+- Red tests first, run with `--maxfail=100`; record how many new tests failed before the code (backend and vitest).
+- E2E and demo: this step changes pages that load data on start. Check what `apps/frontend-ts/tests/e2e/support/mock-api.ts` (default reply `{}`) and `apps/frontend-ts/src/demo/handlers.ts` (501 for unknown routes) answer for the settings and sources routes, and that the Settings, Pipeline, and Jobs pages still load with those replies. Read `docs/lessons.md`, "Checks the laptop cannot run".
+- Full checks before the report: backend black, ruff, mypy gate (0 new), full pytest; frontend (`. ~/.nvm/nvm.sh` first) eslint, tsc, vitest, prettier, build.
+- Never read `apps/backend-py/.env`, `apps/frontend-ts/.env.local`, `user_settings.json`, or any `data/` folder contents.
+- No commit and no push. Add "Agent report: Step 4" below this brief, with the list of files to apply.
+
+## Agent report: Step 4 (2026-11-29)
+
+**Status:** Built on the scratch clone `~/scratch/company-sites-source-s4` only. Not on the `main` working tree. **Not committed. Not pushed.** Step 5 is not started.
+
+### Red tests first
+
+Backend `apps/backend-py/tests/unit/test_company_sites_settings.py`, `pytest --maxfail=100`: **7 collected, 5 failed, 2 passed** (13.77s). The 2 passes were the env-override guards. The 5 failures were: a saved switch stayed off; a reloaded file had no `sources` section; a board link did not store `greenhouse:acme`; the same key was missing after a later empty save; the first discovery query was a keyword search, not the waiting company name.
+
+Frontend `apps/frontend-ts/tests/components/company-site-source.test.tsx`, first run: **5 failed of 5**. The color map had no `company_site` entry. The menu and the badge showed the raw id. The apply control read "Apply on company_site". The switch "Company career sites" was missing. A sixth case (the four target states) was added before the UI. That file now has 6 passing tests.
+
+### What the clone contains
+
+| Item | Where |
+| --- | --- |
+| `sources.company_sites_enabled` (default off) and `sources.company_site_targets` | `src/api/settings.py` |
+| Save writes a supported link as a `TARGET` row. No network call | `src/api/routes/settings.py`, `target_settings.py` |
+| A link that does not parse stays in the list with message "not a supported job board link" | `target_settings.py` |
+| A waiting name uses one discovery search before keywords, inside the run cap of 10. A found board is `TARGET` and the company is the name the user typed | `company_sites_scraper.py` |
+| `COMPANY_SITES_ENABLED` overrides the saved switch, including a false value. An empty value is unset | `company_sites_enabled()` |
+| Display names for every source in the menus, the badge, and the apply button | `src/lib/utils/constants.ts` (`sourceLabel`, `applyOnLabel`) |
+| Settings card "Company career sites" (separate from "Company site search"). A reply with no `sources` section is off and has no targets | `src/app/settings/page.tsx` |
+| "Find company site" is hidden when `job.source` is `company_site` | `job-detail.tsx` |
+
+```mermaid
+flowchart TD
+    F[Settings form] --> P[PUT settings]
+    P --> L{entry is a link?}
+    L -- yes, supported --> T[BoardStore TARGET row]
+    L -- yes, not supported --> U[keep entry: not a supported job board link]
+    L -- no --> W[status waiting]
+    W --> R[next run: one search per waiting name]
+    R --> K[keyword discovery uses the searches that remain]
+    S[company_sites_enabled] --> M[new ScraperManager lists company_site]
+```
+
+**Removed target:** deleting a line does not delete the board row. Learned rows, discovered rows, and a removed `TARGET` row stay. The Settings card states this.
+
+**Restart:** the switch and the target list are read back from a new `SettingsStorage` on a temp file. Tests do not open `user_settings.json`.
+
+### E2E mock and demo replies
+
+No new route. `mock-api.ts` and `demo/handlers.ts` were not changed.
+
+| Route | E2E mock | Demo |
+| --- | --- | --- |
+| `GET /settings` and `GET /settings/` | `mockSettings`: routing, api_config, model_params, cost_limits, updated_at, version. No `sources` | `GET /settings/` returns `demoSettings`. No `sources` |
+| `GET /jobs/sources` | `{ sources: ["linkedin", "jsearch"] }` | `{ sources: ["sample"] }` |
+| Unknown route | not used | 501 |
+
+The Settings page treats a missing `sources` section as the switch off and an empty target list. Pipeline and Jobs already render a source list. Known ids use the display-name map ("Company site", "LinkedIn"). The demo id `sample` has no map entry, so the menu shows `sample`.
+
+### Checks on the scratch clone
+
+Node is v20.19.6 from nvm (`. ~/.nvm/nvm.sh`).
+
+| Check | Result |
+| --- | --- |
+| black (`main.py`, `scripts/mypy_gate.py`, `src/`, `tests/`) | pass |
+| ruff (same paths) | pass |
+| mypy gate | 177 known errors, 0 new. The gate also reports 5 baseline errors are fixed. Baseline not updated |
+| full backend pytest (`--maxfail=100`) | **2675 passed**, 1 warning |
+| eslint | pass (0 problems after the unused form binding was removed) |
+| tsc | pass |
+| vitest | **430 passed** (79 files) |
+| prettier | first full check failed on `src/app/settings/page.tsx` and the new test. `prettier --write` fixed both. `format:check` then passed. The 25 source, settings, job-detail, and source-list tests passed again |
+| Next.js build | pass |
+
+`apps/frontend-ts/package-lock.json` is not in the clone diff. Do not copy it.
+
+### Apply set (when the user says yes)
+
+Copy these files from the scratch clone onto `main`. Commit with a `feat:` message. Do not commit the scratch clone. Do not push until a separate approval.
+
+- `apps/backend-py/src/api/settings.py`
+- `apps/backend-py/src/api/routes/settings.py`
+- `apps/backend-py/src/scrapers/company_sites/target_settings.py`
+- `apps/backend-py/src/scrapers/company_sites/company_sites_scraper.py`
+- `apps/backend-py/tests/unit/test_company_sites_settings.py`
+- `apps/frontend-ts/src/lib/utils/constants.ts`
+- `apps/frontend-ts/src/lib/types/api.ts`
+- `apps/frontend-ts/src/components/jobs/source-selector.tsx`
+- `apps/frontend-ts/src/components/jobs/job-list-item.tsx`
+- `apps/frontend-ts/src/components/jobs/job-detail.tsx`
+- `apps/frontend-ts/src/app/settings/page.tsx`
+- `apps/frontend-ts/tests/components/company-site-source.test.tsx`
+- this `handoff.md` section
+
+
+## Review: Step 4 (2026-11-29)
+
+**Result:** Not ready to apply. The switch, the link save, the restart test, the display-name map, and the missing-`sources` handling are correct. The name lookup has two defects and one lost-update race. Fix them on the same clone (`~/scratch/company-sites-source-s4`).
+
+```mermaid
+flowchart TD
+    N[waiting name] --> H1[search host 1]
+    H1 -- board slug matches the name --> F[found: TARGET row]
+    H1 -- no match --> H2[search next host]
+    H2 --> HN[... up to 5 hosts]
+    HN -- no match on every host --> X[not_found]
+    H1 -. run cap reached .-> W[stays waiting, next host kept for the next run]
+    F --> M[merge status into the latest settings under one lock]
+    X --> M
+```
+
+### Must fix
+1. **A name searches only Greenhouse.** `resolve_waiting_names` calls `discover_boards([name], cap=DiscoveryCap(max_searches=1))`. Round-robin then searches only the first host, `boards.greenhouse.io`. A company on Lever, Ashby, SmartRecruiters, or Workable is marked `not_found` after one search, and it is never searched again. Probe: a fake search with `https://jobs.lever.co/grab` for `site:jobs.lever.co` gave one query (`Grab Singapore site:boards.greenhouse.io`) and status `not_found`. The brief said "one discovery search per unresolved name". That was wrong in the brief. Correct rule: search the hosts in order for each waiting name and stop at the first matching board. Each search counts in the run cap. Mark `not_found` only after every host was searched. If the cap ends during a name, the name stays `waiting` and the next run starts at the next host (store the host index or the hosts tried in the entry; the client must not reset it).
+2. **Every hit gets the typed company name.** All boards that the search returns are stored as `TARGET` with `company` set to the name, and the first one fills `provider` and `slug`. Probe: hits `boards.greenhouse.io/stripe` and `boards.greenhouse.io/grab` for "Grab" gave status `found`, `greenhouse stripe`. Accept only a board whose slug matches the name (compare lower case with non-alphanumeric characters removed; equal, or one contains the other). Store only that board as `TARGET`. Do not store the other hits as `TARGET` rows. No match on a host is the same as no hit on that host.
+3. **The run overwrites a Settings save.** `resolve_waiting_names` loads the whole settings file, runs network searches (seconds each), then saves the whole object it loaded. A Settings save in that window is lost, including the switch, the target list, models, and keys. After the searches, re-load the settings and change only the `status`, `provider`, `slug` (and host progress) of entries whose `text` and `kind` are still in the list and still `waiting`. Do the load, change, and save under one lock (for example a `SettingsStorage.update(fn)` method; `_settings_revision_lock` is a plain `Lock`, so do not call `save_settings` inside it). Test: a fake search that saves new settings (switch off, one more target) during the search; after the run, both changes are still in the file.
+
+### Should fix
+4. **"Apply on JSearch" is a wording regression.** The old chain read "Apply on Job Board" for `jsearch`. JSearch is an aggregator API, not a site the user knows. Keep "Apply on Job Board" for `jsearch` in `applyOnLabel`, with a test. The menu label "JSearch" is correct.
+5. **Tests for the fixes.** Red first: a name found on the third host; the cap ending during a name (stays `waiting`, next run continues at the next host); a non-matching hit not stored; the race in item 3; `jsearch` apply text.
+
+### Kept as reported
+- Removing a target keeps its board row. Accepted.
+- The demo id `sample` shows as `sample`. Accepted.
+- `tests/conftest.py` already points `get_storage()` at a temp folder, so `company_sites_enabled()` does not read `user_settings.json` in the suite.
+
+### When done
+Run the full checks again (backend black, ruff, mypy gate 0 new, full pytest; frontend with `. ~/.nvm/nvm.sh`: eslint, tsc, vitest, prettier, build). Add "Agent report: Step 4 fixes" below this review with the red-test counts and the updated apply set. No commit and no push.
+
+## Agent report: Step 4 fixes (2026-11-29)
+
+**Status:** Fixed on the same scratch clone only. **Not committed. Not pushed.**
+
+### Red tests first
+
+Five new tests were added before the fixes (`test_company_sites_settings.py`: four cases; `company-site-source.test.tsx`: jsearch apply label).
+
+On the step 4 code without these fixes (`pytest --maxfail=100` on the new backend tests only): **4 failed**, when the new tests were first run against the old `resolve_waiting_names` (Greenhouse-only search, all hits stored, full-file save, no `next_host_index`). The jsearch vitest case failed with **Apply on JSearch**. The existing 7 step 4 backend tests still passed on that code.
+
+After the fixes: **11** backend settings tests pass; **7** vitest cases in `company-site-source.test.tsx` pass.
+
+### What changed
+
+| Item | Change |
+| --- | --- |
+| Multi-host name lookup | Each waiting name walks `DEFAULT_DISCOVERY_HOSTS` in order. Each search counts in the run cap. `not_found` only after every host. Cap mid-name: status stays `waiting`, `next_host_index` records the next host. |
+| Slug match | `slug_matches_company_name` compares normalized slugs. Only one matching hit is stored as `TARGET`. Other hits from the same query are ignored. |
+| Lost save race | `SettingsStorage.update_settings(mutator)` and `_settings_file_lock` wrap load, change, and save. `save_settings` uses the same lock. After searches, only `status`, `provider`, `slug`, and `next_host_index` merge for rows still `waiting` names. |
+| Apply label | `applyOnLabel("jsearch")` returns **Apply on Job Board**; menu label stays **JSearch**. |
+| Progress field | `CompanySiteTargetEntry.next_host_index` on the API model and TypeScript type. Save keeps it when the line text is unchanged. |
+
+```mermaid
+flowchart LR
+    S[discover per host] --> M{slug matches name?}
+    M -- yes --> T[one TARGET row]
+    M -- no --> N[next host or not_found]
+    S --> U[update_settings: patch waiting names only]
+```
+
+### Checks on the scratch clone
+
+Node is v20.19.6 from nvm.
+
+| Check | Result |
+| --- | --- |
+| black, ruff (CI paths) | pass after format and import sort on changed files |
+| mypy gate | 177 known, 0 new; baseline not updated |
+| full backend pytest | **2679 passed**, 1 warning |
+| eslint, tsc, prettier, build | pass |
+| vitest | **431 passed** (79 files); first full run had one unrelated cover-letter timeout; rerun passed |
+
+`package-lock.json` is not modified.
+
+### Apply set (when the user says yes)
+
+Same list as the step 4 report. Copy from the scratch clone. Files that changed for this review:
+
+- `apps/backend-py/src/api/settings.py` (`next_host_index`, `update_settings`, file lock)
+- `apps/backend-py/src/scrapers/company_sites/target_settings.py` (multi-host resolve, slug match, merge)
+- `apps/backend-py/tests/unit/test_company_sites_settings.py` (four new tests)
+- `apps/frontend-ts/src/lib/utils/constants.ts` (jsearch apply label)
+- `apps/frontend-ts/tests/components/company-site-source.test.tsx` (jsearch test)
+- `apps/frontend-ts/src/lib/types/api.ts` (`next_host_index` optional)
+- this `handoff.md` section
+
+All other step 4 apply-set files on the clone are unchanged in scope but remain part of the copy list in the step 4 report above.
+
+## Review: Step 4 fixes (2026-11-29)
+
+**Result:** Ready to apply. Items 1 to 5 are fixed.
+
+- Probe with fake search results: a name that is only on Lever is found on the second search (`lever grab`). A search that returns `stripe` and `grab` for "Grab" stores only `greenhouse grab`.
+- `update_settings` holds `_settings_file_lock` for load, change, and save. `load_settings` never saves, so the lock cannot deadlock.
+- Full checks run again on the clone: black, ruff, mypy gate (177 known, 0 new), pytest 2679 passed, eslint, tsc, vitest 431 passed, prettier, build. All pass.
+
+```mermaid
+flowchart LR
+    R[Review items 1 to 5] --> F[Fixes on the clone]
+    F --> P[Probe and full checks pass]
+    P --> A[Apply set to main after Yes, apply it]
+```
+
+**Known limits (not blocking):**
+- A very short name can match a longer slug (for example "Sea" matches `seatgeek`), because the rule accepts one name inside the other.
+- The Settings PUT route still loads and saves without the new lock. Its window has no network call, so the risk is small.

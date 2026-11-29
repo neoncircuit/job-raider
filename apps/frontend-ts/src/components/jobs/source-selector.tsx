@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ChevronDown, AlertCircle } from "lucide-react";
 import { cn } from "@/lib/utils/cn";
+import { sourceLabel } from "@/lib/utils/constants";
 import { Button } from "@/components/ui/button";
 
 interface SourceSelectorProps {
@@ -176,6 +177,7 @@ export function SourceSelector({
           <div className="max-h-48 overflow-y-auto space-y-1">
             {available.map((source) => {
               const checked = selected.includes(source);
+              const label = sourceLabel(source);
               return (
                 <label
                   key={source}
@@ -188,9 +190,9 @@ export function SourceSelector({
                     checked={checked}
                     onChange={() => toggleSource(source)}
                     className="h-3.5 w-3.5 accent-primary rounded border-border"
-                    aria-label={source}
+                    aria-label={label}
                   />
-                  <span className="capitalize text-foreground">{source}</span>
+                  <span className="text-foreground">{label}</span>
                 </label>
               );
             })}

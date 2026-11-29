@@ -3,7 +3,11 @@
 import { Bookmark, BookmarkCheck } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils/cn";
-import { SOURCE_COLORS, STATUS_COLORS } from "@/lib/utils/constants";
+import {
+  SOURCE_COLORS,
+  STATUS_COLORS,
+  sourceLabel,
+} from "@/lib/utils/constants";
 import type { JobListing } from "@/lib/types/api";
 
 interface JobListItemProps {
@@ -87,7 +91,7 @@ export function JobListItem({
         </div>
         <div className="mt-1.5 flex flex-wrap gap-1">
           <Badge className={cn("text-[10px] px-1.5 py-0", sourceColor)}>
-            {job.source}
+            {sourceLabel(job.source)}
           </Badge>
           {job.is_remote && (
             <Badge

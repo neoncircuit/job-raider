@@ -780,12 +780,32 @@ export interface CostLimits {
   ollama_one_model_at_a_time?: boolean;
 }
 
+/** One company name or careers link in Settings. */
+export interface CompanySiteTargetEntry {
+  text: string;
+  kind?: "name" | "url";
+  status?: "waiting" | "found" | "not_found" | "unsupported";
+  provider?: string | null;
+  slug?: string | null;
+  message?: string | null;
+  /** Host index for the next discovery search when status is waiting. */
+  next_host_index?: number;
+}
+
+/** Job-source switches. Missing on older settings replies. */
+export interface SourceSettings {
+  company_sites_enabled?: boolean;
+  company_site_targets?: CompanySiteTargetEntry[];
+}
+
 export interface AppSettings {
   routing: Record<string, ModelRouting>;
   api_config: ApiConfig;
   model_params: ModelParams;
   cost_limits: CostLimits;
   hardware?: HardwareSettings;
+  /** Absent on an older backend, the E2E mock, and the demo. */
+  sources?: SourceSettings;
   updated_at?: string;
   version?: string;
 }

@@ -11,10 +11,11 @@ Date: 2026-04-24
 import json
 import logging
 import threading
+from collections.abc import Callable
 from datetime import datetime
 from enum import Enum
 from pathlib import Path
-from typing import Dict, Optional
+from typing import Dict, List, Literal, Optional
 from urllib.parse import urlparse
 
 from pydantic import BaseModel, Field, ValidationError, field_validator
@@ -28,6 +29,7 @@ _logger = logging.getLogger(__name__)
 # It lets long-lived routers detect successful Settings writes.
 _settings_revision = 0
 _settings_revision_lock = threading.Lock()
+_settings_file_lock = threading.Lock()
 
 # Hostnames allowed for Settings ``ollama_host`` (decision 5, Step 2.6).
 ALLOWED_OLLAMA_HOSTNAMES = frozenset(
@@ -256,6 +258,45 @@ class HardwareSettings(BaseModel):
     )
 
 
+class CompanySiteTargetEntry(BaseModel):
+    """One target company: a name, or a careers or board link."""
+
+    text: str = Field(description="Company name or careers link")
+    kind: Literal["name", "url"] = Field(
+        default="name", description="Name, or a link the user typed"
+    )
+    status: Literal["waiting", "found", "not_found", "unsupported"] = Field(
+        default="waiting",
+        description="waiting, found, not_found, or unsupported",
+    )
+    provider: Optional[str] = Field(default=None, description="ATS provider when found")
+    slug: Optional[str] = Field(default=None, description="Board slug when found")
+    message: Optional[str] = Field(
+        default=None, description="Why a link was not stored as a board"
+    )
+    next_host_index: int = Field(
+        default=0,
+        ge=0,
+        description=("Host index for the next discovery search when status is waiting"),
+    )
+
+
+class SourceSettings(BaseModel):
+    """Job-source switches and the company-site target list."""
+
+    company_sites_enabled: bool = Field(
+        default=False,
+        description=(
+            "Search company career sites in the pipeline. Off until the user "
+            "turns it on. This is not the Find company site finder switch."
+        ),
+    )
+    company_site_targets: List[CompanySiteTargetEntry] = Field(
+        default_factory=list,
+        description="Company names and careers links",
+    )
+
+
 class UserSettings(BaseModel):
     """Complete user settings configuration."""
 
@@ -273,6 +314,9 @@ class UserSettings(BaseModel):
     )
     hardware: HardwareSettings = Field(
         default_factory=HardwareSettings, description="Hardware fit settings"
+    )
+    sources: SourceSettings = Field(
+        default_factory=SourceSettings, description="Job source switches"
     )
     updated_at: datetime = Field(
         default_factory=datetime.now, description="Last update timestamp"
@@ -337,6 +381,9 @@ def merge_preserving_api_keys(
     # A client from before Step 6 omits the hardware section; keep the stored one.
     if "hardware" not in incoming.model_fields_set:
         merged.hardware = current.hardware.model_copy(deep=True)
+    # A client from before the company-site source omits sources; keep them.
+    if "sources" not in incoming.model_fields_set:
+        merged.sources = current.sources.model_copy(deep=True)
     # has_* are client-facing only; do not persist as source of truth
     merged.api_config.has_anthropic_key = False
     merged.api_config.has_gemini_key = False
@@ -433,6 +480,34 @@ class SettingsStorage:
 
         Args:
             settings: UserSettings to save
+        """
+        with _settings_file_lock:
+            self._write_settings(settings)
+
+    def update_settings(self, mutator: Callable[[UserSettings], None]) -> UserSettings:
+        """
+        Load, change, and save under one file lock.
+
+        Use this when a long step must not overwrite a concurrent save.
+
+        Args:
+            mutator: Changes the loaded settings in place.
+
+        Returns:
+            Settings after the mutator and save.
+        """
+        with _settings_file_lock:
+            current = self.load_settings()
+            mutator(current)
+            self._write_settings(current)
+            return current
+
+    def _write_settings(self, settings: UserSettings) -> None:
+        """
+        Write settings JSON and bump the in-process revision.
+
+        Args:
+            settings: Settings to persist.
         """
         settings.updated_at = datetime.now()
         with open(self.settings_file, "w") as f:
