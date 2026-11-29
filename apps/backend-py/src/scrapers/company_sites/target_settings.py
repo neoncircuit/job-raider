@@ -9,7 +9,7 @@ use the network. Removing a target leaves its board row in the store.
 from __future__ import annotations
 
 import re
-from dataclasses import replace
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 from ...api.settings import (
@@ -21,6 +21,7 @@ from ...api.settings import (
 from .board_discovery import (
     DEFAULT_DISCOVERY_HOSTS,
     DiscoveryCap,
+    DiscoverySearchRecord,
     SearchFn,
     discover_boards,
 )
@@ -32,6 +33,22 @@ UNSUPPORTED_LINK = "not a supported job board link"
 
 # Short names or slugs use exact or prefix-with-separator match only.
 SLUG_MATCH_MIN_LEN_FOR_CONTAINS = 5
+
+
+@dataclass
+class NameResolutionOutcome:
+    """
+    Outcome of resolving waiting target names in one run.
+
+    Attributes:
+        searches_used: DuckDuckGo queries consumed.
+        searches: Per-query discovery records for the run record.
+        error: When set, name resolution stopped and names stay waiting.
+    """
+
+    searches_used: int
+    searches: list[DiscoverySearchRecord] = field(default_factory=list)
+    error: str | None = None
 
 
 def open_board_store() -> BoardStore:
@@ -236,7 +253,7 @@ def resolve_waiting_names(
     store: BoardStore,
     settings_store: SettingsStorage,
     max_searches: int,
-) -> int:
+) -> NameResolutionOutcome:
     """
     Search ATS hosts for each waiting company name.
 
@@ -253,10 +270,10 @@ def resolve_waiting_names(
         max_searches: Searches still available in this run.
 
     Returns:
-        How many searches this call used.
+        Search count, per-query records, and an error when blocked.
     """
     if max_searches <= 0:
-        return 0
+        return NameResolutionOutcome(searches_used=0)
     initial = settings_store.load_settings()
     waiting = [
         row
@@ -264,12 +281,13 @@ def resolve_waiting_names(
         if row.kind == "name" and row.status == "waiting"
     ]
     if not waiting:
-        return 0
+        return NameResolutionOutcome(searches_used=0)
 
     hosts = list(DEFAULT_DISCOVERY_HOSTS)
     used = 0
     patches: dict[str, dict[str, Any]] = {}
     boards_to_store: list[CompanySiteBoard] = []
+    discovery_records: list[DiscoverySearchRecord] = []
 
     for entry in waiting:
         host_idx = max(0, entry.next_host_index)
@@ -282,7 +300,7 @@ def resolve_waiting_names(
                 }
                 paused = True
                 break
-            found = discover_boards(
+            outcome = discover_boards(
                 [entry.text],
                 location=location,
                 search=search,
@@ -290,7 +308,21 @@ def resolve_waiting_names(
                 hosts=[hosts[host_idx]],
             )
             used += 1
-            match = _pick_matching_board(found, entry.text)
+            discovery_records.extend(outcome.searches)
+            if outcome.error:
+                # Keep this name at the host that failed, and keep the
+                # results of names resolved earlier in this run.
+                patches[entry.text] = {
+                    "status": "waiting",
+                    "next_host_index": host_idx,
+                }
+                _save_name_progress(store, settings_store, boards_to_store, patches)
+                return NameResolutionOutcome(
+                    searches_used=used,
+                    searches=discovery_records,
+                    error=outcome.error,
+                )
+            match = _pick_matching_board(outcome.boards, entry.text)
             if match is not None:
                 target = replace(
                     match,
@@ -313,11 +345,31 @@ def resolve_waiting_names(
                 "next_host_index": 0,
             }
 
-    for board in boards_to_store:
-        store.upsert(board)
+    _save_name_progress(store, settings_store, boards_to_store, patches)
+    return NameResolutionOutcome(
+        searches_used=used,
+        searches=discovery_records,
+    )
 
+
+def _save_name_progress(
+    store: BoardStore,
+    settings_store: SettingsStorage,
+    boards: list[CompanySiteBoard],
+    patches: dict[str, dict[str, Any]],
+) -> None:
+    """
+    Store found boards and merge name results into the latest settings.
+
+    Args:
+        store: Board list.
+        settings_store: Settings file that holds the target list.
+        boards: TARGET rows found in this run.
+        patches: Per-name field updates keyed by target text.
+    """
+    for board in boards:
+        store.upsert(board)
     if patches:
         settings_store.update_settings(
             lambda settings: _merge_name_patches(settings, patches)
         )
-    return used

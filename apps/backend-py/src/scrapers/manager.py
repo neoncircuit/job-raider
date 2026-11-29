@@ -222,6 +222,8 @@ class ScraperManager:
                             record["boards"] = meta["boards"]
                         if "requests" in meta:
                             record["requests"] = meta["requests"]
+                        if "discovery" in meta:
+                            record["_discovery_payload"] = meta["discovery"]
                     self.logger.info(
                         f"{source.value} [{keyword}]: found "
                         f"{len(collection.listings)} listings"
@@ -235,6 +237,21 @@ class ScraperManager:
 
         order = {" ".join(s.keywords): i for i, s in enumerate(searches)}
         records.sort(key=lambda r: (r["source"], order.get(r["keyword"], 0)))
+
+        discovery_payload: Dict[str, Any] | None = None
+        for row in records:
+            if row.get("source") != JobSource.COMPANY_SITE.value:
+                continue
+            # Pop from every company-site row so the private key never
+            # reaches the run record; keep the first payload.
+            payload = row.pop("_discovery_payload", None)
+            if discovery_payload is None and isinstance(payload, dict):
+                discovery_payload = payload
+        if discovery_payload is not None:
+            for row in records:
+                if row.get("source") == JobSource.COMPANY_SITE.value:
+                    row["discovery"] = discovery_payload
+                    break
 
         # Create combined collection
         combined = JobListingCollection(

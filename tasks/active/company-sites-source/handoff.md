@@ -814,3 +814,164 @@ flowchart LR
 ```
 
 **Known limit (not blocking):** all keyword threads share one board read, so each company-site search record repeats the same `requests` value. Do not add the values across records.
+
+## Live check 2 (2026-11-29, `run_1e48f900da35`)
+
+**Settings (checked against the run record):** mode discover; sources `company_site` only; keywords "Computer Science Graduate", "AI Systems", "Backend Development"; location Singapore; Max Jobs 10. The run completed in 7 seconds with 0 jobs.
+
+**What worked:**
+- Target names used 6 searches. DBS Bank used hosts 3 and 4 and is now `not_found`. Singtel used hosts 0 to 3 and waits at `next_host_index` 4.
+- The run record now shows the board rows: `lever shopback-2`, 1 request, 0 kept, no error.
+
+**What did not work:** the 4 keyword searches found no boards. A manual repeat of those 4 queries, and of 5 control queries (including "ShopBack Singapore site:jobs.lever.co", which found ShopBack in live check 1), all gave 0 hits. One raw reply: HTTP 202, no result rows, a bot check page ("anomaly", "bots"). `search_duckduckgo_html` (`src/generation/company_mission_search.py`) calls `raise_for_status()`, which accepts 202, and then parses 0 rows. So a blocked search looks the same as a search with no results.
+
+```mermaid
+flowchart LR
+    Q[DuckDuckGo query] --> B{reply}
+    B -- 200 with rows --> H[hits]
+    B -- 202 bot check --> Z[parsed as 0 hits]
+    Z --> N[name marked not_found]
+    Z --> K[keyword discovery: no boards]
+```
+
+### Findings
+6. **A blocked search is read as "no results".** Effects:
+   - a target name can be marked `not_found` from bot check pages, never searched again. DBS Bank in this run, and Hudson River Trading in live check 1, may be false `not_found` results;
+   - keyword discovery finds no boards, and nothing in the run record says why;
+   - the same function serves "Find company site" and the company mission search, so they fail silently in the same way.
+7. **Discovery is not in the run record.** The record shows boards read, but not the discovery searches (query, hit count, boards found, error).
+
+Do not try to get past the bot check (no header changes to look like a browser, no retries to break through, no CAPTCHA handling). Detect it, stop, and record it.
+
+## Brief: Blocked searches (2026-11-29)
+
+**State:** Step 5 fixes are on `main` and pushed (commit 6eb252f, CI run 46232574538 passed). Live check 2 is above. Fix findings 6 and 7. Do not change finding 5 (the phrase rule). Do not write `docs/usage.md` yet.
+
+```mermaid
+flowchart TD
+    Q[search_duckduckgo_html] --> B{bot check reply?}
+    B -- yes --> E[raise SearchBlockedError]
+    B -- no --> H[hits, possibly 0]
+    E --> D[discover_boards: stop, return the error]
+    D --> N[names: stay waiting, host not advanced]
+    D --> K[keyword discovery: skipped this run]
+    D --> R[run record: discovery searches and error]
+    E --> F[Find company site and mission search: existing error path]
+```
+
+### Scope
+1. **Detect the bot check.** In `search_duckduckgo_html` (`src/generation/company_mission_search.py`), raise a new `SearchBlockedError` when:
+   - the reply status is not 200 (the block seen in live check 2 was HTTP 202); or
+   - the page has no result container and has bot check text ("anomaly" with "bots", or a challenge form).
+   
+   Make `SearchBlockedError` a subclass of `requests.RequestException`. Then the two existing callers already report it as an error and need no change. Check this with a test for each: `resolve_company_mission` returns status `error`, and the finder in `src/submission/company_site.py` (line 354) takes its `RequestException` path. A real page with 0 results still returns `[]`.
+   
+   Use a recorded fixture of the bot check page. Strip it to the parts the detector needs and remove tokens. Also add a fixture of a normal 0-result page.
+2. **Discovery stops on an error.** `discover_boards` (`board_discovery.py`) now catches every exception as "no hits" (line 112). Change it so an exception stops the loop and is returned to the caller with the boards found so far. For example, return a result object with `boards`, `searches` (query, host, hit count, boards found, error) and `error`. Update the callers.
+3. **Names are not marked from failed searches.** In `resolve_waiting_names` (`target_settings.py`), a search that ended in an error:
+   - does not advance `next_host_index`;
+   - does not count toward `not_found`;
+   - stops all further name searches in this run. The name stays `waiting`.
+   
+   After an error in the names part, `_maybe_discover` skips keyword discovery for this run.
+4. **Discovery in the run record.** Add the discovery searches and any error to the company-site collection metadata (key `discovery`). Carry it into the company-site search records in `ScraperManager._collect_searches`, as for `boards` and `requests`. Write it once per run, not once per keyword thread: put it only on the first company-site record, or say in the report what you chose.
+
+### Must not
+- No attempt to get past the bot check: no browser-like headers, no retries or rotation to break through, no CAPTCHA handling, no other search engine in this step.
+- No change to the 6-of-10 name share or the slug rules.
+
+### Tests (red first)
+- Bot check fixture raises `SearchBlockedError`; 0-result fixture returns `[]`.
+- `discover_boards` with a search that raises on the second call returns the first call's boards and the error, and makes no third call.
+- A waiting name whose search raises keeps `waiting` and its `next_host_index`; the next name is not searched; keyword discovery does not run.
+- Existing `not_found` path still works when every host returns 0 hits with no error.
+- Run record: a company-site search record has `discovery` with the query list and the error.
+- Mission search and finder callers report the block as an error (one test each).
+
+### Workflow
+- Scratch clone from `main` at 6eb252f with its own `.venv`. Do not build on the `main` working tree.
+- Red tests first, `--maxfail=100`. Record how many new tests failed before the code.
+- Full checks: backend black, ruff, mypy gate (0 new; never `--update`), full pytest. Run the frontend checks with `. ~/.nvm/nvm.sh` only if a frontend file changes.
+- Do not send live requests to DuckDuckGo from tests or probes. It is blocking this machine now.
+- Never read `apps/backend-py/.env`, `apps/frontend-ts/.env.local`, `user_settings.json`, or any `data/` folder contents.
+- No commit and no push. Add "Agent report: Blocked searches" below this brief, with the apply set.
+
+## Agent report: Blocked searches (2026-11-29)
+
+**Status:** Built on scratch clone from `main` at 6eb252f (`~/scratch/company-sites-blocked`). **Not committed. Not pushed.** Finding 5 (phrase rule) is unchanged. `docs/usage.md` is not written.
+
+### Red tests first
+
+Eight new tests in `test_company_sites_search_blocked.py` plus three DuckDuckGo HTML fixtures under `tests/fixtures/duckduckgo/`.
+
+On 6eb252f without the fixes (`pytest --maxfail=100` on the new file): **8 failed, 0 passed**. Failures: bot check returned `[]` instead of `SearchBlockedError`; discovery swallowed errors; blocked names became `not_found`; keyword discovery still ran; no `discovery` in scrape metadata or search records.
+
+After the fixes: **2698** backend tests pass (full suite).
+
+### What changed
+
+| Finding | Change |
+| --- | --- |
+| 6 Bot check | `SearchBlockedError` (subclass of `requests.RequestException`). `duckduckgo_html_search_response` raises on non-200 or bot-check HTML (`anomaly` + `bots`, or challenge form). Mission resolve and Find company site already map `RequestException` to error paths. |
+| 6 Discovery | `discover_boards` returns `DiscoveryResult` with `boards`, per-query `searches`, and `error`. Search exceptions stop the loop and keep boards from earlier queries. |
+| 6 Names | `resolve_waiting_names` returns `NameResolutionOutcome`. On error: no `next_host_index` change, no `not_found`, no further names; keyword discovery is skipped. |
+| 7 Run record | Scraper metadata key `discovery` (`searches` list + `error`). `ScraperManager` attaches it only to the first sorted `company_site` search record (other keyword rows omit it). |
+
+```mermaid
+flowchart LR
+    H[HTML fixture or live reply] --> D{bot check?}
+    D -- yes --> E[SearchBlockedError]
+    D -- no --> P[0 or more hits]
+    E --> R[DiscoveryResult.error]
+    R --> W[names stay waiting]
+    R --> S[skip keyword discovery]
+    R --> M[discovery in run record]
+```
+
+### Checks on the scratch clone
+
+| Check | Result |
+| --- | --- |
+| black, ruff (CI paths) | pass |
+| mypy gate | 177 known, 0 new; baseline not updated |
+| full backend pytest | **2698 passed**, 1 warning |
+| frontend | not run (no frontend files changed) |
+
+No live DuckDuckGo requests in tests or checks.
+
+### Apply set (when the user says yes)
+
+Copy from the scratch clone onto `main`, then commit with a `feat:` message. Do not push unless approved separately.
+
+- `apps/backend-py/src/generation/company_mission_search.py`
+- `apps/backend-py/src/scrapers/company_sites/board_discovery.py`
+- `apps/backend-py/src/scrapers/company_sites/target_settings.py`
+- `apps/backend-py/src/scrapers/company_sites/company_sites_scraper.py`
+- `apps/backend-py/src/scrapers/manager.py`
+- `apps/backend-py/tests/fixtures/duckduckgo/bot_check.html`
+- `apps/backend-py/tests/fixtures/duckduckgo/zero_results.html`
+- `apps/backend-py/tests/fixtures/duckduckgo/one_result.html`
+- `apps/backend-py/tests/unit/test_company_sites_search_blocked.py`
+- `apps/backend-py/tests/unit/test_company_site_boards.py` (`.boards` on `DiscoveryResult`)
+- `apps/backend-py/tests/unit/test_company_sites_settings.py` (`NameResolutionOutcome`)
+- this `handoff.md` section
+
+## Review: Blocked searches (2026-11-29)
+
+**Result:** Ready to apply with three small fixes, which the reviewer can make on the clone (Cursor usage is near its limit). Detection, `SearchBlockedError` as a `RequestException`, `DiscoveryResult`, and skipping keyword discovery after a block are correct.
+
+### Fixes
+1. **Name progress before a block is lost.** `resolve_waiting_names` returns early on an error without calling `update_settings` with `patches`. Names found or ruled out earlier in the same run stay `waiting` and are searched again. Apply `patches` before the early return.
+2. **Keyword boards before a block are dropped.** In `_maybe_discover`, `elif keyword_outcome.boards` skips the boards found before the error. Store `keyword_outcome.boards` whether or not there is an error.
+3. **`_discovery_payload` leaks into the run record.** `_collect_searches` pops the private key from the first company-site row only. The other keyword rows keep it, so the payload is repeated under a private name. Pop it from every company-site row, then put `discovery` on the first one.
+
+```mermaid
+flowchart LR
+    B[block during names] --> P[save earlier name results]
+    K[block during keywords] --> S[store boards found so far]
+    M[search records] --> D[discovery on the first row only]
+```
+
+Tests: one for each fix.
+
+**Fixes made by the reviewer on the clone (2026-11-29):** items 1 to 3 above. When a block happens during the names, the earlier name results are saved, and the blocked name keeps the host that failed. Keyword boards found before a block are stored. `_discovery_payload` is popped from every company-site row. Two new tests, and the run-record test now checks every row. On Cursor's code the 3 tests fail; with the fixes all 10 blocked-search tests pass. Full backend checks on the clone and on `main`: black, ruff, mypy gate (0 new), pytest 2700 passed.

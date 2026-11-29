@@ -31,6 +31,16 @@ from .company_mission import (
 )
 
 USER_AGENT = "Mozilla/5.0 (compatible; JobRaiderMission/0.1; +https://github.com/local)"
+
+
+class SearchBlockedError(requests.RequestException):
+    """
+    DuckDuckGo returned a bot check or a non-200 reply instead of results.
+
+    Callers treat this like other ``requests.RequestException`` failures.
+    """
+
+
 SEARCH_TIMEOUT_S = 12
 FETCH_TIMEOUT_S = 10
 PARAPHRASE_TIMEOUT_S = 20
@@ -144,31 +154,45 @@ def _unwrap_ddg_redirect(href: str) -> str:
     return href
 
 
-def search_duckduckgo_html(
-    query: str,
-    max_results: int = MAX_SEARCH_RESULTS,
-    timeout_s: float = SEARCH_TIMEOUT_S,
-) -> List[Dict[str, str]]:
+def _is_ddg_bot_check(status_code: int, html: str) -> bool:
     """
-    Search DuckDuckGo HTML endpoint with requests + BeautifulSoup.
+    Return whether the HTML page is a bot check, not a results page.
 
     Args:
-        query: Search query.
-        max_results: Maximum result rows to return.
-        timeout_s: HTTP timeout in seconds.
+        status_code: HTTP status from DuckDuckGo.
+        html: Response body.
 
     Returns:
-        List of dicts with ``url``, ``title``, ``snippet``.
+        True when the reply should be treated as blocked.
     """
-    session = requests.Session()
-    session.headers.update({"User-Agent": USER_AGENT})
-    resp = session.post(
-        "https://html.duckduckgo.com/html/",
-        data={"q": query},
-        timeout=timeout_s,
-    )
-    resp.raise_for_status()
-    soup = BeautifulSoup(resp.text, "lxml")
+    if status_code != 200:
+        return True
+    soup = BeautifulSoup(html, "lxml")
+    if soup.select("div.result"):
+        return False
+    lower = html.lower()
+    if "anomaly" in lower and "bot" in lower:
+        return True
+    if soup.select("form") and "challenge" in lower:
+        return True
+    return False
+
+
+def parse_duckduckgo_html(
+    html: str,
+    max_results: int = MAX_SEARCH_RESULTS,
+) -> List[Dict[str, str]]:
+    """
+    Parse organic rows from a DuckDuckGo HTML results page.
+
+    Args:
+        html: Response body.
+        max_results: Maximum result rows to return.
+
+    Returns:
+        List of dicts with ``url``, ``title``, and ``snippet``.
+    """
+    soup = BeautifulSoup(html, "lxml")
     results: List[Dict[str, str]] = []
     for result in soup.select("div.result"):
         link = result.select_one("a.result__a")
@@ -188,6 +212,62 @@ def search_duckduckgo_html(
         if len(results) >= max_results:
             break
     return results
+
+
+def duckduckgo_html_search_response(
+    status_code: int,
+    html: str,
+    *,
+    max_results: int = MAX_SEARCH_RESULTS,
+) -> List[Dict[str, str]]:
+    """
+    Turn a DuckDuckGo HTTP reply into result rows or raise when blocked.
+
+    Args:
+        status_code: HTTP status.
+        html: Response body.
+        max_results: Maximum rows to return.
+
+    Returns:
+        Parsed rows, possibly empty when there are no hits.
+
+    Raises:
+        SearchBlockedError: When the page is a bot check or non-200 reply.
+    """
+    if _is_ddg_bot_check(status_code, html):
+        raise SearchBlockedError(f"DuckDuckGo search blocked (HTTP {status_code})")
+    return parse_duckduckgo_html(html, max_results=max_results)
+
+
+def search_duckduckgo_html(
+    query: str,
+    max_results: int = MAX_SEARCH_RESULTS,
+    timeout_s: float = SEARCH_TIMEOUT_S,
+) -> List[Dict[str, str]]:
+    """
+    Search DuckDuckGo HTML endpoint with requests + BeautifulSoup.
+
+    Args:
+        query: Search query.
+        max_results: Maximum result rows to return.
+        timeout_s: HTTP timeout in seconds.
+
+    Returns:
+        List of dicts with ``url``, ``title``, ``snippet``.
+
+    Raises:
+        SearchBlockedError: When DuckDuckGo returns a bot check page.
+    """
+    session = requests.Session()
+    session.headers.update({"User-Agent": USER_AGENT})
+    resp = session.post(
+        "https://html.duckduckgo.com/html/",
+        data={"q": query},
+        timeout=timeout_s,
+    )
+    return duckduckgo_html_search_response(
+        resp.status_code, resp.text, max_results=max_results
+    )
 
 
 def extract_main_content_text(html: str, max_chars: int = MAX_TEXT_CHARS) -> str:

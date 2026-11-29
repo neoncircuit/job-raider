@@ -293,13 +293,14 @@ class TestBoardDiscovery:
             ]
 
         cap = DiscoveryCap(max_searches=2)
-        boards = discover_boards(
+        result = discover_boards(
             ["alpha", "beta", "gamma"],
             location="Singapore",
             search=fake_search,
             cap=cap,
             hosts=[DEFAULT_DISCOVERY_HOSTS[0]],
         )
+        boards = result.boards
         assert len(calls) == 2
         assert len(boards) == 2
         assert all(b.source == BoardSource.DISCOVERED for b in boards)
@@ -325,12 +326,13 @@ class TestBoardDiscovery:
                 }
             ]
 
-        boards = discover_boards(
+        result = discover_boards(
             ["engineer"],
             search=fake_search,
             cap=DiscoveryCap(max_searches=1),
             hosts=[DEFAULT_DISCOVERY_HOSTS[0]],
         )
+        boards = result.boards
         assert len(boards) == 1
         assert boards[0].company == slug
 

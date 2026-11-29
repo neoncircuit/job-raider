@@ -179,6 +179,7 @@ class CompanySitesScraper(BaseScraper):
         self._discovered = False
         self._requests = 0
         self._run_keywords: list[str] | None = None
+        self._discovery_payload: dict[str, Any] | None = None
 
     @property
     def source_name(self) -> JobSource:
@@ -249,6 +250,7 @@ class CompanySitesScraper(BaseScraper):
                 self._shared = None
                 self._requests = 0
                 self._discovered = False
+                self._discovery_payload = None
                 self._run_keywords = list(keywords) if keywords else None
 
     def end_run(self) -> None:
@@ -264,6 +266,7 @@ class CompanySitesScraper(BaseScraper):
             if self._run_depth == 0:
                 self._shared = None
                 self._discovered = False
+                self._discovery_payload = None
                 self._run_keywords = None
 
     def search(self, params: SearchParams) -> JobListingCollection:
@@ -376,14 +379,17 @@ class CompanySitesScraper(BaseScraper):
                     "error": batch.error,
                 }
             )
+        metadata: dict[str, Any] = {
+            "boards": rows,
+            "requests": payload.requests,
+            "totals": {"kept": len(kept), "boards_read": len(rows)},
+        }
+        if self._discovery_payload is not None:
+            metadata["discovery"] = self._discovery_payload
         return JobListingCollection(
             listings=kept,
             source=JobSource.COMPANY_SITE,
-            metadata={
-                "boards": rows,
-                "requests": payload.requests,
-                "totals": {"kept": len(kept), "boards_read": len(rows)},
-            },
+            metadata=metadata,
         )
 
     def _maybe_discover(self, params: SearchParams) -> None:
@@ -412,27 +418,36 @@ class CompanySitesScraper(BaseScraper):
             cap.max_searches,
             has_run_keywords=bool(run_keywords),
         )
-        used = resolve_waiting_names(
+        name_outcome = resolve_waiting_names(
             search=search,
             location=location,
             store=self._store,
             settings_store=get_storage(),
             max_searches=name_budget,
         )
-        remaining = cap.max_searches - used
-        if remaining <= 0:
-            return
-        found = discover_boards(
-            self._run_keywords or list(params.keywords),
-            location=location,
-            search=search,
-            cap=DiscoveryCap(
-                max_searches=remaining,
-                max_results_per_search=cap.max_results_per_search,
-            ),
-        )
-        if found:
-            self._store.upsert_many(found)
+        discovery_records = list(name_outcome.searches)
+        discovery_error = name_outcome.error
+        remaining = cap.max_searches - name_outcome.searches_used
+        if discovery_error is None and remaining > 0:
+            keyword_outcome = discover_boards(
+                self._run_keywords or list(params.keywords),
+                location=location,
+                search=search,
+                cap=DiscoveryCap(
+                    max_searches=remaining,
+                    max_results_per_search=cap.max_results_per_search,
+                ),
+            )
+            discovery_records.extend(keyword_outcome.searches)
+            if keyword_outcome.error:
+                discovery_error = keyword_outcome.error
+            # Keep boards found before a block as well.
+            if keyword_outcome.boards:
+                self._store.upsert_many(keyword_outcome.boards)
+        self._discovery_payload = {
+            "searches": [row.to_dict() for row in discovery_records],
+            "error": discovery_error,
+        }
 
     def _boards_to_read(self) -> list[CompanySiteBoard]:
         """Return boards with never-read rows first, then the oldest read."""

@@ -244,14 +244,14 @@ def test_waiting_name_found_on_the_third_host(tmp_path) -> None:
             ]
         return []
 
-    used = resolve_waiting_names(
+    outcome = resolve_waiting_names(
         search=search_fn,
         location="Singapore",
         store=store,
         settings_store=storage,
         max_searches=10,
     )
-    assert used == 3
+    assert outcome.searches_used == 3
     loaded = storage.load_settings()
     row = loaded.sources.company_site_targets[0]
     assert row.status == "found"
@@ -276,28 +276,28 @@ def test_cap_during_name_leaves_waiting_and_resumes_next_host(tmp_path) -> None:
         queries.append(query)
         return []
 
-    used1 = resolve_waiting_names(
+    outcome1 = resolve_waiting_names(
         search=search_fn,
         location="Singapore",
         store=store,
         settings_store=storage,
         max_searches=2,
     )
-    assert used1 == 2
+    assert outcome1.searches_used == 2
     paused = storage.load_settings().sources.company_site_targets[0]
     assert paused.status == "waiting"
     assert paused.next_host_index == 2
     assert "site:jobs.ashbyhq.com" not in " ".join(queries)
 
     queries.clear()
-    used2 = resolve_waiting_names(
+    outcome2 = resolve_waiting_names(
         search=search_fn,
         location="Singapore",
         store=store,
         settings_store=storage,
         max_searches=10,
     )
-    assert used2 >= 1
+    assert outcome2.searches_used >= 1
     assert queries[0].startswith("Grab")
     assert "site:jobs.ashbyhq.com" in queries[0]
 
