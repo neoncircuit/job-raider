@@ -975,3 +975,81 @@ flowchart LR
 Tests: one for each fix.
 
 **Fixes made by the reviewer on the clone (2026-11-29):** items 1 to 3 above. When a block happens during the names, the earlier name results are saved, and the blocked name keeps the host that failed. Keyword boards found before a block are stored. `_discovery_payload` is popped from every company-site row. Two new tests, and the run-record test now checks every row. On Cursor's code the 3 tests fail; with the fixes all 10 blocked-search tests pass. Full backend checks on the clone and on `main`: black, ruff, mypy gate (0 new), pytest 2700 passed.
+
+## Live check 3 (2026-12-01, `run_6f95be4e173f`)
+
+**Settings:** match the agreed settings. Discover mode, source `company_site` only, keywords "Computer Science Graduate", "AI Systems", "Backend Development", location Singapore, Min Score 50, Max Jobs 10, fresh graduate scoring on.
+
+**Result:** 0 jobs in 12 seconds. The blocked-search fix works as designed.
+- ShopBack (`lever/shopback-2`) was read once for each keyword. It has 0 matching Singapore roles.
+- DuckDuckGo searches: Singtel on Workable (8 hits, no match, so Singtel is now `not_found`), NCS on Greenhouse and Lever (no match), then NCS on Ashby was blocked (HTTP 202).
+- After the block: NCS stays `waiting` at host index 2. HTX, ST Engineering, UOB, OCBC and PwC stay `waiting`. Keyword discovery was skipped. The error is in the run record.
+- DBS Bank and Hudson River Trading were not searched. They were still `not_found` from live check 2. A frontend test (commit be272d9) shows that remove, save, re-add, save resets a name to `waiting`. The likely cause is that the lines were removed and added back in one edit.
+
+**Finding 8:** DuckDuckGo blocks this machine after about 3 searches. At that rate, the name list needs many runs. Decision (user, 2026-12-01): use the Tavily Search API as the main search provider, and keep DuckDuckGo as the backup.
+
+## Brief: Tavily search provider (2026-12-01)
+
+**State:** `main` is at be272d9. Blocked-search handling (e1399d2) and live check 3 are above. Add Tavily as the main web search provider. Keep DuckDuckGo as the backup. Do not change the slug rules, the 6-of-10 name share, the search caps, or the phrase rule.
+
+```mermaid
+flowchart TD
+    C[caller: board discovery, Find company site, mission search] --> W[web_search query]
+    W --> K{TAVILY_API_KEY set and Tavily not failed this process run?}
+    K -- yes --> T[Tavily /search]
+    K -- no --> D[DuckDuckGo HTML search]
+    T --> OK{reply OK?}
+    OK -- yes --> R[rows: url, title, snippet]
+    OK -- quota or key error --> F[mark Tavily failed, log once]
+    F --> D
+    OK -- other HTTP or network error --> E[raise SearchBlockedError]
+    D --> B{bot check?}
+    B -- yes --> E
+    B -- no --> R
+    E --> S[existing blocked-search path: names stay waiting]
+```
+
+### Scope
+1. **Tavily search function.** Add `search_tavily(query, max_results, timeout_s)` in a new module, for example `src/generation/web_search.py`. It returns the same rows as `search_duckduckgo_html`: a list of dicts with `url`, `title`, `snippet` (use Tavily `content` as the snippet).
+   - Read the API reference at docs.tavily.com before you write the call. Confirm the endpoint, the auth form (bearer header or `api_key` field), and the field names. Use `search_depth` "basic" (1 credit) and do not ask for answers, raw content or images.
+   - Queries from board discovery end with `site:<host>`. Remove a trailing `site:<host>` from the query and pass the host in `include_domains`. Leave other queries as they are.
+   - Read the key from the env `TAVILY_API_KEY` at call time. Never log the key or put it in an error message or the run record.
+2. **One entry point with a backup.** Add `web_search(query, max_results=..., timeout_s=...)`:
+   - With no key, call `search_duckduckgo_html`. The app then works as it does now.
+   - With a key, call `search_tavily`. When Tavily replies with an auth error (401 or 403) or a plan or rate limit error (429, and the limit codes in the Tavily docs), log one warning, remember that Tavily failed (module-level flag, safe across threads), and use DuckDuckGo for this query and the next queries until the backend restarts.
+   - Any other Tavily failure (5xx, timeout, bad JSON) raises `SearchBlockedError` with a message that starts with "Tavily". It does not fall back. The existing blocked-search path then keeps names `waiting`.
+   - DuckDuckGo keeps its own bot-check detection unchanged.
+3. **Use it everywhere DuckDuckGo is the default.** Change the default search to `web_search` in:
+   - `board_discovery.py` (`searcher = ...`, line 161, and the module docstring);
+   - `company_sites_scraper.py` (line 406 to 410);
+   - `submission/company_site.py` (`search: SearchFn = ...`, line 306);
+   - `company_mission_search.py` (the call at line 500).
+   Injected search functions in tests keep working.
+4. **Provider in the run record.** Add `provider` ("tavily" or "duckduckgo") to each `DiscoverySearchRecord`, so the run record shows which service answered each search.
+5. **Config and docs.**
+   - `TAVILY_API_KEY=` is already in `apps/backend-py/.env.example` on `main` (section "Web Search (optional)"). Do not add it again. Do not open `apps/backend-py/.env`.
+   - In `docs/usage.md`, section "Company career sites as a job source": add how to get and set the key, the backup rule, and update "Blocked searches" and "Troubleshooting". STE, keep or update the mermaid diagram, no emojis.
+   - If `setup.sh` or the system health check lists API keys, add Tavily as optional there. Do not make the key required.
+
+### Must not
+- No live calls to Tavily or DuckDuckGo from tests or probes. Use recorded or hand-written JSON fixtures.
+- No change to DuckDuckGo request headers, and no retries to get past a block.
+- The key is never logged, never in the run record, and never sent to the frontend.
+- No second backup service.
+
+### Tests (red first)
+- `search_tavily` maps a fixture reply to `url`, `title`, `snippet` rows, and moves `site:<host>` into `include_domains` (check the request body with a stub session or `responses`).
+- A query with no `site:` is sent unchanged with no `include_domains`.
+- `web_search` with no key calls DuckDuckGo and not Tavily.
+- `web_search` with a key calls Tavily. On 401 and on 429 it calls DuckDuckGo for that query, and the next query goes to DuckDuckGo with no Tavily call.
+- A Tavily 500 or timeout raises `SearchBlockedError`, and DuckDuckGo is not called.
+- The error text and the logs never contain the key (use a fake key value and assert it is absent).
+- `DiscoverySearchRecord.provider` is set in the run record.
+- Reset the module-level "Tavily failed" flag between tests (fixture).
+
+### Workflow
+- Scratch clone from the latest `main` (the commit that adds `TAVILY_API_KEY` to `.env.example`) with its own `.venv`. Do not build on the `main` working tree.
+- Red tests first, `--maxfail=100`. Record how many new tests failed before the code.
+- Full checks: backend black, ruff, mypy gate (0 new; never `--update`), full pytest. Frontend checks with `. ~/.nvm/nvm.sh` only if a frontend file changes.
+- Never read `apps/backend-py/.env`, `apps/frontend-ts/.env.local`, `user_settings.json`, or any `data/` folder contents.
+- No commit and no push. Add "Agent report: Tavily search provider" below this brief, with the apply set.
