@@ -244,4 +244,54 @@ describe("Settings company career sites", () => {
       screen.getByRole("switch", { name: "Company career sites" }),
     ).toHaveAttribute("aria-checked", "true");
   });
+
+  it("sends a re-added name without its old status after remove and save", async () => {
+    const user = userEvent.setup();
+    const payload = settingsWithoutSources();
+    payload.sources = {
+      company_sites_enabled: true,
+      company_site_targets: [
+        { text: "Keep Co", status: "found", provider: "lever", slug: "keep" },
+        { text: "Missing Co", status: "not_found" },
+      ],
+    };
+    // Act like the server: GET returns the last saved settings.
+    let stored: AppSettings = payload;
+    mockGet.mockImplementation(() => Promise.resolve(stored));
+    mockUpdate.mockImplementation((settings: AppSettings) => {
+      stored = settings;
+      return Promise.resolve(settings);
+    });
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    render(
+      <QueryClientProvider client={client}>
+        <SettingsPage />
+      </QueryClientProvider>,
+    );
+    const saveButton = async () =>
+      screen.findByRole("button", { name: /Save Settings/i });
+    const targets = async () =>
+      screen.findByLabelText(
+        "Target companies",
+      ) as Promise<HTMLTextAreaElement>;
+
+    await user.clear(await targets());
+    await user.type(await targets(), "Keep Co");
+    await user.click(await saveButton());
+    await vi.waitFor(() => expect(mockUpdate).toHaveBeenCalledTimes(1));
+
+    const box = await targets();
+    await user.click(box);
+    await user.keyboard("{Control>}{End}{/Control}{Enter}Missing Co");
+    await user.click(await saveButton());
+    await vi.waitFor(() => expect(mockUpdate).toHaveBeenCalledTimes(2));
+
+    const sent = mockUpdate.mock.calls[1][0] as AppSettings;
+    const readded = sent.sources?.company_site_targets?.find(
+      (row) => row.text === "Missing Co",
+    );
+    expect(readded).toEqual({ text: "Missing Co" });
+  });
 });
