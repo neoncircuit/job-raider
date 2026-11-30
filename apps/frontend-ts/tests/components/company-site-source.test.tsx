@@ -233,13 +233,13 @@ describe("Settings company career sites", () => {
       </QueryClientProvider>,
     );
     expect(
-      await screen.findByText("board found (greenhouse acme)"),
+      await screen.findByText(/board found \(greenhouse acme\)/),
     ).toBeInTheDocument();
-    expect(screen.getByText("waiting for the next run")).toBeInTheDocument();
+    expect(screen.getByText(/waiting for the next run/)).toBeInTheDocument();
     expect(
-      screen.getByText("not a supported job board link"),
+      screen.getByText(/not a supported job board link/),
     ).toBeInTheDocument();
-    expect(screen.getByText("no board found")).toBeInTheDocument();
+    expect(screen.getByText(/no board found/)).toBeInTheDocument();
     expect(
       screen.getByRole("switch", { name: "Company career sites" }),
     ).toHaveAttribute("aria-checked", "true");
@@ -293,5 +293,134 @@ describe("Settings company career sites", () => {
       (row) => row.text === "Missing Co",
     );
     expect(readded).toEqual({ text: "Missing Co" });
+  });
+});
+
+describe("Settings card split", () => {
+  beforeEach(() => {
+    mockUpdate.mockImplementation((settings: AppSettings) =>
+      Promise.resolve(settings),
+    );
+  });
+
+  afterEach(() => {
+    vi.clearAllMocks();
+  });
+
+  function payloadWithTargets(enabled: boolean): AppSettings {
+    const base = settingsWithoutSources();
+    base.sources = {
+      company_sites_enabled: enabled,
+      company_site_targets: [
+        { text: "Keep Co", status: "found", provider: "lever", slug: "keep" },
+        { text: "Missing Co", status: "not_found" },
+      ],
+    };
+    return base;
+  }
+
+  async function renderSettings(data: AppSettings) {
+    mockGet.mockResolvedValue(data);
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    render(
+      <QueryClientProvider client={client}>
+        <SettingsPage />
+      </QueryClientProvider>,
+    );
+    await screen.findByRole("switch", { name: "Company career sites" });
+  }
+
+  it("uses two cards: switch card and target companies card", async () => {
+    await renderSettings(payloadWithTargets(true));
+    expect(screen.getAllByText("Company career sites").length).toBeGreaterThan(
+      1,
+    );
+    expect(screen.getAllByText("Target companies").length).toBeGreaterThan(1);
+    expect(screen.getByLabelText("Target companies")).toBeInTheDocument();
+  });
+
+  it("locks the list when the switch is off", async () => {
+    await renderSettings(payloadWithTargets(false));
+    const textarea = screen.getByLabelText(
+      "Target companies",
+    ) as HTMLTextAreaElement;
+    expect(textarea.readOnly).toBe(true);
+    expect(textarea).not.toBeDisabled();
+    expect(
+      screen.getByText("Turn on Company career sites to use target companies."),
+    ).toBeInTheDocument();
+  });
+
+  it("keeps the target list on save when the switch is off", async () => {
+    const user = userEvent.setup();
+    const payload = payloadWithTargets(true);
+    let stored = payload;
+    mockGet.mockImplementation(() => Promise.resolve(stored));
+    mockUpdate.mockImplementation((settings: AppSettings) => {
+      stored = settings;
+      return Promise.resolve(settings);
+    });
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    render(
+      <QueryClientProvider client={client}>
+        <SettingsPage />
+      </QueryClientProvider>,
+    );
+    const toggle = await screen.findByRole("switch", {
+      name: "Company career sites",
+    });
+    await user.click(toggle);
+    await user.click(screen.getByRole("button", { name: /Save Settings/i }));
+    await vi.waitFor(() => expect(mockUpdate).toHaveBeenCalledTimes(1));
+    const sent = mockUpdate.mock.calls[0][0] as AppSettings;
+    expect(sent.sources?.company_sites_enabled).toBe(false);
+    expect(sent.sources?.company_site_targets).toEqual(
+      payload.sources?.company_site_targets,
+    );
+  });
+
+  it("shows Search again only on not_found and resets status on save", async () => {
+    const user = userEvent.setup();
+    const payload = payloadWithTargets(true);
+    mockGet.mockResolvedValue(payload);
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    render(
+      <QueryClientProvider client={client}>
+        <SettingsPage />
+      </QueryClientProvider>,
+    );
+    const again = await screen.findByRole("button", { name: "Search again" });
+    expect(
+      screen.getAllByRole("button", { name: "Search again" }),
+    ).toHaveLength(1);
+    await user.click(again);
+    expect(
+      screen.getByText(/will search again after you save/),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /Save Settings/i }));
+    await vi.waitFor(() => expect(mockUpdate).toHaveBeenCalledTimes(1));
+    const sent = mockUpdate.mock.calls[0][0] as AppSettings;
+    const missing = sent.sources?.company_site_targets?.find(
+      (row) => row.text === "Missing Co",
+    );
+    expect(missing).toEqual({ text: "Missing Co" });
+    const keep = sent.sources?.company_site_targets?.find(
+      (row) => row.text === "Keep Co",
+    );
+    expect(keep?.status).toBe("found");
+  });
+
+  it("shows the Company site search scope note", async () => {
+    await renderSettings(settingsWithoutSources());
+    expect(
+      screen.getByText(/Find company site button only/i),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/does not add jobs/i)).toBeInTheDocument();
   });
 });

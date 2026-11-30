@@ -137,6 +137,10 @@ function SettingsForm({
   const [smallModel, setSmallModel] = useState(initialTiers.small);
   const [largeModel, setLargeModel] = useState(initialTiers.large);
   const [modelsDirty, setModelsDirty] = useState(false);
+  const [searchAgainNames, setSearchAgainNames] = useState<Set<string>>(
+    () => new Set(),
+  );
+  const [searchAgainDirty, setSearchAgainDirty] = useState(false);
 
   const {
     register,
@@ -183,6 +187,10 @@ function SettingsForm({
   });
 
   const savedTargets = initial.sources?.company_site_targets ?? [];
+  const companySitesEnabled = useWatch({
+    control,
+    name: "sources.company_sites_enabled",
+  });
 
   /**
    * Build the settings body for save and validate.
@@ -198,6 +206,9 @@ function SettingsForm({
       .map((line) => line.trim())
       .filter((line) => line.length > 0);
     const company_site_targets = lines.map((text) => {
+      if (searchAgainNames.has(text)) {
+        return { text };
+      }
       const match = savedTargets.find((row) => row.text === text);
       return match ? { ...match, text } : { text };
     });
@@ -256,6 +267,8 @@ function SettingsForm({
       settingsApi.update(toSavedSettings(values)),
     onSuccess: (settings) => {
       replaceFormValues(settings);
+      setSearchAgainNames(new Set());
+      setSearchAgainDirty(false);
       qc.invalidateQueries({ queryKey: ["settings"] });
       qc.invalidateQueries({ queryKey: ["settings-models"] });
       qc.invalidateQueries({ queryKey: ["hardware-fit"] });
@@ -758,7 +771,9 @@ function SettingsForm({
               <p className="text-xs text-muted-foreground">
                 When on, the Find company site button in job details searches
                 the company&apos;s own site or applicant tracking system for the
-                job. Only a verified page is shown. Default on.
+                job. Only a verified page is shown. Default on. This switch is
+                for the Find company site button only, and it does not add jobs.
+                The job source is the Company career sites card.
               </p>
               <div className="space-y-1">
                 <Label htmlFor="ollama_keep_alive">Ollama keep_alive</Label>
@@ -805,10 +820,7 @@ function SettingsForm({
               <div className="flex items-center gap-3">
                 <Switch
                   id="company_sites_enabled"
-                  checked={useWatch({
-                    control,
-                    name: "sources.company_sites_enabled",
-                  })}
+                  checked={companySitesEnabled}
                   onCheckedChange={(value) =>
                     setValue("sources.company_sites_enabled", value, {
                       shouldDirty: true,
@@ -820,10 +832,30 @@ function SettingsForm({
                 </Label>
               </div>
               <p className="text-xs text-muted-foreground">
-                When on, Pipeline and Jobs can include company job boards.
-                Default off. A name is searched at the next run. A supported
-                board link is saved with no network call. Removing a line keeps
-                the board that was already stored.
+                When on, Pipeline and Jobs can include jobs from company job
+                boards. Default off.
+              </p>
+            </CardContent>
+          </Card>
+
+          <Card
+            className={
+              companySitesEnabled ? undefined : "opacity-60 saturate-50"
+            }
+          >
+            <CardHeader>
+              <CardTitle className="text-base">Target companies</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              {!companySitesEnabled && (
+                <p className="text-xs text-muted-foreground">
+                  Turn on Company career sites to use target companies.
+                </p>
+              )}
+              <p className="text-xs text-muted-foreground">
+                One company name or board link per line. A name is searched at
+                the next run. A supported board link is saved with no network
+                call. Removing a line keeps the board that was already stored.
               </p>
               <div className="space-y-2">
                 <Label htmlFor="company_site_targets">Target companies</Label>
@@ -831,19 +863,54 @@ function SettingsForm({
                   id="company_site_targets"
                   rows={4}
                   placeholder="One company name or board link per line"
-                  className="w-full rounded-lg border border-input bg-transparent px-2.5 py-1 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+                  readOnly={!companySitesEnabled}
+                  aria-disabled={!companySitesEnabled}
+                  className={
+                    companySitesEnabled
+                      ? "w-full rounded-lg border border-input bg-transparent px-2.5 py-1 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+                      : "w-full cursor-not-allowed rounded-lg border border-input bg-muted/40 px-2.5 py-1 text-sm text-muted-foreground outline-none"
+                  }
                   {...register("sources.target_text")}
                 />
               </div>
               {savedTargets.length > 0 && (
-                <ul className="space-y-1 text-xs text-muted-foreground">
-                  {savedTargets.map((row) => (
-                    <li key={row.text}>
-                      <span>{row.text}</span>
-                      {": "}
-                      <span>{companySiteTargetState(row)}</span>
-                    </li>
-                  ))}
+                <ul className="space-y-2 text-xs text-muted-foreground">
+                  {savedTargets.map((row) => {
+                    const pendingAgain = searchAgainNames.has(row.text);
+                    const stateLabel = pendingAgain
+                      ? "will search again after you save"
+                      : companySiteTargetState(row);
+                    return (
+                      <li
+                        key={row.text}
+                        className="flex flex-wrap items-center gap-x-1 gap-y-1"
+                      >
+                        <span>
+                          {row.text}: {stateLabel}
+                        </span>
+                        {companySitesEnabled &&
+                          row.status === "not_found" &&
+                          !pendingAgain && (
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              className="h-6 px-2 text-xs"
+                              onClick={() => {
+                                setSearchAgainNames((prev) => {
+                                  const next = new Set(prev);
+                                  next.add(row.text);
+                                  return next;
+                                });
+                                setSearchAgainDirty(true);
+                              }}
+                            >
+                              Search again
+                            </Button>
+                          )}
+                      </li>
+                    );
+                  })}
                 </ul>
               )}
             </CardContent>
@@ -951,7 +1018,9 @@ function SettingsForm({
       <div className="flex gap-3 border-t pt-4">
         <Button
           type="submit"
-          disabled={save.isPending || (!isDirty && !modelsDirty)}
+          disabled={
+            save.isPending || (!isDirty && !modelsDirty && !searchAgainDirty)
+          }
         >
           {save.isPending ? "Saving…" : "Save Settings"}
         </Button>

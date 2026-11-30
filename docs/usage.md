@@ -962,16 +962,19 @@ The run record lists `provider` (`tavily` or `duckduckgo`) on each company-site 
 
 1. Open **Settings**.
 2. In the **Company career sites** card, turn on the switch **Company career sites**. The switch is off by default.
-3. Click **Save Settings**.
-4. On the **Pipeline** page, open **Sources**. Select **Company site**.
+3. In the **Target companies** card below it, write your company names or board links. That card is read only while the switch is off. Your saved list is kept when the switch is off.
+4. Click **Save Settings**.
+5. On the **Pipeline** page, open **Sources**. Select **Company site**.
 
-The switch controls only this source. The **Company site search** switch in the **Cost Limits** card controls **Find company site**.
+The switch in **Company career sites** controls only this job source. The **Company site search** switch in **Cost Limits** is for the **Find company site** button on jobs you already have. It does not add jobs.
 
 If **Company site** is not in the **Sources** menu after you turn on the switch, the backend `.env` file can override the switch. Make sure that `COMPANY_SITES_ENABLED` is not set to `false`.
 
 #### Target companies
 
-Write one company per line in **Target companies**. Each line is a company name or a board link.
+Use the **Target companies** card. Write one company per line in **Target companies**. Each line is a company name or a board link.
+
+When **Company career sites** is off, this card is greyed out and the list cannot be edited. Turn on **Company career sites** to change the list. Saving while the switch is off does not clear your saved lines.
 
 - **Board link.** Use a link on one of these hosts: `boards.greenhouse.io`, `job-boards.greenhouse.io`, `jobs.lever.co`, `jobs.eu.lever.co`, `jobs.ashbyhq.com`, `careers.smartrecruiters.com`, `jobs.smartrecruiters.com`, or `apply.workable.com`. The app stores the board when you save. It does not search the web for a link.
 - **Company name.** The app searches for the board at the start of the next pipeline run. Write the full name. A short name of fewer than five letters, such as "NCS", matches only a board with exactly that name, or a board name that starts with it and a separator (for example `ncs-group`).
@@ -987,7 +990,7 @@ Under the list, each line shows its state:
 | no board found | The app searched all five services and found no matching board. |
 | not a supported job board link | The link is not on one of the hosts above. |
 
-The app does not search again for a name that shows **no board found**. To search again, remove the line, click **Save Settings**, then add the line again and save.
+When a name shows **no board found**, click **Search again** on that row, then click **Save Settings**. The name goes back to **waiting for the next run**. Until you save, the row shows **will search again after you save**.
 
 When you remove a line, the board that the app found stays in the board list. Pipeline runs continue to read it.
 

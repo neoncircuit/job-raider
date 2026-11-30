@@ -1116,3 +1116,113 @@ Tests: 5 new tests (bearer header and no body key, 432 and 433 fall back, 434 do
 **Apply set:** the agent's list without `apps/backend-py/.env.example`, because `main` already has the `TAVILY_API_KEY` section (932fc7b). The `.env.example` change in the clone is the same text.
 
 **Not done in this step:** the brief asked to list Tavily as optional in `setup.sh` or the health check, if they list API keys. The agent did not report on this. This is a small follow-up.
+
+## Live check 4 (2026-12-01, `run_b477c9961cbb`)
+
+**Settings:** match the agreed settings (Discover, `company_site` only, the three keywords, Singapore, Min Score 50, fresh graduate scoring on).
+
+**Result:** the source works end to end.
+- Tavily answered all 10 searches (`provider: tavily` on every row). No block and no error.
+- Names: NCS finished its last 3 hosts with no match (`not_found`). HTX did 3 of 5 hosts and stays `waiting` at host index 3.
+- Keyword discovery found many new boards. The run read 20 boards (the cap) with 22 requests.
+- 9 jobs kept (Binance, AvePoint, AppLovin), from "AI Systems" and "Backend Development". 6 scored 50 or more (average 70, top 84).
+
+**Finding 9 (fixed, f76379a):** target boards had no priority. New discovered boards were never read, so they sorted first and pushed ShopBack past the 20-board cap. Target boards are now read first.
+
+**Finding 10:** DBS Bank and Hudson River Trading are still `not_found`. Removing and adding a line back in one edit keeps the old status, because the page matches rows by text. The user must save in between, and this is easy to get wrong. The brief below adds a "Search again" control.
+
+## Brief: Settings card split (2026-12-01)
+
+**State:** `main` is at f76379a. Frontend only, unless a test shows a backend need. Do not change the source logic.
+
+```mermaid
+flowchart TD
+    S[Company career sites card: switch only] -->|off| T1[Target companies card: greyed out, read only]
+    S -->|on| T2[Target companies card: editable]
+    T2 --> R[not_found row: Search again]
+    R --> W[saved as waiting at the next save]
+    C[Cost Limits: Company site search switch] --> N[note: finds apply pages, adds no jobs]
+```
+
+### Scope
+1. **Split the card** in `src/app/settings/page.tsx` (the "Company career sites" card, about line 800):
+   - Card "Company career sites": the switch and a short text that says what the source does (Pipeline and Jobs can include jobs from company job boards; default off).
+   - New card "Target companies", directly after it: the textarea and the per-row states. Move the text about names, links and removed lines here.
+   - When the switch is off, the Target companies card is greyed out and the textarea cannot be edited. Add one line: "Turn on Company career sites to use target companies." The saved list stays as it is.
+   - Do not use the HTML `disabled` attribute on the registered textarea. With react-hook-form, a disabled field is left out of the submitted values, so a save with the switch off would clear the list. Use `readOnly` with `aria-disabled` and muted styles, or another way that keeps the value. Add a test for this.
+2. **"Search again" for `not_found` names.** Each saved row with status `not_found` gets a small "Search again" button. A click marks the row. At the next save, `toSavedSettings` sends that row as `{ text }` with no old status, so the backend stores it as `waiting` with `next_host_index` 0. Until the save, the row shows "will search again after you save". Rows with other states have no button.
+3. **"Company site search" note.** In the Cost Limits card, after the existing text for the "Company site search" switch (about line 758), add one sentence: this switch is for the Find company site button only, and it does not add jobs. The job source is the "Company career sites" card.
+4. **Docs.** In `docs/usage.md`, section "Company career sites as a job source": update "Turn the source on" and "Target companies" for the two cards. Replace the remove-save-add-save steps with the "Search again" button. STE, keep the mermaid diagram valid, no emojis.
+
+### Must not
+- Keep the switch accessible name "Company career sites" and the textarea label "Target companies". Existing tests use them.
+- No change to the backend, the settings schema, or the run logic.
+- Keep dry run as the default. Do not make LinkedIn auto-submit reachable.
+
+### Tests (red first)
+- Two cards: "Company career sites" has the switch, "Target companies" has the textarea.
+- Switch off: the textarea cannot be edited and the dependency line shows. A save with the switch off still sends the saved target list unchanged.
+- Switch on: the textarea can be edited.
+- "Search again" shows only on `not_found` rows. After a click and a save, that row is sent as `{ text }` with no status. Other rows keep their saved fields.
+- The Company site search note is shown.
+- Existing tests in `tests/components/company-site-source.test.tsx`, `tests/app/settings/company-site-setting.test.tsx` and `tests/components/company-site-action.test.tsx` still pass.
+
+### Workflow
+- Scratch clone from `main` at f76379a, with `node_modules` installed in the clone. Do not build on the `main` working tree (the app runs there).
+- Red tests first. Record how many new tests failed before the code.
+- Frontend checks with `. ~/.nvm/nvm.sh`: eslint, `tsc --noEmit`, vitest, prettier check, `npm run build`. Run the Playwright E2E specs that open Settings, if any.
+- Never read `apps/backend-py/.env`, `apps/frontend-ts/.env.local`, `user_settings.json`, or any `data/` folder contents.
+- No commit and no push. Add "Agent report: Settings card split" below this brief, with the apply set.
+
+### Agent report: Settings card split
+
+**Scratch clone:** `~/scratch/company-sites-settings-split` at `f76379a` (`apps/frontend-ts/node_modules` via `npm ci`).
+
+**Red phase:** 5 new tests in `tests/components/company-site-source.test.tsx`; **4 failed** before UI changes (two-card layout, read-only list, Search again, Cost Limits note). The save-with-switch-off test passed only because behaviour was already correct in `toSavedSettings`.
+
+**Checks (scratch clone):**
+
+| Check | Result |
+|---|---|
+| eslint | pass |
+| `tsc --noEmit` | pass |
+| vitest (full) | 437 passed |
+| prettier (touched files) | pass after format |
+| `npm run build` | pass |
+
+Playwright: no Settings-specific E2E beyond smoke heading; smoke not re-run.
+
+**Behaviour:**
+
+- **Company career sites** card: switch and one-line source description.
+- **Target companies** card: help text, textarea (`readOnly` + `aria-disabled` when off, not HTML `disabled`), row states, **Search again** on `not_found` (enables Save via `searchAgainDirty`; save sends `{ text }` only for marked names).
+- Cost Limits **Company site search** paragraph extended with Find-company-site-only note.
+- `docs/usage.md` updated for two cards, read-only list, Search again.
+
+**Apply set:**
+
+- `apps/frontend-ts/src/app/settings/page.tsx`
+- `apps/frontend-ts/tests/components/company-site-source.test.tsx`
+- `docs/usage.md`
+
+**Not done:** no commit, no push, no apply to `main` working tree.
+
+## Review: Settings card split (2026-12-01)
+
+**Result:** Ready to apply with no changes.
+- Two cards, with the accessible names kept.
+- The textarea uses `readOnly` and `aria-disabled`, not `disabled`. A test proves that a save with the switch off keeps the list.
+- "Search again" shows only on `not_found` rows while the source is on. It sends `{ text }` at the next save and leaves other rows unchanged. `searchAgainDirty` enables Save.
+- The Cost Limits note and the usage guide steps are correct.
+
+The four old state assertions now use regex matches, because each row shows the name and state in one span. This is acceptable.
+
+```mermaid
+flowchart LR
+    R[Cursor report] --> C[reviewer checks on clone]
+    C --> A[apply set: page.tsx, company-site-source.test.tsx, usage.md]
+```
+
+Reviewer checks on the clone: eslint, tsc, vitest 437 passed, prettier. The agent also ran `npm run build`.
+
+**Apply set:** `apps/frontend-ts/src/app/settings/page.tsx`, `apps/frontend-ts/tests/components/company-site-source.test.tsx`, `docs/usage.md`.
