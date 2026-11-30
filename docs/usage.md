@@ -940,7 +940,23 @@ flowchart TD
     Filter --> Jobs["Jobs page: badge Company site"]
     Names -.->|search blocked| Stop["Stop searching for this run. Names stay waiting."]
     Keywords -.->|search blocked| Stop
+    Names --> WebSearch["Web search: Tavily when key is set, else DuckDuckGo"]
+    Keywords --> WebSearch
 ```
+
+#### Tavily web search (optional)
+
+Board discovery, **Find company site**, and company research for cover letters use one web search entry point.
+
+1. Create a free API key at [Tavily](https://app.tavily.com/).
+2. In `apps/backend-py/.env`, set `TAVILY_API_KEY=` to that key.
+3. Restart the backend so it reads the new value.
+
+When the key is set, searches use Tavily first. When the key is missing, searches use DuckDuckGo only.
+
+When Tavily rejects the key or the monthly quota is used up, the app logs one warning, uses DuckDuckGo for that search and for later searches until you restart the backend. It does not use a second backup service.
+
+The run record lists `provider` (`tavily` or `duckduckgo`) on each company-site discovery search.
 
 #### Turn the source on
 
@@ -1002,14 +1018,16 @@ On the **Jobs** page, a job from this source has the badge **Company site**. In 
 
 #### Blocked searches
 
-The board searches use DuckDuckGo. DuckDuckGo can block automated searches for some hours. When it blocks a search:
+Searches use Tavily when `TAVILY_API_KEY` is set, and DuckDuckGo when it is not or when Tavily quota or key errors forced fallback for this backend process.
+
+DuckDuckGo can block automated searches for some hours. Tavily can return a server error or time out. When a search is blocked and there is no DuckDuckGo fallback for that query:
 
 - The run stops all board searches for that run.
 - A name that was in progress stays **waiting** at the same service.
 - The run continues and reads the boards that are already known.
 - The run record shows the error under `discovery` in the scrape stage.
 
-The app does not try to get past the block. Wait some hours, then run the pipeline again.
+The app does not try to get past the block. Wait some hours, or fix Tavily connectivity, or restart the backend after a Tavily quota fallback if you add a new key. Then run the pipeline again.
 
 **Find company site** and the company research for cover letters use the same search. During a block, they show a search error.
 
@@ -1019,7 +1037,7 @@ The app does not try to get past the block. Wait some hours, then run the pipeli
 |---|---|
 | **Company site** is not in **Sources** | The switch is on and saved. `COMPANY_SITES_ENABLED` in the backend `.env` is not `false`. |
 | The run finds 0 company-site jobs | Open the run record. In the scrape stage, each company-site search lists the boards it read, with a count and an error for each board. A count of 0 with no error means that the board had no job that matched your keywords in Singapore. |
-| All names stay **waiting** | The run record shows a `discovery` error. Searches were blocked. Wait some hours. |
+| All names stay **waiting** | The run record shows a `discovery` error. Searches were blocked, or Tavily failed without fallback. Check `provider` on discovery rows. Set or refresh `TAVILY_API_KEY`, or wait and retry DuckDuckGo. |
 | A name shows the wrong board | Remove the line and add the full company name or a board link. |
 
 ### Logs page

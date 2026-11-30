@@ -1,0 +1,15 @@
+{
+  "query": "Acme Singapore careers",
+  "results": [
+    {
+      "url": "https://boards.greenhouse.io/acme/jobs/1",
+      "title": "Engineer - Acme",
+      "content": "Join Acme in Singapore."
+    },
+    {
+      "url": "https://example.com/ignored",
+      "title": "Other",
+      "content": "Snippet two"
+    }
+  ]
+}

@@ -51,7 +51,7 @@ class TestSearchBlockedDetection:
     def test_resolve_company_mission_reports_block(self) -> None:
         """Mission search reports status error when search is blocked."""
         with patch(
-            "src.generation.company_mission_search.search_duckduckgo_html",
+            "src.generation.web_search.web_search",
             side_effect=SearchBlockedError("blocked"),
         ):
             result = resolve_company_mission("Acme", enabled=True)

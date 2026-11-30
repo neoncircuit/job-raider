@@ -405,9 +405,9 @@ class CompanySitesScraper(BaseScraper):
         self._discovered = True
         search = self._search_fn
         if search is None:
-            from ...generation.company_mission_search import search_duckduckgo_html
+            from ...generation.web_search import web_search
 
-            search = search_duckduckgo_html
+            search = web_search
         from ...api.settings import get_storage
         from .target_settings import resolve_waiting_names
 

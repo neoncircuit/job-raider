@@ -1053,3 +1053,66 @@ flowchart TD
 - Full checks: backend black, ruff, mypy gate (0 new; never `--update`), full pytest. Frontend checks with `. ~/.nvm/nvm.sh` only if a frontend file changes.
 - Never read `apps/backend-py/.env`, `apps/frontend-ts/.env.local`, `user_settings.json`, or any `data/` folder contents.
 - No commit and no push. Add "Agent report: Tavily search provider" below this brief, with the apply set.
+
+### Agent report: Tavily search provider
+
+**Scratch clone:** `~/scratch/company-sites-tavily` at `be272d9` (local clone, own `.venv`).
+
+**Red phase:** 12 new tests in `tests/unit/test_web_search.py`. Before implementation: 1 collection error (`ModuleNotFoundError: src.generation.web_search`) — 12 tests could not run until the module existed.
+
+**Checks (scratch clone):**
+
+| Check | Result |
+|---|---|
+| black (touched backend files) | pass |
+| ruff (touched backend files) | pass |
+| `scripts/mypy_gate.py` | pass (0 new errors) |
+| full pytest | 2712 passed |
+
+No frontend files changed; frontend checks not run.
+
+**Behaviour:**
+
+- New `apps/backend-py/src/generation/web_search.py`: `search_tavily`, `web_search`, thread-safe Tavily-failed flag, `last_search_provider`, `reset_tavily_state_for_tests`.
+- Default search is `web_search` in `board_discovery.py`, `company_sites_scraper.py`, `submission/company_site.py`, and `resolve_company_mission` in `company_mission_search.py`.
+- `DiscoverySearchRecord` includes `provider` in `to_dict()` for run records.
+- Tavily auth or quota (401, 403, 429, 432, 434): one warning, DDG for that query and the rest of the process. Other Tavily errors: `SearchBlockedError` with message starting with `Tavily`, no DDG fallback.
+- Trailing `site:<host>` is stripped from the query and sent as `include_domains`.
+
+**Apply set (copy from scratch to `main` when approved):**
+
+- `apps/backend-py/src/generation/web_search.py` (new)
+- `apps/backend-py/src/generation/company_mission_search.py`
+- `apps/backend-py/src/scrapers/company_sites/board_discovery.py`
+- `apps/backend-py/src/scrapers/company_sites/company_sites_scraper.py`
+- `apps/backend-py/src/submission/company_site.py`
+- `apps/backend-py/.env.example` (add `TAVILY_API_KEY=` block if not already on `main`)
+- `docs/usage.md`
+- `apps/backend-py/tests/unit/test_web_search.py` (new)
+- `apps/backend-py/tests/fixtures/tavily/success.json` (new)
+- `apps/backend-py/tests/unit/test_company_sites_search_blocked.py` (patch `web_search` instead of `search_duckduckgo_html` in mission block test)
+
+**Not done:** no commit, no push, no apply to `main` working tree.
+
+## Review: Tavily search provider (2026-12-01)
+
+**Result:** Ready to apply after three fixes. The reviewer made the fixes on the clone to save Cursor usage. The design, the fallback flag, the `site:` to `include_domains` mapping, key handling in errors and logs, and the docs are correct. The Tavily facts below come from the Tavily search API reference (docs.tavily.com).
+
+### Fixes
+1. **Wrong auth form.** The key went in an `api_key` body field. The API reference has bearer auth only. A real key could then get 401, and every search would silently fall back to DuckDuckGo. Fix: send `Authorization: Bearer <key>`, with no key in the body.
+2. **Wrong limit codes.** The fallback set had 434 and not 433. In the reference, 433 is the pay-as-you-go limit (a quota), and 434 is a short flex-tier capacity limit (not a quota). Fix: fall back on 401, 403, 429, 432 and 433. A 434 reply raises `SearchBlockedError`.
+3. **Provider always `duckduckgo` in real runs.** `discover_boards` recorded the provider only when `search is None`. The scraper passes `web_search` itself, so every record said `duckduckgo`. The last provider was also process-wide (shared between keyword threads) and was set only after a success, so a failed Tavily search showed the provider of an earlier search. Fix: compare `searcher is web_search`, keep the provider per thread, and set it before each attempt.
+
+```mermaid
+flowchart LR
+    K[key] --> H[Authorization: Bearer header]
+    S[401 403 429 432 433] --> D[DuckDuckGo backup]
+    C[434 or 5xx or timeout] --> B[SearchBlockedError]
+    P[provider set before each attempt, per thread] --> R[run record]
+```
+
+Tests: 5 new tests (bearer header and no body key, 432 and 433 fall back, 434 does not, provider with `web_search` passed in, provider on a Tavily error). Before the fixes, all 5 failed. After the fixes, all 30 search tests pass. Full backend checks on the clone: black, ruff, mypy gate (0 new), pytest 2720 passed.
+
+**Apply set:** the agent's list without `apps/backend-py/.env.example`, because `main` already has the `TAVILY_API_KEY` section (932fc7b). The `.env.example` change in the clone is the same text.
+
+**Not done in this step:** the brief asked to list Tavily as optional in `setup.sh` or the health check, if they list API keys. The agent did not report on this. This is a small follow-up.

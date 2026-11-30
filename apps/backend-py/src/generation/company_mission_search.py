@@ -497,7 +497,9 @@ def resolve_company_mission(
     query = build_search_query(company, jd_text=jd_text, jd_facts=jd_facts)
     search_hits: List[Dict[str, str]] = []
     try:
-        search_hits = search_duckduckgo_html(
+        from .web_search import web_search
+
+        search_hits = web_search(
             query,
             timeout_s=min(SEARCH_TIMEOUT_S, _remaining()),
         )

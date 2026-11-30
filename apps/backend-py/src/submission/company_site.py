@@ -22,7 +22,8 @@ from urllib.parse import urlparse
 import requests
 
 from ..generation.company_mission import registrable_domain
-from ..generation.company_mission_search import fetch_page, search_duckduckgo_html
+from ..generation.company_mission_search import fetch_page
+from ..generation.web_search import web_search
 
 MAX_RESULTS = 8
 MAX_FETCH = 5
@@ -303,7 +304,7 @@ def find_company_site(
     company: str,
     job_title: str,
     *,
-    search: SearchFn = search_duckduckgo_html,
+    search: SearchFn = web_search,
     fetch: FetchFn = fetch_page,
     max_results: int = MAX_RESULTS,
     max_fetch: int = MAX_FETCH,
