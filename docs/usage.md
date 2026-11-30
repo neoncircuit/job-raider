@@ -1001,7 +1001,7 @@ Each pipeline run can do 10 web searches for boards:
 
 A long list of names can need several runs. A name that is not complete at the end of a run continues at the next service in the next run.
 
-Each run then reads up to 20 known boards, with up to 40 requests and a delay of one second between requests.
+Each run then reads up to 20 known boards, with up to 40 requests and a delay of one second between requests. The boards of your target companies are read first. Then the run reads boards found by keyword search: boards that were never read first, then the boards with the oldest read.
 
 #### Which jobs the source keeps
 

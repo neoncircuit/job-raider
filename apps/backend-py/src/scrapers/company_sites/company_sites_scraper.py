@@ -20,7 +20,7 @@ import requests
 from ...models.job_listing import JobListing, JobListingCollection, JobSource
 from ..base import BaseScraper, SearchParams
 from .board_discovery import DiscoveryCap, discover_boards
-from .board_models import CompanySiteBoard
+from .board_models import BoardSource, CompanySiteBoard
 from .board_store import DEFAULT_STORE_PATH, BoardStore
 from .filter_jobs import filter_company_site_jobs
 from .readers import read_board
@@ -450,13 +450,23 @@ class CompanySitesScraper(BaseScraper):
         }
 
     def _boards_to_read(self) -> list[CompanySiteBoard]:
-        """Return boards with never-read rows first, then the oldest read."""
+        """
+        Return the boards to read this run, up to the board cap.
+
+        Target boards (from the user's target companies) come first, so new
+        discovered boards cannot push them past the cap. Within each group,
+        never-read boards come first, then the oldest read.
+
+        Returns:
+            Boards in read order.
+        """
         boards = self._store.list_boards()
 
-        def sort_key(board: CompanySiteBoard) -> tuple[int, str]:
+        def sort_key(board: CompanySiteBoard) -> tuple[bool, int, str]:
+            not_target = board.source != BoardSource.TARGET
             if board.last_read_at is None:
-                return (0, board.added_at.isoformat())
-            return (1, board.last_read_at.isoformat())
+                return (not_target, 0, board.added_at.isoformat())
+            return (not_target, 1, board.last_read_at.isoformat())
 
         boards.sort(key=sort_key)
         return boards[: self._max_boards]

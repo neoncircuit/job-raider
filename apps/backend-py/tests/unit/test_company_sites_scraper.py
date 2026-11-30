@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 import json
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 from unittest.mock import MagicMock
@@ -181,6 +182,32 @@ class TestCompanySitesScraper:
         assert reloaded["old"].last_read_at == datetime(2020, 1, 1, tzinfo=UTC)
         assert reloaded["never"].last_read_at is not None
         assert any(job.title == "Python Engineer" for job in result.listings)
+
+    def test_target_boards_are_read_before_new_discovered_boards(
+        self, tmp_path: Path
+    ) -> None:
+        """A target board read last run still beats never-read discovered boards."""
+        store = BoardStore(tmp_path / "boards.json")
+        store.upsert(_board("target", datetime(2026, 6, 1, tzinfo=UTC)))
+        for slug in ("found1", "found2", "found3"):
+            store.upsert(replace(_board(slug, None), source=BoardSource.DISCOVERED))
+        calls: list[str] = []
+
+        def fetch(url: str) -> tuple[int, str]:
+            calls.append(url.split("/boards/")[1].split("/")[0])
+            return 200, json.dumps({"jobs": []})
+
+        scraper = CompanySitesScraper(
+            store=store,
+            fetch=fetch,
+            search_fn=lambda _q: [],
+            sleep=lambda _s: None,
+            rate_limit=0,
+            max_boards=2,
+        )
+        scraper.search(SearchParams(keywords=["python"], location="Singapore"))
+        assert calls[0] == "target"
+        assert len(calls) == 2
 
     def test_one_failing_board_does_not_stop_the_run(self, tmp_path: Path) -> None:
         """Rule R2: a board error is recorded and the next board is still read."""
