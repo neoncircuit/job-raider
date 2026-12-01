@@ -28,8 +28,8 @@ This checklist provides a comprehensive manual testing guide to verify all featu
   - ANTHROPIC_API_KEY for Claude
   - RAPIDAPI_KEY for JSearch
 - [ ] Backend responds to health check
-  - Run: `curl http://localhost:8000/health`
-  - Verify: Returns `{"status": "healthy"}`
+  - Run: `curl http://localhost:8000/api/health` (no API key is necessary)
+  - Verify: The reply has `"status": "healthy"`. The value is `"degraded"` when an optional service such as MLflow is not available. The `checks` field shows which service failed.
 - [ ] Frontend loads without errors
   - Navigate to: `http://localhost:3000`
   - Verify: Page loads, no console errors

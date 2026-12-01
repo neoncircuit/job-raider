@@ -6,9 +6,9 @@
 ## Next Up
 - [ ] Project scoring in fresh graduate mode: projects give about 6 of 35 points (only overlap with the job's skill list counts), so passed scores are close together (50 to 63). Match projects against the job description too, and measure with the ranking suite and a live run (`tasks/archive/scoring-calibration/notes.md`). Also: `config/scoring_config.yaml` is not loaded by any code. Keep Mid Level jobs in fresh graduate results (user, 2026-11-16).
 - [ ] CV writer for smaller GPUs: `qwen2.5:3b` passed the CV checks with half the GPU memory and time (`tasks/archive/lighter-writer/`). The user decides on a default change; measure the model changes per CV first.
-- [ ] Small clean-up: remove the old "Phase 36 to 44" feature list at the end of `setup.sh`.
 
 ## Done
+- [x] Small clean-ups: the old "Phase 36 to 44" feature list removed from the end of `setup.sh` (its Next steps now name the optional `TAVILY_API_KEY`); the manual checklist health check uses `/api/health` (done 2026-12-01)
 - [x] Company career sites as a job source: ATS board reads, target companies and keyword discovery, Tavily search with DuckDuckGo as the backup, target boards read first, Settings cards with Search again; live run: 14 jobs kept, 6 scored 50 or more (`tasks/archive/company-sites-source/`; done 2026-12-01)
 - [x] Ghost job signals: MyCareersFuture jobs keep the original posting date and repost count; job cards show "Open N days" (more than 30 days) and "Reposted Nx", label only; live run: 7 of 62 scored jobs possibly stale, the 3 labelled shortlist jobs match the MyCareersFuture API (`tasks/archive/ghost-job-signals/`; done 2026-11-29)
 - [x] Source list on the Pipeline and Jobs pages: no built-in LinkedIn and JSearch list while the real list loads; "Loading sources..." and "Sources unavailable" with Retry; the Jobs selection follows the real list (commit f8733bc; done 2026-11-29)
