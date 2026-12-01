@@ -121,3 +121,33 @@ Tests: `tests/unit/test_company_site_boards.py` (tmp paths only; never reads git
 ## Step 1: agent reports
 
 Formal step 1 report (scratch proof, rule status, git state): end of `handoff.md`, section **Agent report: Step 1 (2026-11-28)**. Re-run proof with `sync-to-clone.sh` and `prove-s1.sh` before apply if staging changed.
+## Review (2026-12-01)
+
+The company career sites source works end to end. It reads Greenhouse, Lever, Ashby, SmartRecruiters and Workable boards, finds boards for target names and keywords by web search, and keeps Singapore jobs that match a keyword phrase.
+
+```mermaid
+flowchart LR
+    T[Target companies card] --> N[name search: Tavily, DuckDuckGo backup]
+    K[pipeline keywords] --> D[keyword discovery]
+    N --> B[board list: targets first]
+    D --> B
+    B --> R[read up to 20 boards]
+    R --> F[Singapore and phrase filter]
+    F --> J[Jobs page: Company site]
+```
+
+Live results:
+- `run_b477c9961cbb`: 10 Tavily searches, 20 boards, 9 jobs kept, 6 scored 50 or more (top 84).
+- `run_5794d52ffe23`: Search again sent DBS Bank and Hudson River Trading back to search, ShopBack was read first, 14 jobs kept, 6 scored 50 or more.
+
+What changed on the way (see `handoff.md` for each brief and review):
+- DuckDuckGo blocked this machine after about 3 searches. Blocks are now detected, names stay waiting, and the error is in the run record. Tavily is now the main search provider, with DuckDuckGo as the backup.
+- Target boards are read before discovered boards, so new boards cannot push them past the cap.
+- Settings has separate "Company career sites" and "Target companies" cards. "Search again" saves at once.
+
+Open items, not part of this task:
+- Keywords: "Computer Science Graduate" found 0 jobs in every run. The user plans new keywords (AI, LLM, Data Engineer, Data Analyst, Data Scientist, Software Engineer, Software Developer).
+- Hudson River Trading has a Greenhouse board whose slug does not match its name. Add the board link to Target companies.
+- Discovery finds boards outside Singapore (for example SpaceX). They use board reads but add no jobs.
+
+Distillation: no new permanent rule for `docs/`. The workflow lessons (check live run settings first) are already in `docs/lessons.md`.

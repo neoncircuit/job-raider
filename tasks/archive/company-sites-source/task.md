@@ -67,10 +67,10 @@ How the board list grows:
 ## Acceptance Criteria
 - [x] Plan checked by the user, with K1 to K3 chosen (2026-11-28: "Approve, hand over": K1a all three board sources, K2a off by default, K3b built by the opencode or Cursor agent from `handoff.md`).
 - [x] Step 1: ATS readers on `main` (2026-11-28; apply commit, scratch staging removed).
-- [ ] Step 2: board list store + learned + discovery (+ target URL rows) — implemented on `main`, awaiting "Yes, apply it".
-- [ ] Steps 3 to 4 through the workflow (scratch clone, red tests first, CI checks, "Yes, apply it").
-- [ ] R1 to R3 measured; R4 live check by the user.
-- [ ] Pushed after approval; CI passes; user guide updated; folder archived.
+- [x] Step 2: board list store + learned + discovery (+ target URL rows).
+- [x] Steps 3 to 4 through the workflow (scratch clone, red tests first, CI checks, "Yes, apply it"), then the step 5 fixes, blocked searches, Tavily search, target board priority, and the Settings split.
+- [x] R1 to R3 measured; R4 live check by the user (`run_b477c9961cbb` and `run_5794d52ffe23`: 6 jobs scored 50 or more).
+- [x] Pushed after approval; CI passes; user guide updated; folder archived (2026-12-01).
 
 ## Status
 `handed over` (2026-11-28; see `handoff.md`)

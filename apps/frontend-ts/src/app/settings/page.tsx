@@ -137,10 +137,6 @@ function SettingsForm({
   const [smallModel, setSmallModel] = useState(initialTiers.small);
   const [largeModel, setLargeModel] = useState(initialTiers.large);
   const [modelsDirty, setModelsDirty] = useState(false);
-  const [searchAgainNames, setSearchAgainNames] = useState<Set<string>>(
-    () => new Set(),
-  );
-  const [searchAgainDirty, setSearchAgainDirty] = useState(false);
 
   const {
     register,
@@ -206,9 +202,6 @@ function SettingsForm({
       .map((line) => line.trim())
       .filter((line) => line.length > 0);
     const company_site_targets = lines.map((text) => {
-      if (searchAgainNames.has(text)) {
-        return { text };
-      }
       const match = savedTargets.find((row) => row.text === text);
       return match ? { ...match, text } : { text };
     });
@@ -267,8 +260,6 @@ function SettingsForm({
       settingsApi.update(toSavedSettings(values)),
     onSuccess: (settings) => {
       replaceFormValues(settings);
-      setSearchAgainNames(new Set());
-      setSearchAgainDirty(false);
       qc.invalidateQueries({ queryKey: ["settings"] });
       qc.invalidateQueries({ queryKey: ["settings-models"] });
       qc.invalidateQueries({ queryKey: ["hardware-fit"] });
@@ -276,6 +267,32 @@ function SettingsForm({
       toast.success("Settings saved.");
     },
     onError: () => toast.error("Failed to save settings."),
+  });
+
+  /**
+   * Save one target name as waiting again, at once.
+   *
+   * The body is built from the saved settings, not the form, so unsaved
+   * edits on the page are not saved by this click. The form is not reset,
+   * so those edits stay on the page.
+   */
+  const searchAgain = useMutation({
+    mutationFn: (text: string) =>
+      settingsApi.update({
+        ...initial,
+        sources: {
+          company_sites_enabled:
+            initial.sources?.company_sites_enabled ?? false,
+          company_site_targets: savedTargets.map((row) =>
+            row.text === text ? { text } : row,
+          ),
+        },
+      }),
+    onSuccess: (settings, text) => {
+      qc.setQueryData(["settings"], settings);
+      toast.success(`${text} will be searched at the next run.`);
+    },
+    onError: () => toast.error("Failed to save Search again."),
   });
 
   const reset = useMutation({
@@ -875,42 +892,28 @@ function SettingsForm({
               </div>
               {savedTargets.length > 0 && (
                 <ul className="space-y-2 text-xs text-muted-foreground">
-                  {savedTargets.map((row) => {
-                    const pendingAgain = searchAgainNames.has(row.text);
-                    const stateLabel = pendingAgain
-                      ? "will search again after you save"
-                      : companySiteTargetState(row);
-                    return (
-                      <li
-                        key={row.text}
-                        className="flex flex-wrap items-center gap-x-1 gap-y-1"
-                      >
-                        <span>
-                          {row.text}: {stateLabel}
-                        </span>
-                        {companySitesEnabled &&
-                          row.status === "not_found" &&
-                          !pendingAgain && (
-                            <Button
-                              type="button"
-                              variant="outline"
-                              size="sm"
-                              className="h-6 px-2 text-xs"
-                              onClick={() => {
-                                setSearchAgainNames((prev) => {
-                                  const next = new Set(prev);
-                                  next.add(row.text);
-                                  return next;
-                                });
-                                setSearchAgainDirty(true);
-                              }}
-                            >
-                              Search again
-                            </Button>
-                          )}
-                      </li>
-                    );
-                  })}
+                  {savedTargets.map((row) => (
+                    <li
+                      key={row.text}
+                      className="flex flex-wrap items-center gap-x-1 gap-y-1"
+                    >
+                      <span>
+                        {row.text}: {companySiteTargetState(row)}
+                      </span>
+                      {companySitesEnabled && row.status === "not_found" && (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          className="h-6 px-2 text-xs"
+                          disabled={searchAgain.isPending}
+                          onClick={() => searchAgain.mutate(row.text)}
+                        >
+                          Search again
+                        </Button>
+                      )}
+                    </li>
+                  ))}
                 </ul>
               )}
             </CardContent>
@@ -1018,9 +1021,7 @@ function SettingsForm({
       <div className="flex gap-3 border-t pt-4">
         <Button
           type="submit"
-          disabled={
-            save.isPending || (!isDirty && !modelsDirty && !searchAgainDirty)
-          }
+          disabled={save.isPending || (!isDirty && !modelsDirty)}
         >
           {save.isPending ? "Saving…" : "Save Settings"}
         </Button>

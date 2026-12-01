@@ -383,10 +383,23 @@ describe("Settings card split", () => {
     );
   });
 
-  it("shows Search again only on not_found and resets status on save", async () => {
+  it("saves Search again at once from the saved list, keeping unsaved edits", async () => {
     const user = userEvent.setup();
     const payload = payloadWithTargets(true);
     mockGet.mockResolvedValue(payload);
+    // Act like the server: a target sent with no status is stored as waiting.
+    mockUpdate.mockImplementation((settings: AppSettings) =>
+      Promise.resolve({
+        ...settings,
+        sources: {
+          company_sites_enabled:
+            settings.sources?.company_sites_enabled ?? false,
+          company_site_targets: (
+            settings.sources?.company_site_targets ?? []
+          ).map((row) => ({ ...row, status: row.status ?? "waiting" })),
+        },
+      }),
+    );
     const client = new QueryClient({
       defaultOptions: { queries: { retry: false } },
     });
@@ -399,21 +412,31 @@ describe("Settings card split", () => {
     expect(
       screen.getAllByRole("button", { name: "Search again" }),
     ).toHaveLength(1);
+    const box = screen.getByLabelText(
+      "Target companies",
+    ) as HTMLTextAreaElement;
+    await user.click(box);
+    await user.keyboard("{Control>}{End}{/Control}{Enter}Draft Co");
+
     await user.click(again);
-    expect(
-      screen.getByText(/will search again after you save/),
-    ).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: /Save Settings/i }));
+
     await vi.waitFor(() => expect(mockUpdate).toHaveBeenCalledTimes(1));
     const sent = mockUpdate.mock.calls[0][0] as AppSettings;
-    const missing = sent.sources?.company_site_targets?.find(
-      (row) => row.text === "Missing Co",
-    );
-    expect(missing).toEqual({ text: "Missing Co" });
-    const keep = sent.sources?.company_site_targets?.find(
-      (row) => row.text === "Keep Co",
-    );
-    expect(keep?.status).toBe("found");
+    const targets = sent.sources?.company_site_targets ?? [];
+    expect(targets.find((row) => row.text === "Missing Co")).toEqual({
+      text: "Missing Co",
+    });
+    expect(targets.find((row) => row.text === "Keep Co")?.status).toBe("found");
+    expect(targets.some((row) => row.text === "Draft Co")).toBe(false);
+    expect(
+      await screen.findByText(/Missing Co: waiting for the next run/),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Search again" }),
+    ).not.toBeInTheDocument();
+    expect(
+      (screen.getByLabelText("Target companies") as HTMLTextAreaElement).value,
+    ).toContain("Draft Co");
   });
 
   it("shows the Company site search scope note", async () => {

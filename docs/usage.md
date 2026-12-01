@@ -990,7 +990,7 @@ Under the list, each line shows its state:
 | no board found | The app searched all five services and found no matching board. |
 | not a supported job board link | The link is not on one of the hosts above. |
 
-When a name shows **no board found**, click **Search again** on that row, then click **Save Settings**. The name goes back to **waiting for the next run**. Until you save, the row shows **will search again after you save**.
+When a name shows **no board found**, click **Search again** on that row. The app saves this change immediately, and the name goes back to **waiting for the next run**. You do not need to click **Save Settings**. The click does not save other changes that you made on the page.
 
 When you remove a line, the board that the app found stays in the board list. Pipeline runs continue to read it.
 

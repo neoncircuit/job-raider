@@ -9,6 +9,7 @@
 - [ ] Small clean-up: remove the old "Phase 36 to 44" feature list at the end of `setup.sh`.
 
 ## Done
+- [x] Company career sites as a job source: ATS board reads, target companies and keyword discovery, Tavily search with DuckDuckGo as the backup, target boards read first, Settings cards with Search again; live run: 14 jobs kept, 6 scored 50 or more (`tasks/archive/company-sites-source/`; done 2026-12-01)
 - [x] Ghost job signals: MyCareersFuture jobs keep the original posting date and repost count; job cards show "Open N days" (more than 30 days) and "Reposted Nx", label only; live run: 7 of 62 scored jobs possibly stale, the 3 labelled shortlist jobs match the MyCareersFuture API (`tasks/archive/ghost-job-signals/`; done 2026-11-29)
 - [x] Source list on the Pipeline and Jobs pages: no built-in LinkedIn and JSearch list while the real list loads; "Loading sources..." and "Sources unavailable" with Retry; the Jobs selection follows the real list (commit f8733bc; done 2026-11-29)
 - [x] Scoring calibration (fresh graduate mode): per-run score and filter counts, senior roles capped, whole-word internship check, MyCareersFuture levels, Min Score 50 in fresh graduate mode; same 68 jobs: 1 passed to 21 passed, no senior titles, most fit (user) (`tasks/archive/scoring-calibration/`; done 2026-11-16)
