@@ -1,7 +1,9 @@
 """
 Suggest job-title keywords for profile targets from a parsed CV profile.
 
-Uses a local LLM with a post-filter title rule and a skills-based fallback.
+A local LLM picks titles from a fixed list of common job titles. Code keeps
+only titles on that list, and a skills-based fallback runs when fewer than
+three titles remain.
 """
 
 from __future__ import annotations
@@ -27,39 +29,42 @@ logger = logging.getLogger(__name__)
 MIN_PASSING_TITLES = 3
 MAX_TITLES = 8
 
-ROLE_NOUNS: frozenset[str] = frozenset(
-    {
-        "engineer",
-        "developer",
-        "analyst",
-        "scientist",
-        "researcher",
-        "architect",
-        "specialist",
-        "consultant",
-        "associate",
-        "administrator",
-        "designer",
-        "programmer",
-        "intern",
-    }
+# Entry-level titles that job postings commonly use. Suggestions must come
+# from this list, so a CV topic with "Engineer" added (for example "Agent
+# Memory Pipeline Developer") is never suggested.
+COMMON_JOB_TITLES: tuple[str, ...] = (
+    "Software Engineer",
+    "Software Developer",
+    "Backend Engineer",
+    "Backend Developer",
+    "Frontend Engineer",
+    "Frontend Developer",
+    "Full Stack Engineer",
+    "Full Stack Developer",
+    "Web Developer",
+    "Mobile Developer",
+    "AI Engineer",
+    "Machine Learning Engineer",
+    "LLM Engineer",
+    "MLOps Engineer",
+    "Data Engineer",
+    "Data Analyst",
+    "Data Scientist",
+    "Analytics Engineer",
+    "Business Intelligence Analyst",
+    "Business Analyst",
+    "Research Engineer",
+    "Research Scientist",
+    "DevOps Engineer",
+    "Cloud Engineer",
+    "Site Reliability Engineer",
+    "Platform Engineer",
+    "QA Engineer",
+    "Security Engineer",
+    "Solutions Engineer",
 )
 
-SENIORITY_TOKENS: frozenset[str] = frozenset(
-    {
-        "senior",
-        "lead",
-        "principal",
-        "staff",
-        "head",
-        "director",
-        "manager",
-        "vp",
-        "chief",
-        "executive",
-        "sr",
-    }
-)
+_TITLE_BY_KEY: dict[str, str] = {title.casefold(): title for title in COMMON_JOB_TITLES}
 
 SKILL_TITLE_RULES: tuple[tuple[tuple[str, ...], tuple[str, ...]], ...] = (
     (
@@ -118,50 +123,21 @@ def _normalize_title(title: str) -> str:
     return " ".join((title or "").split())
 
 
-def _title_passes_rule(title: str) -> bool:
-    """
-    Return True when the title ends with a role noun and has no seniority word.
-
-    Args:
-        title: One proposed job title.
-
-    Returns:
-        True when the title is kept.
-    """
-    cleaned = _normalize_title(title)
-    if not cleaned:
-        return False
-    words = cleaned.split()
-    last = words[-1].rstrip(".,;").lower()
-    if last not in ROLE_NOUNS:
-        return False
-    for word in words:
-        token = word.lower().rstrip(".,;")
-        if token in SENIORITY_TOKENS:
-            return False
-    return True
-
-
 def filter_job_titles(raw: list[str]) -> list[str]:
     """
-    Apply the title rule, dedupe case-insensitively, and cap count.
+    Keep titles that are on the common list, dedupe, and cap the count.
 
     Args:
         raw: Titles from the model or fallback builder.
 
     Returns:
-        Filtered titles, at most ``MAX_TITLES``.
+        Titles in the common list spelling, at most ``MAX_TITLES``.
     """
     kept: list[str] = []
-    seen: set[str] = set()
     for item in raw:
-        title = _normalize_title(str(item))
-        if not _title_passes_rule(title):
+        title = _TITLE_BY_KEY.get(_normalize_title(str(item)).casefold())
+        if title is None or title in kept:
             continue
-        key = title.casefold()
-        if key in seen:
-            continue
-        seen.add(key)
         kept.append(title)
         if len(kept) >= MAX_TITLES:
             break
@@ -262,15 +238,18 @@ def _llm_titles(profile: UserProfile, llm_router: LLMRouter) -> list[str] | None
     """
     context = _profile_context(profile)
     system = (
-        "You suggest job titles that employers put in job postings. "
+        "You pick job titles for job searches. "
         'Return JSON only: {"titles": ["..."]}. '
-        "Give 5 to 8 titles for an entry-level candidate. "
-        "Good: Software Engineer, AI Engineer, Machine Learning Engineer, "
-        "Data Engineer, Backend Engineer. "
-        "Bad: Computer Science, AI Systems, Agent Memory Pipelines "
-        "(topics or project names). "
-        "Do not use Senior, Lead, Principal, or similar seniority words."
+        "Pick 5 to 8 titles that best fit this entry-level candidate's skills, "
+        "projects, and education. Use only titles from this list, spelled "
+        f"exactly as written: {', '.join(COMMON_JOB_TITLES)}. "
+        "Do not make new titles from project names or topics."
     )
+    schema = TargetTitleAnswer.model_json_schema()
+    schema["properties"]["titles"]["items"] = {
+        "type": "string",
+        "enum": list(COMMON_JOB_TITLES),
+    }
     user = json.dumps(context, ensure_ascii=True)
     messages = [
         Message(role=MessageType.SYSTEM, content=system),
@@ -282,7 +261,7 @@ def _llm_titles(profile: UserProfile, llm_router: LLMRouter) -> list[str] | None
             task_type=TaskType.RESUME_ANALYSIS,
             temperature=0.2,
             max_tokens=400,
-            response_schema=TargetTitleAnswer.model_json_schema(),
+            response_schema=schema,
         )
         answer = parse_structured(response.content, TargetTitleAnswer)
         return list(answer.titles)

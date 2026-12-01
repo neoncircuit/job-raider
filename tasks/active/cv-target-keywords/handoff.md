@@ -113,3 +113,20 @@ Tests: 2 new tests (part of a word does not match; RAG, PostgreSQL and Node.js s
 - A title with a level number, such as "Software Engineer II", is dropped by the rule. This is acceptable for entry-level suggestions.
 
 **Apply set:** the agent's list above.
+
+## Follow-up: fixed title list (2026-12-01, reviewer)
+
+**Live check 1 (after apply):** the model returned titles that passed the role-noun rule but were CV topics with a role noun added: "AI Reliability Engineer", "Agent Memory Pipeline Developer", "Model Evaluation Specialist", "AI Systems Engineer", "Backend Developer". Few postings use these titles.
+
+**Change:** suggestions now come only from `COMMON_JOB_TITLES` (29 entry-level titles). The prompt lists them, the response schema limits each title to that list (`enum`), and `filter_job_titles` keeps only list titles in the list spelling. The role-noun rule is removed. 4 new tests failed before the change; 27 parser and title tests pass after it; full backend checks pass (pytest 2736).
+
+```mermaid
+flowchart LR
+    M[model picks titles] --> L{on COMMON_JOB_TITLES?}
+    L -- yes --> K[keep, list spelling]
+    L -- no --> D[drop]
+    K --> F{3 or more kept?}
+    F -- no --> S[skills fallback, list titles only]
+```
+
+**Live check 2 (two calls, same result, `source: llm`):** Backend Engineer, Full Stack Developer, Software Engineer, DevOps Engineer, AI Engineer.

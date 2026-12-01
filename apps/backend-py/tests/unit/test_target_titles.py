@@ -14,6 +14,8 @@ from fastapi.testclient import TestClient
 
 from src.extractors.resume_parser import ResumeParser
 from src.extractors.target_titles import (
+    COMMON_JOB_TITLES,
+    SKILL_TITLE_RULES,
     TargetSuggestion,
     fallback_titles_from_profile,
     filter_job_titles,
@@ -74,6 +76,39 @@ class TestTitleRule:
             "AI Engineer",
             "Data Analyst",
         ]
+
+    def test_drops_niche_titles_not_on_the_common_list(self) -> None:
+        """Topic words with a role noun added are not common posting titles."""
+        raw = [
+            "AI Reliability Engineer",
+            "Agent Memory Pipeline Developer",
+            "Model Evaluation Specialist",
+            "AI Systems Engineer",
+            "Backend Developer",
+        ]
+        assert filter_job_titles(raw) == ["Backend Developer"]
+
+    def test_uses_the_list_spelling(self) -> None:
+        """A case variant is kept with the common list spelling."""
+        assert filter_job_titles(["machine learning engineer"]) == [
+            "Machine Learning Engineer"
+        ]
+
+    def test_every_fallback_title_is_on_the_list(self) -> None:
+        """The skills fallback only gives titles from the common list."""
+        for _terms, titles in SKILL_TITLE_RULES:
+            for title in titles:
+                assert title in COMMON_JOB_TITLES
+
+    def test_prompt_and_schema_list_the_common_titles(self) -> None:
+        """The model is asked to pick from the list, and the schema says so."""
+        router = _mock_router(json.dumps({"titles": ["Software Engineer"]}))
+        suggest_target_titles(_graduate_profile(), router)
+        kwargs = router.generate.call_args.kwargs
+        system = kwargs["messages"][0].content
+        assert "Data Engineer" in system
+        items = kwargs["response_schema"]["properties"]["titles"]["items"]
+        assert set(items["enum"]) == set(COMMON_JOB_TITLES)
 
     def test_dedupes_and_caps(self) -> None:
         raw = ["Software Engineer", "software engineer", "Backend Engineer"] + [

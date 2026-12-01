@@ -852,7 +852,7 @@ flowchart LR
     T --> U[Use profile targets on Pipeline or Jobs]
 ```
 
-On the **Profile** page, **Job Targets** holds search keywords (job titles), locations, and experience filters. Click **Suggest from CV** to fill **Keywords** with 5 to 8 job titles from your parsed profile. The app uses your skills, projects, and education only. It does not read the CV file again. Edit the list, then click **Save job targets**. Nothing is saved until you click Save.
+On the **Profile** page, **Job Targets** holds search keywords (job titles), locations, and experience filters. Click **Suggest from CV** to fill **Keywords** with 5 to 8 job titles from your parsed profile. The titles come from a fixed list of common job titles (for example Software Engineer, AI Engineer, Data Engineer, and Data Analyst), so each title is one that job postings use. The app uses your skills, projects, and education to pick from the list. It does not read the CV file again. Edit the list, then click **Save job targets**. Nothing is saved until you click Save.
 
 When the model output is weak, the app may build titles from your skills list. You still edit and save.
 
