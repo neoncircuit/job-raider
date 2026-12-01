@@ -20,12 +20,12 @@ flowchart LR
 - Mid Level jobs must stay in fresh graduate results.
 
 ## Acceptance Criteria
-- [ ] Plan checked by the user.
-- [ ] Target suggestion returns 5 to 8 job titles, checked by a title rule, with a fallback from skills when the model output fails the rule.
-- [ ] Upload uses the same suggestion code for `target_job.keywords`.
-- [ ] Profile page has "Suggest from CV": it shows suggestions, the user edits them, and nothing is saved until the user saves.
-- [ ] Tests with recorded model replies, and one check with the user's CV on the local model (titles reported, no CV text in the repo).
-- [ ] Usage guide updated; CI passes; folder archived.
+- [x] Plan checked by the user.
+- [x] Target suggestion returns 5 to 8 job titles, checked by a title rule, with a fallback from skills when the model output fails the rule. (Changed after live check 1: titles must come from a fixed list of 29 common job titles.)
+- [x] Upload uses the same suggestion code for `target_job.keywords`.
+- [x] Profile page has "Suggest from CV": it shows suggestions, the user edits them, and nothing is saved until the user saves.
+- [x] Tests with recorded model replies, and one check with the user's CV on the local model (titles reported, no CV text in the repo).
+- [x] Usage guide updated; CI passes; folder archived (2026-12-02).
 
 ## Status
-`in-progress`
+`done`
