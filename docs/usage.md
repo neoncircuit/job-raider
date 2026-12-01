@@ -840,6 +840,23 @@ http://localhost:3000
 - Remote-only toggle
 - Opt-in **Use profile targets** (default off) to prefill from Profile Job Targets
 - Real-time job classification and trust analysis
+
+#### Job Targets and Suggest from CV
+
+```mermaid
+flowchart LR
+    P[Parsed profile] --> B[Suggest from CV]
+    B --> K[Keywords box]
+    K --> S[Save job targets]
+    S --> T[Stored targets]
+    T --> U[Use profile targets on Pipeline or Jobs]
+```
+
+On the **Profile** page, **Job Targets** holds search keywords (job titles), locations, and experience filters. Click **Suggest from CV** to fill **Keywords** with 5 to 8 job titles from your parsed profile. The app uses your skills, projects, and education only. It does not read the CV file again. Edit the list, then click **Save job targets**. Nothing is saved until you click Save.
+
+When the model output is weak, the app may build titles from your skills list. You still edit and save.
+
+**Use profile targets** on the Pipeline or Jobs page copies these keywords into the run form.
 - Apply and Save are per-job actions (no auto-apply after discover)
 
 ### Apply on the company site

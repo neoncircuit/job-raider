@@ -21,6 +21,7 @@ from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 
 from ...extractors.resume_parser import ResumeParser
+from ...extractors.target_titles import suggest_target_titles
 from ...generation.linkedin_analyzer import LinkedInAnalyzer
 from ...generation.profile_formatter import ProfileFormatter
 from ...generation.resume_analyzer import ResumeAnalyzer
@@ -638,6 +639,31 @@ async def update_profile(request: ProfileUpdateRequest):
     logger.info(f"Updated profile {active_profile_id}")
 
     return {"message": "Profile updated successfully"}
+
+
+@router.post("/suggest-targets")
+async def suggest_profile_targets() -> Dict[str, Any]:
+    """
+    Suggest job-title keywords for the active profile without saving.
+
+    Returns:
+        ``suggestions`` job titles and ``source`` ``llm`` or ``fallback``.
+
+    Raises:
+        HTTPException: 404 when no active profile exists.
+    """
+    if not active_profile_id or active_profile_id not in stored_profiles:
+        raise HTTPException(
+            status_code=404,
+            detail="No active profile found. Upload a resume first.",
+        )
+    profile_data = stored_profiles[active_profile_id]
+    profile = profile_data["profile"]
+    if not isinstance(profile, UserProfile):
+        raise HTTPException(status_code=404, detail="No active profile found.")
+    llm_router = create_router(prefer_local=True)
+    result = suggest_target_titles(profile, llm_router)
+    return {"suggestions": result.titles, "source": result.source}
 
 
 @router.get("/export")

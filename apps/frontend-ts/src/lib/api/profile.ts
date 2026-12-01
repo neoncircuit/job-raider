@@ -45,6 +45,12 @@ export const profileApi = {
     }>("POST", "/profile/upload", { formData: fd });
   },
 
+  suggestTargets: () =>
+    request<{ suggestions: string[]; source: "llm" | "fallback" }>(
+      "POST",
+      "/profile/suggest-targets",
+    ),
+
   analyze: (file: File, jobDescription?: string) => {
     const fd = new FormData();
     fd.append("file", file, file.name);

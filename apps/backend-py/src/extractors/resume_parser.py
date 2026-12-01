@@ -34,6 +34,7 @@ from ..models.user_profile import (
     UserProfile,
     WorkExperience,
 )
+from .target_titles import suggest_target_titles
 
 logger = logging.getLogger(__name__)
 
@@ -281,7 +282,27 @@ class ResumeParser:
         meta = profile.metadata.setdefault("resume_parse", {})
         meta["parsed_at"] = parsed_at.isoformat()
         meta["duration_ms"] = duration_ms
+        self._apply_suggested_target_keywords(profile)
         return profile
+
+    def _apply_suggested_target_keywords(self, profile: UserProfile) -> None:
+        """
+        Replace target keywords with job titles from the suggestion pipeline.
+
+        Args:
+            profile: Profile produced by parsing (mutated in place).
+        """
+        suggestion = suggest_target_titles(profile, self.llm_router)
+        if profile.targets is None:
+            profile.targets = TargetJob(
+                keywords=suggestion.titles,
+                locations=[],
+                experience_levels=[],
+                remote_preference=False,
+                industries=[],
+            )
+        else:
+            profile.targets.keywords = suggestion.titles
 
     def _set_resume_parse_meta(
         self,
@@ -449,7 +470,7 @@ Return a JSON object with these exact fields:
     {{"name": "Certification", "issuer": "Issuer", "date": "YYYY-MM"}}
   ],
   "target_job": {{
-    "keywords": ["target job titles or roles inferred from the candidate's profile. For experienced candidates, use work history. For recent graduates or students, infer from degree major, coursework, projects, and skills instead. e.g. Software Engineer, Data Analyst, Research Assistant"],
+    "keywords": [],
     "locations": ["preferred work locations inferred from current location or stated preferences"],
     "experience_levels": ["inferred career stage: one or more of Entry Level, Mid Level, Senior, Lead, Principal, Executive, Internship. Use Entry Level or Internship for recent graduates with little or no work experience."],
     "remote_preference": true or false based on any stated remote work preference,
@@ -467,7 +488,8 @@ Return a JSON object with these exact fields:
 
 IMPORTANT: Return ONLY valid JSON. No markdown, no explanations, just the JSON object.
 IMPORTANT: The "location" in "basics" must be a real city and state/country (e.g. "Singapore, Singapore" or "New York, NY" or "London, UK"), never a job title or role. City-states like Singapore are valid locations.
-IMPORTANT: If the candidate has no work experience (recent graduate or student), still populate target_job keywords and industries based on their education, projects, and skills. Default experience_levels to ["Entry Level"] or ["Internship"] as appropriate.
+IMPORTANT: Leave target_job keywords as an empty list. Job-title keywords are assigned after parsing by a separate step.
+IMPORTANT: If the candidate has no work experience (recent graduate or student), still populate target_job industries based on their education, projects, and skills. Default experience_levels to ["Entry Level"] or ["Internship"] as appropriate.
 IMPORTANT: If the resume mentions an apprenticeship, traineeship, or sponsored training program with a work obligation, populate the "apprenticeship" object. If no such program is mentioned, set all apprenticeship fields to null.
 IMPORTANT: For skills, extract EVERY named skill under Technical Skills / Skills verbatim. Do not summarize into a short representative subset. Do not invent umbrella domains such as "Machine Learning" or "Web Development" unless those exact phrases appear on the resume. Atomic skills such as RAG, Prompt Engineering, Vector Databases, FastAPI, Convex, TypeScript, and SQL must be kept as separate entries when present.
 IMPORTANT: For each project, technologies must come only from that project's own tech/stack line in the Projects section. Do not copy technologies from Experience, other projects, or the global Technical Skills list into a project. Include every tech on that project's line — do not summarize a long stack into a short subset."""

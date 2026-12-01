@@ -57,6 +57,28 @@ export function JobTargetsEditor({ targetJob }: JobTargetsEditorProps) {
   const [constraintMode, setConstraintMode] = useState<"boost" | "filter">(
     targetJob?.constraint_mode === "filter" ? "filter" : "boost",
   );
+  const [suggestSource, setSuggestSource] = useState<"llm" | "fallback" | null>(
+    null,
+  );
+  const [suggestHint, setSuggestHint] = useState(false);
+  const [suggestError, setSuggestError] = useState<string | null>(null);
+
+  const suggest = useMutation({
+    mutationFn: () => profileApi.suggestTargets(),
+    onMutate: () => {
+      setSuggestError(null);
+    },
+    onSuccess: (data) => {
+      setKeywords(data.suggestions.join(", "));
+      setSuggestSource(data.source);
+      setSuggestHint(true);
+    },
+    onError: () => {
+      setSuggestError("Could not suggest titles. Try again.");
+      setSuggestHint(false);
+      setSuggestSource(null);
+    },
+  });
 
   const save = useMutation({
     mutationFn: () =>
@@ -95,13 +117,42 @@ export function JobTargetsEditor({ targetJob }: JobTargetsEditorProps) {
       </CardHeader>
       <CardContent className="space-y-4 text-sm">
         <div className="space-y-1.5">
-          <Label htmlFor="target-keywords">Keywords</Label>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <Label htmlFor="target-keywords">Keywords</Label>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={suggest.isPending}
+              onClick={() => suggest.mutate()}
+            >
+              {suggest.isPending ? "Suggesting…" : "Suggest from CV"}
+            </Button>
+          </div>
           <Input
             id="target-keywords"
             value={keywords}
-            onChange={(e) => setKeywords(e.target.value)}
-            placeholder="AI Engineer, Machine Learning, LLM"
+            onChange={(e) => {
+              setKeywords(e.target.value);
+              setSuggestHint(false);
+              setSuggestSource(null);
+              setSuggestError(null);
+            }}
+            placeholder="Software Engineer, AI Engineer, Data Analyst"
           />
+          {suggestHint && (
+            <p className="text-xs text-muted-foreground">
+              Suggested from your CV. Edit, then save.
+              {suggestSource === "fallback"
+                ? " Made from your skills list."
+                : ""}
+            </p>
+          )}
+          {suggestError && (
+            <p className="text-xs text-destructive" role="alert">
+              {suggestError}
+            </p>
+          )}
         </div>
 
         <div className="space-y-1.5">

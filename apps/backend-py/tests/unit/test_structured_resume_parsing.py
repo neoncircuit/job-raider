@@ -67,6 +67,31 @@ ANALYSIS_ANSWER: Dict[str, Any] = {
 }
 
 
+@pytest.fixture(autouse=True)
+def stub_post_parse_title_suggestion(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Resume parse tests only assert the main parsing LLM call."""
+
+    def _apply_stub(self, profile: Any) -> None:
+        if profile.targets is None:
+            from src.models.user_profile import TargetJob
+
+            profile.targets = TargetJob(
+                keywords=["Software Engineer"],
+                locations=[],
+                experience_levels=[],
+                remote_preference=False,
+                industries=[],
+            )
+        else:
+            profile.targets.keywords = ["Software Engineer"]
+
+    monkeypatch.setattr(
+        ResumeParser,
+        "_apply_suggested_target_keywords",
+        _apply_stub,
+    )
+
+
 def router_returning(content: str) -> MagicMock:
     """
     Build a fake router whose ``generate`` returns ``content``.
