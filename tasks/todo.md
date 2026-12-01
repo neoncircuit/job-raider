@@ -8,6 +8,7 @@
 - [ ] CV writer for smaller GPUs: `qwen2.5:3b` passed the CV checks with half the GPU memory and time (`tasks/archive/lighter-writer/`). The user decides on a default change; measure the model changes per CV first.
 
 ## Done
+- [x] No-jobs notice names the failed source: when every search fails, the run notice says the job source did not answer and suggests trying again later (`tasks/archive/no-jobs-notice/`; done 2026-12-02)
 - [x] Job-title target keywords from the CV: "Suggest from CV" on the Profile page picks from 29 common job titles, upload uses the same code; live run with the saved titles: 33 jobs scored 50 or more (was 8), top 84 (`tasks/archive/cv-target-keywords/`; done 2026-12-02)
 - [x] Small clean-ups: the old "Phase 36 to 44" feature list removed from the end of `setup.sh` (its Next steps now name the optional `TAVILY_API_KEY`); the manual checklist health check uses `/api/health` (done 2026-12-01)
 - [x] Company career sites as a job source: ATS board reads, target companies and keyword discovery, Tavily search with DuckDuckGo as the backup, target boards read first, Settings cards with Search again; live run: 14 jobs kept, 6 scored 50 or more (`tasks/archive/company-sites-source/`; done 2026-12-01)

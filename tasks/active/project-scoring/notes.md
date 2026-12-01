@@ -146,3 +146,15 @@ Follow-ups found (not in this task):
 - The letter writer sometimes places a personal project inside the internship (both seed runs).
 
 Found while planning: `tests/unit/test_demo_data.py::test_the_scores_are_real_matcher_output` compares the committed demo shortlist (`apps/frontend-ts/src/demo/seed/shortlist.json`) with the matcher output for `fresh_ml` in fresh graduate mode. A change to project points makes this test fail until the demo seed runs again (`scripts/build_demo_data.py`, needs `nomic-embed-text` and `qwen2.5:7b` in Ollama and a clean clone).
+
+## Live run (2026-12-02, `run_89327aac3ba8`, recorded by the reviewer)
+
+Settings: Discover, source `company_site` only, keywords from the saved profile job titles (Software Engineer, Backend Developer, AI Engineer, LLM Engineer, Data Engineer, Data Analyst, Full Stack Developer), Singapore, Min Score 50, fresh graduate scoring on.
+
+- Filter counts: 74 scraped, 0 duplicates, 0 scams, profile filter removed 10 (internship 10, no keyword match 0), 64 scored.
+- Distribution of the 64: 30-39: 23, 40-49: 8, 50-59: 9, 60-69: 13, 70-79: 7, 80-89: 4. 33 at 50 or more, 24 at 60 or more. Average of the passed jobs 66.2, top 84.
+- Component means: projects 14.5 of 35 (live baseline 5.9), skills 20.5, education 17, experience 5, location 5.
+- Passed scores now spread from 50 to 84 (baseline 50 to 63).
+- Top 4: "Full Stack AI Engineer" (CSIT, 84), "Full Stack Software Engineer" (CSIT, 84), "AI Engineer" (AvePoint, 84), "Software Engineer" (CSIT, 83).
+- Note: part of the change comes from the new source and keywords, not only from the project points.
+- Open: the user's judgement of the shortlist. The code is on `origin/main`, so only the archive remains after that.

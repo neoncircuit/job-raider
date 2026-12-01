@@ -124,3 +124,12 @@ flowchart LR
 
 - Scraped 0 jobs: all 3 MyCareersFuture searches failed with HTTP 504 "Endpoint request timed out" from the MyCareersFuture API. The run stopped after the scrape, as designed for an empty input. Not caused by this change (the scraper fetch did not change). To be run again.
 - Second try (2026-11-20, `run_fcbe1c3a5079`): the same HTTP 504 on all 3 searches. The new no-jobs notice showed: "No jobs came in because the job source did not answer: MyCareersFuture timed out (HTTP 504). The run stopped after Scrape. Try again later." A single plain request (`/v2/jobs?search=engineer&limit=5`) also returned 504 after 28 s, while the MyCareersFuture website answered at once: the MyCareersFuture jobs API is down, not the app. To be run again later.
+
+## Live run (2026-12-02, `run_89327aac3ba8`, recorded by the reviewer)
+
+Settings: Discover, source `company_site` only, keywords from the saved profile job titles (Software Engineer, Backend Developer, AI Engineer, LLM Engineer, Data Engineer, Data Analyst, Full Stack Developer), Singapore, Min Score 50, fresh graduate scoring on.
+
+- Shortlist: 33 jobs. 14 have a years label (2 of them ranges, for example 1-3). Years asked: 1 (2 jobs), 2 (5), 3 (4), 4 (3). 0 jobs are fresh grad friendly.
+- Scoring distribution: 15 of 64 scored jobs ask for 5 or more years in the text.
+- Jobs that ask for 3 or 4 years are not capped (the cap is for 5 or more), for example "Full Stack Developer" (AppLovin, 3 years) scored 73 and ".NET Full Stack Developer" (AvePoint, 4 years) scored 71.
+- Open: the user's judgement of the labels (E6). Then push is already done (commit 2f496ea is on `origin/main`), so only the archive remains.

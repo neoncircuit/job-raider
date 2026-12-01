@@ -23,7 +23,7 @@ flowchart TD
 ## Acceptance Criteria
 - [x] Red tests fail first; green after the change.
 - [x] Backend checks pass on the scratch clone; applied after "Yes, apply it" (2026-11-20).
-- [ ] Pushed with CI passing; folder archived.
+- [x] Pushed with CI passing; folder archived (2026-12-02).
 
 ## Status
-`in-progress`
+`done`

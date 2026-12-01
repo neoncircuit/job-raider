@@ -14,3 +14,7 @@ flowchart LR
 - Red: 6 failed (5 notice tests, 1 run test), 2 existing passed. Green: 8 passed; with the status tests 22 passed.
 - Checks: black, ruff, mypy gate (0 new), full backend pytest 2494 passed (before a wording change of the two notices; the notice and orchestrator tests passed again after it).
 - Applied to `main` after "Yes, apply it" (2026-11-20): the 4 files are the same as on the clone; on `main` black, ruff, mypy gate (0 new), full backend pytest 2494 passed. Commit "fix(pipeline): say when the job source failed in the no-jobs notice". Not pushed.
+
+## Review (2026-12-02)
+
+Commit a63a669 is on `origin/main`, and every CI run since then has passed. The notice showed the source failure in `run_fcbe1c3a5079` (MyCareersFuture HTTP 504). No open items. Folder archived.
