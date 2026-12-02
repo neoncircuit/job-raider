@@ -170,17 +170,17 @@ def build_grounding_rewrite_critique(
         flags = item.get("flags") if isinstance(item, dict) else None
         sentence = item.get("sentence") if isinstance(item, dict) else None
         if flags:
-            prefix = f"{sentence} — " if sentence else ""
+            prefix = f"{sentence}: " if sentence else ""
             lines.append(prefix + "; ".join(str(flag) for flag in flags))
     for item in details.get("analogical_claims") or []:
         flags = item.get("flags") if isinstance(item, dict) else None
         sentence = item.get("sentence") if isinstance(item, dict) else None
         if flags:
-            prefix = f"{sentence} — " if sentence else ""
+            prefix = f"{sentence}: " if sentence else ""
             lines.append(prefix + "; ".join(str(flag) for flag in flags))
     for item in details.get("project_employer_misattribution") or []:
         sentence = item.get("sentence") if isinstance(item, dict) else None
-        prefix = f"{sentence} — " if sentence else ""
+        prefix = f"{sentence}: " if sentence else ""
         lines.append(
             prefix
             + "Describe this project as separate work: personal or academic work "
@@ -385,6 +385,7 @@ class CoverLetterValidator:
         project_employer_misattribution = flag_project_employer_misattribution(
             content,
             profile,
+            job=job,
         )
         if project_employer_misattribution:
             grounding_issues.append(CoverLetterIssue.PROJECT_EMPLOYER_MISATTRIBUTION)

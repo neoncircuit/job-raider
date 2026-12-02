@@ -44,6 +44,24 @@ _GREETING = re.compile(r"^Dear [^,.!?]{1,60},\s*")
 _NUMBER = re.compile(r"\d+(?:[.,]\d+)*")
 _ANSWER_LINE = re.compile(r"^\s*(\d+)\s*[.)]\s*(.+?)\s*$")
 
+
+def remove_em_dashes(text: str) -> str:
+    """
+    Replace em dashes in final cover-letter text with commas.
+
+    En dashes in number ranges and hyphens are not changed.
+
+    Args:
+        text: Final generated or rewritten text.
+
+    Returns:
+        Text with each em dash replaced by ", ". A dash at the start of a
+        line is removed.
+    """
+    without_leading = re.sub(r"(?m)^[ \t]*—[ \t]*", "", text or "")
+    return re.sub(r"\s*—\s*", ", ", without_leading)
+
+
 logger = get_logger(Components.GENERATION)
 
 
@@ -389,6 +407,7 @@ def polish_resume_stock_phrases(
         model=model,
     )
     for (container, key), value in zip(slots, new_texts):
+        value = remove_em_dashes(value)
         container[key] = value
     updated = dataclasses.replace(
         resume,

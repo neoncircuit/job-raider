@@ -1433,20 +1433,20 @@ _SEPARATE_WORK_RE = re.compile(
 def flag_project_employer_misattribution(
     letter_text: str,
     profile: Any,
+    job: Any = None,
 ) -> List[Dict[str, Any]]:
     """
     Find sentences that place profile project work at a profile employer.
 
-    A project name must appear in the sentence. The sentence must also name
-    one of the profile employers, or the words "internship" / "intern" when
-    the profile has work experience. The project's own name, description,
-    long description, and highlights must not name that employer. A sentence
-    that marks the project as separate work ("outside my internship", "in
-    addition to my work at") is not flagged.
+    The check covers same-sentence employer names, employer context that
+    carries across sentences in the same paragraph, and the target company.
+    Project text that names the employer keeps the project attributed to it.
 
     Args:
         letter_text: Cover-letter body or sentence text.
         profile: Candidate profile with projects and work experience.
+        job: Optional target job listing. Its company may be checked as past
+            work, except when it is also a profile employer.
 
     Returns:
         A list of finding dicts. Each dict has ``sentence`` and ``reason``.
@@ -1457,21 +1457,39 @@ def flag_project_employer_misattribution(
         return []
 
     project_names = [str(project.name) for project in projects if project.name]
-    findings: List[Dict[str, Any]] = []
 
-    for sentence in split_letter_sentences(letter_text):
-        resolved = resolve_project_name(sentence, project_names)
-        if not resolved or _SEPARATE_WORK_RE.search(sentence):
+    def _employer_variants(company: str) -> List[str]:
+        variants: List[str] = []
+        full = str(company or "").strip()
+        if full:
+            variants.append(full)
+        match = re.search(r"\(([^()]+)\)", full)
+        if match:
+            bracket = match.group(1).strip()
+            if bracket:
+                variants.append(bracket)
+            outside = re.sub(r"\([^()]*\)", "", full).strip(" ,-.")
+            if outside:
+                variants.append(outside)
+        else:
+            outside = full
+        normalized: List[str] = []
+        for variant in variants:
+            name = _normalize_proper_name(variant)
+            if len(name.replace(" ", "")) >= 3 and name not in normalized:
+                normalized.append(name)
+        return normalized
+
+    employer_terms: List[tuple[str, str]] = []
+    for employer in experience:
+        company = str(getattr(employer, "company", "") or "").strip()
+        if not company:
             continue
+        for variant in _employer_variants(company):
+            employer_terms.append((variant, company))
 
-        project = next(
-            (item for item in projects if str(item.name) == resolved),
-            None,
-        )
-        if project is None:
-            continue
-
-        project_text = " ".join(
+    def _project_text(project: Any) -> str:
+        return " ".join(
             [
                 str(project.name or ""),
                 str(project.description or ""),
@@ -1480,51 +1498,110 @@ def flag_project_employer_misattribution(
             ]
         )
 
-        matched_terms: List[str] = []
-        for employer in experience:
-            company = str(getattr(employer, "company", "") or "").strip()
-            normalized_company = _normalize_proper_name(company)
-            normalized_sentence = _normalize_proper_name(sentence)
-            normalized_project = _normalize_proper_name(project_text)
-            if normalized_company:
-                sentence_names_company = (
-                    re.search(
-                        rf"(?<![a-z0-9]){re.escape(normalized_company)}(?![a-z0-9])",
-                        f" {normalized_sentence} ",
-                        re.IGNORECASE,
-                    )
-                    is not None
-                )
-                project_names_company = (
-                    re.search(
-                        rf"(?<![a-z0-9]){re.escape(normalized_company)}(?![a-z0-9])",
-                        f" {normalized_project} ",
-                        re.IGNORECASE,
-                    )
-                    is not None
-                )
-                if sentence_names_company and not project_names_company:
-                    matched_terms.append(company)
+    def _term_in(text: str, term: str) -> bool:
+        normalized = _normalize_proper_name(text)
+        if not term:
+            return False
+        return (
+            re.search(
+                rf"(?<![a-z0-9]){re.escape(term)}(?![a-z0-9])",
+                f" {normalized} ",
+                re.IGNORECASE,
+            )
+            is not None
+        )
+
+    def _project_by_name(name: str) -> Any:
+        return next((item for item in projects if str(item.name) == name), None)
+
+    findings: List[Dict[str, Any]] = []
+
+    def _add(sentence: str, employer_name: str, project_name: str) -> None:
+        if _SEPARATE_WORK_RE.search(sentence):
+            return
+        findings.append(
+            {
+                "sentence": sentence,
+                "reason": (
+                    f"Project {project_name} is placed with employer term "
+                    f"{employer_name}, but that project text does not name "
+                    "the employer."
+                ),
+            }
+        )
+
+    # Same-sentence and target-company checks.
+    all_sentences = split_letter_sentences(letter_text)
+    target_company = str(getattr(job, "company", "") or "").strip() if job else ""
+    profile_employer_companies = {
+        str(getattr(employer, "company", "") or "").strip().lower()
+        for employer in experience
+        if str(getattr(employer, "company", "") or "").strip()
+    }
+
+    for sentence in all_sentences:
+        resolved = resolve_project_name(sentence, project_names)
+        if not resolved:
+            continue
+        project = _project_by_name(resolved)
+        if project is None:
+            continue
+        normalized_project = _normalize_proper_name(_project_text(project))
+
+        for variant, company in employer_terms:
+            if _term_in(sentence, variant) and not _term_in(
+                normalized_project, variant
+            ):
+                _add(sentence, company, resolved)
 
         if experience:
             for intern_term in ("internship", "intern"):
                 if _whole_term_in_text(sentence, intern_term):
-                    if matched_terms:
-                        continue
-                    matched_terms.append(intern_term)
+                    _add(sentence, intern_term, resolved)
 
-        if matched_terms:
-            term_text = ", ".join(matched_terms)
-            findings.append(
-                {
-                    "sentence": sentence,
-                    "reason": (
-                        f"Project {resolved} is placed with employer term(s) "
-                        f"{term_text}, but that project text does not name "
-                        "the employer."
-                    ),
-                }
+        if target_company:
+            target_is_profile_employer = (
+                target_company.lower() in profile_employer_companies
             )
+            if not target_is_profile_employer:
+                # Past work is "at <company>" or "for <company>". A possessive
+                # ("for Target Corp's mission") or a link to the company's needs
+                # ("aligns with Target Corp") is not a claim of past work.
+                normalized_sentence = f" {_normalize_proper_name(sentence)} "
+                for target_variant in _employer_variants(target_company):
+                    placed_at_target = re.search(
+                        rf"\b(?:at|for)\s+(?:the\s+)?{re.escape(target_variant)}"
+                        r"(?!\s+s\b)(?![a-z0-9])",
+                        normalized_sentence,
+                    )
+                    if placed_at_target and not _term_in(
+                        normalized_project, target_variant
+                    ):
+                        _add(sentence, target_company, resolved)
+
+    # Paragraph scope: employer context in one sentence carries to later project
+    # sentences in the same blank-line paragraph.
+    raw_paragraphs = re.split(r"\n\s*\n", letter_text or "")
+    for paragraph in raw_paragraphs:
+        sentences = split_letter_sentences(paragraph)
+        active_employer_terms: List[tuple[str, str]] = []
+        for sentence in sentences:
+            for variant, company in employer_terms:
+                if _term_in(sentence, variant):
+                    active_employer_terms.append((variant, company))
+            if experience:
+                for intern_term in ("internship", "intern"):
+                    if _whole_term_in_text(sentence, intern_term):
+                        active_employer_terms.append((intern_term, intern_term))
+
+            resolved = resolve_project_name(sentence, project_names)
+            if resolved and active_employer_terms:
+                project = _project_by_name(resolved)
+                if project is not None:
+                    normalized_project = _normalize_proper_name(_project_text(project))
+                    for variant, company in active_employer_terms:
+                        if not _term_in(normalized_project, variant):
+                            _add(sentence, company, resolved)
 
     unique: List[Dict[str, Any]] = []
     seen: set[str] = set()

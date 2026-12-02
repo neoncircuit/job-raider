@@ -29,7 +29,7 @@ from .cover_letter_grounding import (
     redact_unsupported_technologies,
 )
 from .selector import SelectionOutput
-from .stock_phrase_polish import polish_stock_phrases
+from .stock_phrase_polish import polish_stock_phrases, remove_em_dashes
 
 CoverLetterStyle = Literal["modern", "classic"]
 
@@ -59,7 +59,7 @@ _COVER_LETTER_RULES = (
     "10. End with a brief, confident call to action. The closing "
     "pitch MUST restate facts already used earlier in the same "
     "letter or explicitly listed in the candidate profile / "
-    "selection strategy — do NOT invent new capability claims. "
+    "selection strategy, do NOT invent new capability claims. "
     "Do not use words like deployed, production, launched, or "
     "shipped unless those exact claims appear in the profile\n"
     "11. Every sentence must be traceable to either a specific "
@@ -77,7 +77,7 @@ _COVER_LETTER_RULES = (
     "13. Never claim proficiency, strong knowledge, hands-on experience, "
     "or production experience for a technology absent from Technical "
     "Skills. When the job asks for skills the candidate lacks, connect "
-    "with resume-supported evidence only — do not name the missing tools "
+    "with resume-supported evidence only, do not name the missing tools "
     "and do not apologize for gaps mid-letter\n"
     "14. Duration claims (N years, over N years) must not exceed the "
     "candidate's total dated work experience on the profile\n"
@@ -99,7 +99,8 @@ _COVER_LETTER_RULES = (
     "20. Projects are personal or academic work. Never say that a project "
     "was built, done, or used at, during, or for a job or internship listed "
     "under Work Experience, unless that project's own description names "
-    "that employer. Describe internship work and project work in separate sentences"
+    "that employer. Describe internship work and project work in separate sentences\n"
+    "21. Do not use em dashes. Use a comma or a full stop instead"
 )
 
 _COVER_LETTER_SYSTEM = (
@@ -127,7 +128,7 @@ _CLASSIC_COVER_LETTER_RULES = (
     "   - Close with 'Sincerely,' then the candidate's full name on "
     "the next line\n"
     "5. Do NOT include date lines, postal addresses, or recipient "
-    "street addresses — export formatting adds those separately\n"
+    "street addresses, export formatting adds those separately\n"
     "6. Do NOT include fluffy soft-sell paragraphs about being hard "
     "working, having a great attitude, loving teamwork, or vague "
     "passion without concrete profile evidence\n"
@@ -138,7 +139,7 @@ _CLASSIC_COVER_LETTER_RULES = (
     "learner', 'passionate about', and 'proven track record'\n"
     "9. The closing pitch MUST restate facts already used earlier "
     "in the same letter or explicitly listed in the candidate "
-    "profile / selection strategy — do NOT invent new capability "
+    "profile / selection strategy, do NOT invent new capability "
     "claims. Do not use words like deployed, production, launched, "
     "or shipped unless those exact claims appear in the profile\n"
     "10. Every sentence must be traceable to either a specific "
@@ -156,7 +157,7 @@ _CLASSIC_COVER_LETTER_RULES = (
     "12. Never claim proficiency, strong knowledge, hands-on experience, "
     "or production experience for a technology absent from Technical "
     "Skills. When the job asks for skills the candidate lacks, connect "
-    "with resume-supported evidence only — do not name the missing tools "
+    "with resume-supported evidence only, do not name the missing tools "
     "and do not apologize for gaps mid-letter\n"
     "13. Duration claims (N years, over N years) must not exceed the "
     "candidate's total dated work experience on the profile\n"
@@ -177,7 +178,8 @@ _CLASSIC_COVER_LETTER_RULES = (
     "19. Projects are personal or academic work. Never say that a project "
     "was built, done, or used at, during, or for a job or internship listed "
     "under Work Experience, unless that project's own description names "
-    "that employer. Describe internship work and project work in separate sentences"
+    "that employer. Describe internship work and project work in separate sentences\n"
+    "20. Do not use em dashes. Use a comma or a full stop instead"
 )
 
 _CLASSIC_COVER_LETTER_SYSTEM = (
@@ -406,7 +408,7 @@ class CoverLetterWriter:
             polish = polish_stock_phrases(
                 self.llm_router, content, style=style, model=model
             )
-            content = polish.content
+            content = remove_em_dashes(polish.content)
             word_count = len(content.split())
             model_used = (
                 response.model
@@ -492,7 +494,7 @@ class CoverLetterWriter:
         if max_n is None:
             length_rule = (
                 f"Write at least {min_n} {unit} (this is a minimum floor, "
-                f"not an exact length — slightly over is fine). "
+                f"not an exact length, slightly over is fine). "
                 f"Do not write a full cover letter. Do not add salutation, "
                 f"signature, or call-to-action beyond the requested block."
             )
@@ -510,7 +512,7 @@ class CoverLetterWriter:
 
         system_prompt = (
             "You are writing a short application answer required by a job "
-            "posting — not a full cover letter.\n\n"
+            "posting, not a full cover letter.\n\n"
             f"LENGTH RULE: {length_rule}\n"
             "GROUNDING RULES:\n"
             "- If COMPANY MISSION (verified) is present, use it as factual "
@@ -547,7 +549,9 @@ class CoverLetterWriter:
                 max_tokens=400,
                 think=False,
             )
-            content = strip_invisible_characters(response.content).strip()
+            content = remove_em_dashes(
+                strip_invisible_characters(response.content).strip()
+            )
             if not content:
                 raise ValueError("Why-interest model returned empty content")
             word_count = len(content.split())
@@ -611,7 +615,7 @@ class CoverLetterWriter:
         if mission_brief:
             lines.append(
                 f"I am drawn to {job.company} because of its focus on "
-                f"{mission_brief[:180].rstrip('.')} — relevant to the "
+                f"{mission_brief[:180].rstrip('.')}, relevant to the "
                 f"{job.title} role."
             )
         else:
@@ -747,6 +751,7 @@ class CoverLetterWriter:
                 )
                 content = outcome.content
                 edits = outcome.replaced
+            content = remove_em_dashes(content)
             word_count = len(content.split())
             model_used = (
                 response.model
@@ -846,7 +851,7 @@ class CoverLetterWriter:
                 f"- {kind}: {url}" for kind, url in inclusion_urls.items() if url
             ]
             missing = [
-                f"- {kind}: (not on profile — do not invent)"
+                f"- {kind}: (not on profile, do not invent)"
                 for kind, url in inclusion_urls.items()
                 if not url
             ]

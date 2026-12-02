@@ -7,6 +7,7 @@ All profiles and letters are synthetic. No saved letters or data files are read.
 from __future__ import annotations
 
 from datetime import datetime
+from unittest.mock import Mock
 
 from src.generation.cover_letter_grounding import (
     flag_project_employer_misattribution,
@@ -21,6 +22,10 @@ from src.generation.cover_letter_writer import (
     _COVER_LETTER_RULES,
     CoverLetterWriter,
 )
+from src.generation.selector import SelectionOutput
+from src.generation.stock_phrase_polish import remove_em_dashes
+from src.llm.base import LLMResponse
+from src.models.job_listing import JobListing, JobSource
 from src.models.user_profile import (
     ContactInfo,
     Project,
@@ -136,6 +141,228 @@ def test_profile_context_labels_projects_as_separate() -> None:
     writer = object.__new__(CoverLetterWriter)
     context = writer._prepare_profile_context(_profile())
     assert "Projects (personal or academic work, not done at any job above):" in context
+
+
+def test_bracketed_employer_full_name_and_alias_are_flagged() -> None:
+    """Acme Securities (AcmeCapital) is checked under both name variants."""
+    profile = _profile()
+    profile.experience[0].company = "Acme Securities (AcmeCapital)"
+    for sentence in (
+        "At Acme Securities, I built Project Beacon.",
+        "At AcmeCapital, I built Project Beacon.",
+    ):
+        project_profile = profile.model_copy(deep=True)
+        project_profile.projects = [
+            Project(name="Project Beacon", description="A personal policy engine")
+        ]
+        findings = flag_project_employer_misattribution(sentence, project_profile)
+        assert findings
+
+
+def test_paragraph_scope_flags_later_project_sentence() -> None:
+    """An employer statement and a later project sentence stay in scope."""
+    profile = _profile()
+    profile.experience[0].company = "Acme Securities"
+    profile.projects = [
+        Project(name="Project Beacon", description="A personal policy engine")
+    ]
+    findings = flag_project_employer_misattribution(
+        "My role as an Analyst Programmer at Acme Securities involved root cause analysis. "
+        "Using Python, I built a policy engine for Project Beacon.",
+        profile,
+    )
+    assert any("Project Beacon" in item["sentence"] for item in findings)
+
+
+def test_separately_in_later_paragraph_sentence_is_not_flagged() -> None:
+    """A clear separate-work marker avoids paragraph-scope attribution."""
+    profile = _profile()
+    profile.experience[0].company = "Acme Securities"
+    profile.projects = [
+        Project(name="Project Beacon", description="A personal policy engine")
+    ]
+    findings = flag_project_employer_misattribution(
+        "My role as an Analyst Programmer at Acme Securities involved root cause analysis. "
+        "Separately, I built Project Beacon.",
+        profile,
+    )
+    assert findings == []
+
+
+def test_project_in_different_paragraph_is_not_flagged() -> None:
+    """A project in a blank-line-separated paragraph is outside employer scope."""
+    profile = _profile()
+    profile.experience[0].company = "Acme Securities"
+    profile.projects = [
+        Project(name="Project Beacon", description="A personal policy engine")
+    ]
+    findings = flag_project_employer_misattribution(
+        "My role at Acme Securities involved root cause analysis.\n\n"
+        "Using Python, I built Project Beacon.",
+        profile,
+    )
+    assert findings == []
+
+
+def test_target_company_project_sentence_is_flagged() -> None:
+    """A project is not placed at the company receiving the letter."""
+    profile = _profile(with_experience=False)
+    profile.projects = [
+        Project(name="Project Atlas", description="A personal offline search system")
+    ]
+    job = JobListing(
+        title="Data Engineer",
+        company="Target Corp",
+        job_id="target-1",
+        source=JobSource.MANUAL,
+    )
+    findings = flag_project_employer_misattribution(
+        "I developed an offline search system at Target Corp through Project Atlas.",
+        profile,
+        job=job,
+    )
+    assert findings
+
+
+def test_target_company_sentence_without_project_is_not_flagged() -> None:
+    """Company interest without a project is not a project attribution."""
+    profile = _profile(with_experience=False)
+    job = JobListing(
+        title="Data Engineer",
+        company="Target Corp",
+        job_id="target-1",
+        source=JobSource.MANUAL,
+    )
+    findings = flag_project_employer_misattribution(
+        "I want to contribute to Target Corp's mission.",
+        profile,
+        job=job,
+    )
+    assert findings == []
+
+
+def test_project_linked_to_target_needs_is_not_flagged() -> None:
+    """Tying a project to the target's needs is not a claim of past work there."""
+    profile = _profile(with_experience=False)
+    profile.projects = [
+        Project(name="Project Atlas", description="A personal offline search system")
+    ]
+    job = JobListing(
+        title="Data Engineer",
+        company="Target Corp",
+        job_id="target-1",
+        source=JobSource.MANUAL,
+    )
+    for sentence in (
+        "Project Atlas, built with Python, aligns with Target Corp's focus on search.",
+        "Project Atlas, which I wrote in Python, fits Target Corp well.",
+        "My work on Project Atlas is a good fit for Target Corp's mission.",
+    ):
+        assert flag_project_employer_misattribution(sentence, profile, job=job) == []
+    assert flag_project_employer_misattribution(
+        "I built Project Atlas for Target Corp.", profile, job=job
+    )
+
+
+def test_remove_em_dashes_drops_a_leading_dash() -> None:
+    """A dash at the start of a line is removed, not turned into a comma."""
+    assert remove_em_dashes("— Built an API") == "Built an API"
+    assert remove_em_dashes("Intro\n— Built an API") == "Intro\nBuilt an API"
+
+
+def test_profile_employer_target_rule_does_not_double_count() -> None:
+    """When Target Corp is a profile employer, the employer rule owns the sentence."""
+    profile = _profile()
+    profile.experience[0].company = "Target Corp"
+    profile.projects = [
+        Project(name="Project Atlas", description="A personal search system")
+    ]
+    job = JobListing(
+        title="Data Engineer",
+        company="Target Corp",
+        job_id="target-1",
+        source=JobSource.MANUAL,
+    )
+    findings = flag_project_employer_misattribution(
+        "At Target Corp, I built Project Atlas.",
+        profile,
+        job=job,
+    )
+    assert findings
+
+
+def test_remove_em_dashes_preserves_other_dashes() -> None:
+    """Em dashes become commas, while en dashes and hyphens stay unchanged."""
+    assert remove_em_dashes("systems—a key aspect") == "systems, a key aspect"
+    assert remove_em_dashes("systems — a key aspect") == "systems, a key aspect"
+    assert remove_em_dashes("2024–2025") == "2024–2025"
+    assert remove_em_dashes("full-stack") == "full-stack"
+
+
+def test_write_and_rewrite_remove_em_dashes_from_stub_replies() -> None:
+    """First draft and rewrite return text without em dashes."""
+    router = Mock()
+    router.generate.return_value = LLMResponse(
+        content="Reliability is systems—a key aspect of the mission.",
+        model="test-model",
+        provider="ollama",
+        tokens_used=10,
+        cost=0.0,
+    )
+    writer = CoverLetterWriter(router)
+    profile = _profile()
+    job = JobListing(
+        title="Data Engineer",
+        company="Target Corp",
+        job_id="target-1",
+        source=JobSource.MANUAL,
+    )
+    selection = SelectionOutput(
+        selected_projects=[],
+        keywords_to_emphasize=[],
+        key_achievements=[],
+        summary_suggestion="",
+        raw_response="",
+    )
+    draft = writer.write(job, profile, selection)
+    assert "—" not in draft.content
+
+    from src.generation.cover_letter_writer import GeneratedCoverLetter
+
+    original = GeneratedCoverLetter(
+        content="Original letter",
+        highlighted_experiences=[],
+        word_count=2,
+        model_used="test-model",
+        provider_used="ollama",
+    )
+    rewritten = writer.rewrite(job, profile, selection, original, "Fix it")
+    assert "—" not in rewritten.content
+
+
+def test_em_dash_rules_and_critique_text() -> None:
+    """Both prompt rule sets prohibit em dashes and critique text does not use them."""
+    assert "Do not use em dashes" in _COVER_LETTER_RULES
+    assert "Do not use em dashes" in _CLASSIC_COVER_LETTER_RULES
+    validation = CoverLetterValidationResult(
+        is_valid=False,
+        score=50,
+        issues=[CoverLetterIssue.PROJECT_EMPLOYER_MISATTRIBUTION],
+        word_count=12,
+        structure_score=100,
+        content_score=100,
+        tone_score=100,
+        recommendation="reject",
+        details={
+            "project_employer_misattribution": [
+                {
+                    "sentence": "During my internship at Acme Labs, I built Project Atlas."
+                }
+            ]
+        },
+    )
+    critique = build_grounding_rewrite_critique(validation)
+    assert "—" not in critique
 
 
 def test_validator_issue_and_critique_name_sentence() -> None:

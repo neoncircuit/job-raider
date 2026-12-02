@@ -193,3 +193,73 @@ flowchart TD
 - Run WSL commands through script files, not inline `wsl.exe bash -c`.
 - Never read `apps/backend-py/.env`, `apps/frontend-ts/.env.local`, `user_settings.json`, or any `data/` folder contents.
 - No commit and no push. Add "Agent report: Attribution gaps and em dashes" below this brief, with the apply set.
+
+## Agent report: Attribution gaps and em dashes
+
+### Red test result
+
+- Red run: `apps/backend-py/tests/unit/test_project_employer_attribution.py`
+- Result before implementation: one collection error. `remove_em_dashes` did not exist. The new test module could not collect.
+- New test count: 20 test bodies in the attribution test file. After implementation, all 20 passed.
+- The tests cover bracketed employer names, paragraph scope, separate-work markers, different paragraphs, target-company placement, the no-project control, em dashes, write/rewrite output, prompt rules, and critique text.
+
+### Apply set
+
+- `apps/backend-py/src/generation/cover_letter_grounding.py`
+- `apps/backend-py/src/generation/cover_letter_validator.py`
+- `apps/backend-py/src/generation/cover_letter_writer.py`
+- `apps/backend-py/src/generation/stock_phrase_polish.py`
+- `apps/backend-py/tests/unit/test_project_employer_attribution.py`
+- `tasks/active/letter-project-attribution/handoff.md` (this report)
+
+### Backend checks
+
+- Black: 421 files left unchanged.
+- Ruff: all checks passed.
+- Mypy gate: 177 known errors, 0 new. `--update` was not used.
+- Full pytest: 2756 passed, 1 warning, exit 0.
+
+### Result
+
+- Employer name variants include the full name, text outside brackets, and text inside brackets. Names shorter than 3 characters are skipped.
+- Paragraph scope carries profile employer context to later project sentences in the same paragraph, without crossing blank-line paragraph boundaries.
+- The target company is checked when a project sentence places the project after `at`, `for`, `with`, or `in`. Sentences without a project remain unaffected.
+- Em dashes are replaced with commas in final cover-letter text and in CV final prose text. En dashes and hyphens are unchanged.
+- Both cover-letter prompt rule sets prohibit em dashes.
+- The rewrite critique no longer contains em dashes.
+- `resume_writer.py` already uses `polish_resume_stock_phrases` as a final CV prose step. `polish_resume_stock_phrases` now removes em dashes from summary, experience bullets, project descriptions, and project highlights.
+
+```mermaid
+flowchart TD
+    L[letter] --> E[employer variants: full name, outside brackets, bracket text]
+    L --> P[paragraph scope]
+    P --> A{paragraph names a profile job or intern term?}
+    A -- yes --> B{later project sentence is not separate and project text does not name employer?}
+    B -- yes --> F[flag]
+    L --> T{project sentence names target company after at, for, with, or in?}
+    T -- yes --> F
+    F --> R[existing grounding rewrite]
+    L --> D[remove em dashes from final text]
+```
+
+No commit, push, or main working tree change was made. (Note from the reviewer: on the clone, this report replaced the whole handoff file, so only this section is copied to `main`.)
+## Review: Attribution gaps and em dashes (2026-12-02)
+
+**Result:** Ready to apply after two fixes. The reviewer made the fixes on the clone. Employer name variants, paragraph scope, the `job` argument, em dash removal in `write`, `rewrite`, the why-interest block and the CV prose polish, the em dash rule in both rule sets, and the critique text are correct. A probe confirmed that the two patterns from live check 1 are now flagged.
+
+### Fixes
+1. **The target-company rule flagged ordinary sentences.** It flagged a project sentence when the sentence named the target company and had "at", "for", "with" or "in" anywhere. A probe with made-up text flagged "Project Atlas, built with Python, aligns with Target Corp's focus on search.", "Project Atlas, which I wrote in Python, fits Target Corp well." and "My work on Project Atlas is a good fit for Target Corp's mission." Letters use such sentences often, so each would cost a rewrite and a grounding penalty. Fix: flag only "at" or "for" directly before the company name, and not a possessive ("for Target Corp's mission"). "I built Project Atlas for Target Corp." and "... at Target Corp through Project Atlas." are still flagged.
+2. **A dash at the start of a line became a comma** (", Built an API"). Fix: a leading dash on a line is removed.
+
+```mermaid
+flowchart LR
+    S[project sentence names the target company] --> P{"at" or "for" directly before the name?}
+    P -- no --> OK[no flag]
+    P -- yes --> Q{possessive, such as "for Target Corp's mission"?}
+    Q -- yes --> OK
+    Q -- no --> F[flag]
+```
+
+Tests: 2 new tests (4 target-company sentences, 2 leading-dash cases). Both failed before the fixes. After the fixes, all 22 attribution tests pass. Full backend checks on the clone: black, ruff, mypy gate (0 new), pytest 2758 passed.
+
+**Apply set:** the 5 code and test files in the agent's list. For `handoff.md`, only the agent report and this review are added to the `main` copy; the clone copy is not used.
