@@ -123,3 +123,73 @@ Tests: 1 new test with 4 sentences. It failed before the fix. After the fix, all
 - `resolve_project_name` (existing) matches a project name as a substring. A short project name could match inside a longer word. This is not new and is not changed here.
 
 **Apply set:** `apps/backend-py/src/generation/cover_letter_grounding.py`, `apps/backend-py/src/generation/cover_letter_validator.py`, `apps/backend-py/src/generation/cover_letter_writer.py`, `apps/backend-py/tests/unit/test_project_employer_attribution.py` (new), `tasks/active/letter-project-attribution/handoff.md`.
+
+## Live check 1 (2026-12-02, user)
+
+The user generated one letter after the apply (a full stack role at a government technology agency). The letter still placed projects wrongly in two ways, and the new check did not flag them. The user's letter text and names are not copied here; the patterns below use made-up names.
+
+1. **Paragraph scope.** A paragraph opens with the internship ("My role as an Analyst Programmer at Acme Securities involved ..."). The next sentence names a personal project ("Using Python, I built a policy engine for Project Beacon."). The check only looks inside one sentence, so it does not flag this.
+2. **The target company.** "I have developed an offline search system at Target Corp through Project Atlas." Target Corp is the company the letter is for. The check only knows the profile employers, so it does not flag this. This claims past work at the hiring company.
+3. **Bracketed employer names.** The profile stores the employer as "Acme Securities (AcmeCapital)". `_normalize_proper_name` makes "acme securities acmecapital", which does not match "Acme Securities" in a letter. So even a same-sentence error is missed for such names.
+
+The user also saw an em dash in the letter ("... reliability of AI systems—a key aspect of your team's mission."). The user reads the em dash as a sign of AI-written text. The writer prompts and the rewrite critique contain em dashes themselves, and `_fallback_why_interest` (`cover_letter_writer.py` line 614) puts one into letter text.
+
+## Brief for opencode: Attribution gaps and em dashes (2026-12-02)
+
+**State:** `main` is at fb008af. Read `task.md`, the first brief, the review above, and "Live check 1". Backend only.
+
+```mermaid
+flowchart TD
+    L[letter] --> E[employer terms: main name and bracketed alias]
+    L --> P[paragraphs]
+    P --> A{paragraph has a sentence about a profile job?}
+    A -- yes --> B{later sentence in that paragraph names a project, not marked separate, project text does not name the employer?}
+    B -- yes --> F[flag]
+    L --> T{project sentence places the project at the target company?}
+    T -- yes --> F
+    F --> R[existing grounding rewrite]
+    L --> D[final text: em dashes removed in code]
+```
+
+### Scope
+1. **Employer name variants** (`cover_letter_grounding.py`, `flag_project_employer_misattribution`): build the employer terms from each `company` as the full name, the name without the bracket part, and the text inside the brackets. "Acme Securities (AcmeCapital)" gives "Acme Securities" and "AcmeCapital". Match each as whole words after `_normalize_proper_name`. Skip a variant shorter than 3 characters.
+2. **Paragraph scope:** split the letter into paragraphs (blank lines). In a paragraph where a sentence names a profile employer (any variant) or uses "internship" or "intern" (whole word, only when the profile has experience), flag each later sentence of the same paragraph that names a profile project, when:
+   - that sentence does not match `_SEPARATE_WORK_RE`, and does not start a new topic with "Separately" or similar (already in the regex); and
+   - the project text does not name that employer.
+   Keep the same-sentence rule. Dedupe findings by sentence. The reason text names the employer and the project.
+3. **Target company:** add the job to the check (`flag_project_employer_misattribution(letter_text, profile, job=None)`; the validator already has `job`). When a sentence names a profile project and names the job's company (whole words, with the same name variants) after "at", "for", "with" or "in", and no profile employer is that company, flag it. Sentences about the company without a project ("contribute to Target Corp's mission") are not flagged.
+4. **Em dashes, in code:** add a helper, for example `remove_em_dashes(text) -> str` in `stock_phrase_polish.py`:
+   - "word—word" and "word — word" become "word, word".
+   - Do not change en dashes in number ranges ("2024–2025") or hyphens ("full-stack").
+   - Run it on the final letter text in `CoverLetterWriter.write` (after `polish_stock_phrases`, line 406), in `rewrite` (after line 745), and in the why-interest block.
+   - Remove the em dash from `_fallback_why_interest` (line 614).
+   - Add a rule to both rule sets: "Do not use em dashes. Use a comma or a full stop instead."
+   - Replace the em dashes in the prompt rule text and in `build_grounding_rewrite_critique` (validator lines 173 to 183) with a colon or a comma, so the model does not copy them.
+   - If `resume_writer.py` has one final text step for CV bullets, run the same helper there and say so in the report. If not, say so and do not change it.
+
+### Must not
+- No real CV text, names, or letters in tests, fixtures, logs, or the report. Use made-up names (Acme Securities, AcmeCapital, Target Corp, Project Atlas, Project Beacon).
+- No new LLM call. Flags use the existing grounding rewrite.
+- No change to scoring, the selector, or other checks.
+- Never read any `data/` folder.
+
+### Tests (red first)
+- "At Acme Securities, I built Project Beacon." is flagged when the profile employer is "Acme Securities (AcmeCapital)".
+- "At AcmeCapital, I built Project Beacon." is flagged.
+- Paragraph: "My role as an Analyst Programmer at Acme Securities involved root cause analysis. Using Python, I built a policy engine for Project Beacon." is flagged (second sentence).
+- Paragraph with "Separately, I built Project Beacon." as the second sentence is not flagged.
+- A project sentence in a different paragraph from the employer is not flagged.
+- Target company: "I developed an offline search system at Target Corp through Project Atlas." is flagged for a job at Target Corp.
+- "I want to contribute to Target Corp's mission." is not flagged.
+- A profile whose employer is Target Corp: a project sentence "at Target Corp" is judged by the employer rule only (not the target rule).
+- `remove_em_dashes`: "systems—a key aspect" gives "systems, a key aspect"; "2024–2025" and "full-stack" do not change.
+- `write` and `rewrite` return text with no em dash when the model reply has one (stub LLM).
+- Both rule sets contain the em dash rule; the critique text has no em dash.
+
+### Workflow
+- Scratch clone from `main` at fb008af, with its own `.venv`. Do not build on the `main` working tree (the app runs there).
+- Red tests first, `--maxfail=100`. Record how many new tests failed before the code.
+- Backend: black, ruff, mypy gate (0 new; never `--update`), full pytest.
+- Run WSL commands through script files, not inline `wsl.exe bash -c`.
+- Never read `apps/backend-py/.env`, `apps/frontend-ts/.env.local`, `user_settings.json`, or any `data/` folder contents.
+- No commit and no push. Add "Agent report: Attribution gaps and em dashes" below this brief, with the apply set.
