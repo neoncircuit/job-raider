@@ -281,7 +281,15 @@ function StartForm({ onStarted }: { onStarted: (runId: string) => void }) {
             Use profile targets
           </Label>
         </div>
-        {!hasKeywords && (
+        {hasKeywords ? (
+          <p className="text-xs text-muted-foreground">
+            Copies your saved Job Targets from the{" "}
+            <Link href="/profile" className="underline hover:text-foreground">
+              Profile page
+            </Link>
+            .
+          </p>
+        ) : (
           <p className="text-xs text-muted-foreground">
             Set keywords on{" "}
             <Link href="/profile" className="underline hover:text-foreground">

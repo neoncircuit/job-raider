@@ -55,6 +55,16 @@ function renderBar() {
 }
 
 describe("SearchBar source list", () => {
+  it("keeps the no-keywords hint with a Profile link", () => {
+    getSources.mockResolvedValue({ sources: [] });
+    renderBar();
+    expect(screen.getByText(/Set keywords on/i)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Profile" })).toHaveAttribute(
+      "href",
+      "/profile",
+    );
+  });
+
   beforeEach(() => {
     getSources.mockReset();
   });

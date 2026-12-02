@@ -51,6 +51,17 @@ describe("SearchBar use profile targets", () => {
     vi.clearAllMocks();
   });
 
+  it("shows what the profile-target switch copies", () => {
+    renderBar();
+    expect(
+      screen.getByText(/Copies your saved Job Targets from the/i),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Profile page" })).toHaveAttribute(
+      "href",
+      "/profile",
+    );
+  });
+
   it("defaults the profile-targets switch to off", () => {
     renderBar();
     const toggle = screen.getByRole("switch", { name: /Use profile targets/i });

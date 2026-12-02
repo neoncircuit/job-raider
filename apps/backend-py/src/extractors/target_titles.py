@@ -259,7 +259,7 @@ def _llm_titles(profile: UserProfile, llm_router: LLMRouter) -> list[str] | None
         response = llm_router.generate(
             messages=messages,
             task_type=TaskType.RESUME_ANALYSIS,
-            temperature=0.2,
+            temperature=0,
             max_tokens=400,
             response_schema=schema,
         )

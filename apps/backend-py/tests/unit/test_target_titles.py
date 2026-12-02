@@ -109,6 +109,7 @@ class TestTitleRule:
         assert "Data Engineer" in system
         items = kwargs["response_schema"]["properties"]["titles"]["items"]
         assert set(items["enum"]) == set(COMMON_JOB_TITLES)
+        assert kwargs["temperature"] == 0
 
     def test_dedupes_and_caps(self) -> None:
         raw = ["Software Engineer", "software engineer", "Backend Engineer"] + [

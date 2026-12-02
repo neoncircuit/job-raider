@@ -159,6 +159,40 @@ describe("JobDetail explain-fit wiring", () => {
     expect(screen.getByRole("note")).toHaveTextContent("they miss real errors");
   });
 
+  it("shows Generate again on a cached letter and calls the mutation with the same deep value", async () => {
+    cachedCoverLetterData = { content: "Old letter", validation: null };
+    const user = userEvent.setup();
+    render(<JobDetail job={baseJob} {...noopHandlers} />);
+
+    expect(screen.getByText("Old letter")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Generate again" }));
+
+    expect(mockGenerateCoverLetterMutate).toHaveBeenCalledWith({
+      id: baseJob.job_id,
+      job: baseJob,
+      deep: false,
+    });
+  });
+
+  it("keeps the old letter and disables Generate again while the second request runs", () => {
+    cachedCoverLetterData = { content: "Old letter", validation: null };
+    generateCoverLetterState = { isPending: true };
+    render(<JobDetail job={baseJob} {...noopHandlers} />);
+
+    expect(screen.getByText("Old letter")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Generate again" }),
+    ).toBeDisabled();
+  });
+
+  it("keeps the old letter visible after a generation error", () => {
+    cachedCoverLetterData = { content: "Old letter", validation: null };
+    generateCoverLetterState = { isPending: false };
+    render(<JobDetail job={baseJob} {...noopHandlers} />);
+
+    expect(screen.getByText("Old letter")).toBeInTheDocument();
+  });
+
   it("shows an indeterminate wait bar while generating a cover letter", () => {
     generateCoverLetterState = { isPending: true };
     render(<JobDetail job={baseJob} {...noopHandlers} />);

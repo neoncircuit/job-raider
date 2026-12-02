@@ -430,18 +430,35 @@ export function JobDetail({
                 <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                   Cover Letter
                 </p>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  className="h-6 px-2 text-xs"
-                  onClick={() => {
-                    navigator.clipboard.writeText(coverLetterData.content);
-                    toast.success("Cover letter copied to clipboard");
-                  }}
-                >
-                  <Copy className="mr-1 h-3 w-3" />
-                  Copy
-                </Button>
+                <div className="flex items-center gap-1">
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="h-6 px-2 text-xs"
+                    onClick={() =>
+                      generateCoverLetter.mutate({
+                        id: job.job_id,
+                        job,
+                        deep: deepCheck,
+                      })
+                    }
+                    disabled={generateCoverLetter.isPending}
+                  >
+                    Generate again
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="h-6 px-2 text-xs"
+                    onClick={() => {
+                      navigator.clipboard.writeText(coverLetterData.content);
+                      toast.success("Cover letter copied to clipboard");
+                    }}
+                  >
+                    <Copy className="mr-1 h-3 w-3" />
+                    Copy
+                  </Button>
+                </div>
               </div>
               <div className="rounded-md border bg-card p-3 text-sm text-card-foreground whitespace-pre-line">
                 {coverLetterData.content}

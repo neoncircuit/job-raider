@@ -14,6 +14,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import PipelinePage from "@/app/pipeline/page";
 
 const mockStart = vi.fn();
+let mockHasKeywords = false;
+let mockTargets: { keywords: string[] } | null = null;
 
 vi.mock("@/lib/api/pipeline", () => ({
   pipelineApi: {
@@ -35,7 +37,10 @@ vi.mock("@/app/providers", () => ({
 }));
 
 vi.mock("@/lib/hooks/use-profile-targets", () => ({
-  useProfileTargets: () => ({ targets: null, hasKeywords: false }),
+  useProfileTargets: () => ({
+    targets: mockTargets,
+    hasKeywords: mockHasKeywords,
+  }),
 }));
 
 vi.mock("sonner", () => ({
@@ -70,7 +75,33 @@ async function startPayload(): Promise<Record<string, unknown>> {
 }
 
 describe("PipelinePage start form", () => {
+  it("shows the profile-target help line and Profile link when keywords exist", () => {
+    mockHasKeywords = true;
+    mockTargets = { keywords: ["Python"] };
+    renderPage();
+    expect(
+      screen.getByText(/Copies your saved Job Targets from the/i),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Profile page" })).toHaveAttribute(
+      "href",
+      "/profile",
+    );
+  });
+
+  it("keeps the no-keywords hint with a Profile link", () => {
+    mockHasKeywords = false;
+    mockTargets = null;
+    renderPage();
+    expect(screen.getByText(/Set keywords on/i)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Profile" })).toHaveAttribute(
+      "href",
+      "/profile",
+    );
+  });
+
   beforeEach(() => {
+    mockHasKeywords = false;
+    mockTargets = null;
     mockStart.mockReset();
     mockStart.mockResolvedValue({ run_id: "run-1234567890" });
   });
