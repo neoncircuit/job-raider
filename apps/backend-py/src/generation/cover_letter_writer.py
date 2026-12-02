@@ -95,7 +95,11 @@ _COVER_LETTER_RULES = (
     "with soft-sell filler\n"
     "18. Return ONLY the letter body as plain text, no JSON\n"
     "19. Never use square brackets or placeholders. Write the real "
-    "company, role, and project names as plain text"
+    "company, role, and project names as plain text\n"
+    "20. Projects are personal or academic work. Never say that a project "
+    "was built, done, or used at, during, or for a job or internship listed "
+    "under Work Experience, unless that project's own description names "
+    "that employer. Describe internship work and project work in separate sentences"
 )
 
 _COVER_LETTER_SYSTEM = (
@@ -169,7 +173,11 @@ _CLASSIC_COVER_LETTER_RULES = (
     "Do not pad with soft-sell filler\n"
     "17. Return ONLY the letter body as plain text, no JSON\n"
     "18. Never use square brackets or placeholders. Write the real "
-    "company, role, and project names as plain text"
+    "company, role, and project names as plain text\n"
+    "19. Projects are personal or academic work. Never say that a project "
+    "was built, done, or used at, during, or for a job or internship listed "
+    "under Work Experience, unless that project's own description names "
+    "that employer. Describe internship work and project work in separate sentences"
 )
 
 _CLASSIC_COVER_LETTER_SYSTEM = (
@@ -895,7 +903,9 @@ class CoverLetterWriter:
                     parts.append(f"  - {highlight}")
 
         if profile.projects:
-            parts.append("\nProjects:")
+            parts.append(
+                "\nProjects (personal or academic work, not done at any job above):"
+            )
             for project in profile.projects:
                 parts.append(f"\n{project.name}")
                 if project.description:

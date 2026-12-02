@@ -52,3 +52,74 @@ flowchart TD
 - Run WSL commands through script files, not inline `wsl.exe bash -c`.
 - Never read `apps/backend-py/.env`, `apps/frontend-ts/.env.local`, `user_settings.json`, or any `data/` folder contents.
 - No commit and no push. Add "Agent report: Projects placed at an employer" below this brief, with the apply set.
+
+## Agent report: Projects placed at an employer
+
+### Red test result
+
+- Red run: `apps/backend-py/tests/unit/test_project_employer_attribution.py`
+- Result before implementation: one collection error. `flag_project_employer_misattribution` did not exist.
+- Nine test bodies were written before implementation. After implementation, all nine passed.
+
+### Apply set
+
+- `apps/backend-py/src/generation/cover_letter_writer.py`
+- `apps/backend-py/src/generation/cover_letter_grounding.py`
+- `apps/backend-py/src/generation/cover_letter_validator.py`
+- `apps/backend-py/tests/unit/test_project_employer_attribution.py`
+- `tasks/active/letter-project-attribution/handoff.md` (this report)
+
+### Backend checks
+
+- Black: 421 files left unchanged.
+- Ruff: all files passed after one import-block fix.
+- Mypy gate: 177 known errors, 0 new errors. `--update` was not used.
+- Full pytest: 2745 passed, 1 warning, exit 0.
+
+### Result
+
+- Personal or academic project context is labelled separately from work experience.
+- Modern and classic prompts contain the project-employer attribution rule.
+- The grounding check flags profile projects placed at a profile employer or internship term.
+- The new issue is `CoverLetterIssue.PROJECT_EMPLOYER_MISATTRIBUTION`.
+- The rewrite critique names flagged sentences and asks for separate work.
+- The grounding penalty includes 10 points for each project-employer misattribution finding.
+
+```mermaid
+flowchart TD
+    S[letter sentence] --> P{names a profile project?}
+    P -- no --> OK[no flag]
+    P -- yes --> E{names a profile employer, or intern term?}
+    E -- no --> OK
+    E -- yes --> T{project text names that employer?}
+    T -- yes --> OK
+    T -- no --> F[flag project-employer misattribution]
+    F --> I[PROJECT_EMPLOYER_MISATTRIBUTION]
+    I --> C[grounding rewrite critique]
+```
+
+No commit, push, or main working tree change was made.
+
+## Review: Projects placed at an employer (2026-12-02)
+
+**Result:** Ready to apply after one fix. The reviewer made the fix on the clone. The prompt label, the rule in both rule sets (the rewrite uses the same system prompt), the check, the new issue, the critique line, and the 10-point grounding penalty are correct. Tests use only made-up profiles and letters.
+
+### Fix
+1. **Sentences that mark the project as separate were flagged.** A probe with made-up sentences showed that "Outside my internship, I built Project Atlas.", "Beyond my internship at Acme Labs, I also built Project Atlas." and "In addition to my internship, ..." were flagged. Each false flag adds a grounding penalty and starts a rewrite that is not needed. Fix: a sentence with a separation word (outside, beyond, besides, apart from, aside from, in addition to, separately, on my own, in my own time) is not flagged (`_SEPARATE_WORK_RE`).
+
+```mermaid
+flowchart LR
+    S[sentence names a project and an employer term] --> W{separation word?}
+    W -- yes --> OK[no flag]
+    W -- no --> T{project text names the employer?}
+    T -- yes --> OK
+    T -- no --> F[flag]
+```
+
+Tests: 1 new test with 4 sentences. It failed before the fix. After the fix, all 10 attribution tests pass. Full backend checks on the clone: black, ruff, mypy gate (0 new), pytest 2746 passed.
+
+### Notes
+- "My Acme Labs internship and Project Atlas both used Python." is still flagged. The sentence does not place the project at the employer, but the rewrite only splits it, so this is accepted.
+- `resolve_project_name` (existing) matches a project name as a substring. A short project name could match inside a longer word. This is not new and is not changed here.
+
+**Apply set:** `apps/backend-py/src/generation/cover_letter_grounding.py`, `apps/backend-py/src/generation/cover_letter_validator.py`, `apps/backend-py/src/generation/cover_letter_writer.py`, `apps/backend-py/tests/unit/test_project_employer_attribution.py` (new), `tasks/active/letter-project-attribution/handoff.md`.

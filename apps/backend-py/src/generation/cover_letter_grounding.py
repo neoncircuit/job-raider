@@ -1421,6 +1421,122 @@ def resolve_project_name(sentence: str, project_names: Sequence[str]) -> Optiona
     return max(matches, key=len)
 
 
+# Words that mark the project as separate from the job in the same sentence,
+# for example "Outside my internship, I built Project Atlas."
+_SEPARATE_WORK_RE = re.compile(
+    r"\b(outside|beyond|besides|apart from|aside from|in addition to|"
+    r"separately|on my own|in my own time)\b",
+    re.IGNORECASE,
+)
+
+
+def flag_project_employer_misattribution(
+    letter_text: str,
+    profile: Any,
+) -> List[Dict[str, Any]]:
+    """
+    Find sentences that place profile project work at a profile employer.
+
+    A project name must appear in the sentence. The sentence must also name
+    one of the profile employers, or the words "internship" / "intern" when
+    the profile has work experience. The project's own name, description,
+    long description, and highlights must not name that employer. A sentence
+    that marks the project as separate work ("outside my internship", "in
+    addition to my work at") is not flagged.
+
+    Args:
+        letter_text: Cover-letter body or sentence text.
+        profile: Candidate profile with projects and work experience.
+
+    Returns:
+        A list of finding dicts. Each dict has ``sentence`` and ``reason``.
+    """
+    projects = list(getattr(profile, "projects", []) or [])
+    experience = list(getattr(profile, "experience", []) or [])
+    if not projects:
+        return []
+
+    project_names = [str(project.name) for project in projects if project.name]
+    findings: List[Dict[str, Any]] = []
+
+    for sentence in split_letter_sentences(letter_text):
+        resolved = resolve_project_name(sentence, project_names)
+        if not resolved or _SEPARATE_WORK_RE.search(sentence):
+            continue
+
+        project = next(
+            (item for item in projects if str(item.name) == resolved),
+            None,
+        )
+        if project is None:
+            continue
+
+        project_text = " ".join(
+            [
+                str(project.name or ""),
+                str(project.description or ""),
+                str(project.long_description or ""),
+                " ".join(str(item) for item in (project.highlights or [])),
+            ]
+        )
+
+        matched_terms: List[str] = []
+        for employer in experience:
+            company = str(getattr(employer, "company", "") or "").strip()
+            normalized_company = _normalize_proper_name(company)
+            normalized_sentence = _normalize_proper_name(sentence)
+            normalized_project = _normalize_proper_name(project_text)
+            if normalized_company:
+                sentence_names_company = (
+                    re.search(
+                        rf"(?<![a-z0-9]){re.escape(normalized_company)}(?![a-z0-9])",
+                        f" {normalized_sentence} ",
+                        re.IGNORECASE,
+                    )
+                    is not None
+                )
+                project_names_company = (
+                    re.search(
+                        rf"(?<![a-z0-9]){re.escape(normalized_company)}(?![a-z0-9])",
+                        f" {normalized_project} ",
+                        re.IGNORECASE,
+                    )
+                    is not None
+                )
+                if sentence_names_company and not project_names_company:
+                    matched_terms.append(company)
+
+        if experience:
+            for intern_term in ("internship", "intern"):
+                if _whole_term_in_text(sentence, intern_term):
+                    if matched_terms:
+                        continue
+                    matched_terms.append(intern_term)
+
+        if matched_terms:
+            term_text = ", ".join(matched_terms)
+            findings.append(
+                {
+                    "sentence": sentence,
+                    "reason": (
+                        f"Project {resolved} is placed with employer term(s) "
+                        f"{term_text}, but that project text does not name "
+                        "the employer."
+                    ),
+                }
+            )
+
+    unique: List[Dict[str, Any]] = []
+    seen: set[str] = set()
+    for item in findings:
+        key = str(item["sentence"]).strip().rstrip(".!?").lower()
+        if key in seen:
+            continue
+        seen.add(key)
+        unique.append(item)
+    return unique
+
+
 def _whole_term_in_text(text: str, term: str) -> bool:
     """
     Return True when ``term`` appears as a whole token in ``text``.
@@ -3148,6 +3264,7 @@ _PENALTY_FABRICATED_TECH = 10
 _PENALTY_INFLATED_DURATION = 10
 _PENALTY_INCONSISTENT_METRIC = 10
 _PENALTY_ANALOGICAL_CLAIM = 12
+_PENALTY_PROJECT_EMPLOYER_MISATTRIBUTION = 10
 _MAX_GROUNDING_PENALTY = 50
 
 
@@ -3186,6 +3303,7 @@ def calc_grounding_penalty(
     inflated_duration_claims: Optional[Sequence[Dict[str, Any]]] = None,
     inconsistent_percent_claims: Optional[Sequence[Dict[str, Any]]] = None,
     analogical_claims: Optional[Sequence[Dict[str, Any]]] = None,
+    project_employer_misattribution: Optional[Sequence[Dict[str, Any]]] = None,
 ) -> tuple[int, Dict[str, Any]]:
     """
     Score grounding findings by severity instead of a flat per-issue penalty.
@@ -3255,6 +3373,7 @@ def calc_grounding_penalty(
     inflated_count = len(inflated_duration_claims or [])
     metric_count = len(inconsistent_percent_claims or [])
     analogical_count = len(analogical_claims or [])
+    project_employer_count = len(project_employer_misattribution or [])
 
     raw = (
         soft_count * _PENALTY_SOFT_UNGROUNDED
@@ -3265,6 +3384,7 @@ def calc_grounding_penalty(
         + inflated_count * _PENALTY_INFLATED_DURATION
         + metric_count * _PENALTY_INCONSISTENT_METRIC
         + analogical_count * _PENALTY_ANALOGICAL_CLAIM
+        + project_employer_count * _PENALTY_PROJECT_EMPLOYER_MISATTRIBUTION
     )
     penalty = min(raw, _MAX_GROUNDING_PENALTY)
     breakdown: Dict[str, Any] = {
@@ -3276,6 +3396,7 @@ def calc_grounding_penalty(
         "inflated_duration": inflated_count,
         "inconsistent_metric": metric_count,
         "analogical_claim": analogical_count,
+        "project_employer_misattribution": project_employer_count,
         "raw_penalty": raw,
         "capped_penalty": penalty,
         "weights": {
@@ -3287,6 +3408,7 @@ def calc_grounding_penalty(
             "inflated_duration": _PENALTY_INFLATED_DURATION,
             "inconsistent_metric": _PENALTY_INCONSISTENT_METRIC,
             "analogical_claim": _PENALTY_ANALOGICAL_CLAIM,
+            "project_employer_misattribution": _PENALTY_PROJECT_EMPLOYER_MISATTRIBUTION,
             "max_penalty": _MAX_GROUNDING_PENALTY,
         },
     }

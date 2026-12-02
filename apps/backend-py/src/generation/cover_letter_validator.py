@@ -28,6 +28,7 @@ from .cover_letter_grounding import (
     flag_fabricated_technologies,
     flag_inconsistent_percent_claims,
     flag_inflated_duration_claims,
+    flag_project_employer_misattribution,
     flag_unfilled_placeholders,
     flag_ungrounded_sentences,
     flag_unsupported_number_sentences,
@@ -63,6 +64,7 @@ class CoverLetterIssue(str, Enum):
     TECHNIQUE_MISMATCH = "technique_mismatch"
     FABRICATED_TECHNOLOGY = "fabricated_technology"
     INFLATED_DURATION = "inflated_duration"
+    PROJECT_EMPLOYER_MISATTRIBUTION = "project_employer_misattribution"
     INCONSISTENT_METRIC = "inconsistent_metric"
     ANALOGICAL_CLAIM = "analogical_claim"
     UNFILLED_PLACEHOLDER = "unfilled_placeholder"
@@ -176,6 +178,14 @@ def build_grounding_rewrite_critique(
         if flags:
             prefix = f"{sentence} — " if sentence else ""
             lines.append(prefix + "; ".join(str(flag) for flag in flags))
+    for item in details.get("project_employer_misattribution") or []:
+        sentence = item.get("sentence") if isinstance(item, dict) else None
+        prefix = f"{sentence} — " if sentence else ""
+        lines.append(
+            prefix
+            + "Describe this project as separate work: personal or academic work "
+            "that is not done at, during, or for the employer's job."
+        )
     placeholders = details.get("unfilled_placeholders") or []
     if placeholders:
         lines.append(
@@ -372,6 +382,12 @@ class CoverLetterValidator:
             grounding_issues.append(CoverLetterIssue.INCONSISTENT_METRIC)
         if unfilled_placeholders:
             grounding_issues.append(CoverLetterIssue.UNFILLED_PLACEHOLDER)
+        project_employer_misattribution = flag_project_employer_misattribution(
+            content,
+            profile,
+        )
+        if project_employer_misattribution:
+            grounding_issues.append(CoverLetterIssue.PROJECT_EMPLOYER_MISATTRIBUTION)
         issues.extend(grounding_issues)
 
         instruction_issues, instructions_context = self._check_instructions(
@@ -389,6 +405,7 @@ class CoverLetterValidator:
             inflated_duration_claims=inflated_duration_claims,
             inconsistent_percent_claims=inconsistent_percent_claims,
             analogical_claims=analogical_claims,
+            project_employer_misattribution=project_employer_misattribution,
         )
 
         if short_answer_mode:
@@ -449,6 +466,7 @@ class CoverLetterValidator:
             "inconsistent_percent_claims": inconsistent_percent_claims,
             "analogical_claims": analogical_claims,
             "unfilled_placeholders": unfilled_placeholders,
+            "project_employer_misattribution": project_employer_misattribution,
             "grounding_penalty": grounding_penalty_breakdown,
             "instructions_context": instructions_context,
         }
