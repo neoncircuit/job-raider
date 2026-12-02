@@ -4,12 +4,12 @@
 - [ ] Laptop as the workstation until the desktop upgrades; start each laptop session from `tasks/active/laptop-workstation/task.md`.
 
 ## Next Up
-- [ ] Usability follow-ups: "Generate again" for a cover letter in job details, repeatable "Suggest from CV" (temperature 0), and a help line under "Use profile targets" (`tasks/active/usability-follow-ups/`; brief ready for opencode).
-- [ ] Cover letters place a personal project inside the internship ("During my internship at X, I built Y"). Add a prompt rule and a grounding check that sends the letter to the existing rewrite (`tasks/active/letter-project-attribution/`; brief ready for opencode).
 - [ ] Project scoring in fresh graduate mode: projects give about 6 of 35 points (only overlap with the job's skill list counts), so passed scores are close together (50 to 63). Match projects against the job description too, and measure with the ranking suite and a live run (`tasks/archive/scoring-calibration/notes.md`). Also: `config/scoring_config.yaml` is not loaded by any code. Keep Mid Level jobs in fresh graduate results (user, 2026-11-16).
 - [ ] CV writer for smaller GPUs: `qwen2.5:3b` passed the CV checks with half the GPU memory and time (`tasks/archive/lighter-writer/`). The user decides on a default change; measure the model changes per CV first.
 
 ## Done
+- [x] Usability follow-ups: "Generate again" for a cover letter in job details, repeatable "Suggest from CV" (temperature 0), help line under "Use profile targets" (`tasks/archive/usability-follow-ups/`; done 2026-12-03)
+- [x] Cover letters keep personal projects apart from employers and the target company, and contain no em dashes; live check: two letters with neither error (`tasks/archive/letter-project-attribution/`; done 2026-12-03)
 - [x] No-jobs notice names the failed source: when every search fails, the run notice says the job source did not answer and suggests trying again later (`tasks/archive/no-jobs-notice/`; done 2026-12-02)
 - [x] Job-title target keywords from the CV: "Suggest from CV" on the Profile page picks from 29 common job titles, upload uses the same code; live run with the saved titles: 33 jobs scored 50 or more (was 8), top 84 (`tasks/archive/cv-target-keywords/`; done 2026-12-02)
 - [x] Small clean-ups: the old "Phase 36 to 44" feature list removed from the end of `setup.sh` (its Next steps now name the optional `TAVILY_API_KEY`); the manual checklist health check uses `/api/health` (done 2026-12-01)

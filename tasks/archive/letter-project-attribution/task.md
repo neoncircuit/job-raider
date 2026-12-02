@@ -23,9 +23,9 @@ flowchart LR
 - [x] Prompt: projects labelled as personal or academic work in the profile context; one attribution rule in both rule sets.
 - [x] Check: a sentence that names a profile project and a profile employer (or "internship" or "intern") is flagged when the project's own text does not name that employer; the flag is a new grounding issue and is in the grounding rewrite critique.
 - [x] Red tests first; full backend checks pass on a scratch clone; applied after "Yes, apply it" (fb008af).
-- [ ] Live check 1 found three gaps (paragraph scope, target company, bracketed employer names) and em dashes. Second brief: these fixed, red tests first, checks pass, applied.
-- [ ] Live check by the user: letters for 2 or 3 shortlisted jobs, read for this error and for em dashes.
-- [ ] Pushed after approval; CI passes; folder archived.
+- [x] Live check 1 found three gaps (paragraph scope, target company, bracketed employer names) and em dashes. Second brief: these fixed, red tests first, checks pass, applied (c5c2e35).
+- [x] Live check by the user: letters for 2 or 3 shortlisted jobs, read for this error and for em dashes (2026-12-03: two letters for one job, no project placed at an employer or the target company, no em dash).
+- [x] Pushed after approval; CI passes; folder archived (2026-12-03).
 
 ## Status
-`in-progress`
+`done`

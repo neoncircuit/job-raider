@@ -17,12 +17,12 @@ flowchart LR
 - Keep dry run as the default. Do not make LinkedIn auto-submit reachable.
 
 ## Acceptance Criteria
-- [ ] Plan checked by the user.
-- [ ] Job details: a "Generate again" button on a shown letter writes a new letter and replaces it.
-- [ ] Suggest from CV: temperature 0.
-- [ ] Pipeline page and Jobs search bar: a help line under "Use profile targets" with a Profile link.
-- [ ] Red tests first; frontend and backend checks pass on a scratch clone; applied after "Yes, apply it".
-- [ ] Live check by the user; pushed after approval; CI passes; folder archived.
+- [x] Plan checked by the user.
+- [x] Job details: a "Generate again" button on a shown letter writes a new letter and replaces it.
+- [x] Suggest from CV: temperature 0.
+- [x] Pipeline page and Jobs search bar: a help line under "Use profile targets" with a Profile link.
+- [x] Red tests first; frontend and backend checks pass on a scratch clone; applied after "Yes, apply it" (0633214).
+- [x] Live check by the user; pushed after approval; CI passes; folder archived (2026-12-03).
 
 ## Status
-`in-progress`
+`done`
