@@ -16,6 +16,7 @@ from src.generation.cover_letter_validator import (
     CoverLetterIssue,
     CoverLetterValidationResult,
     build_grounding_rewrite_critique,
+    collect_hard_fail_issues,
 )
 from src.generation.cover_letter_writer import (
     _CLASSIC_COVER_LETTER_RULES,
@@ -383,3 +384,10 @@ def test_validator_issue_and_critique_name_sentence() -> None:
     critique = build_grounding_rewrite_critique(validation)
     assert sentence in critique
     assert "separate work" in critique
+
+
+def test_misattribution_triggers_the_grounding_rewrite() -> None:
+    """The service rewrites a letter only for hard-fail issues; this is one."""
+    assert collect_hard_fail_issues(
+        [CoverLetterIssue.PROJECT_EMPLOYER_MISATTRIBUTION]
+    ) == [CoverLetterIssue.PROJECT_EMPLOYER_MISATTRIBUTION]

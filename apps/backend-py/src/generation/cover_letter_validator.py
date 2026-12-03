@@ -88,6 +88,9 @@ HARD_FAIL_ISSUES: frozenset[CoverLetterIssue] = frozenset(
         CoverLetterIssue.FABRICATED_EXPERIENCE,
         CoverLetterIssue.ANALOGICAL_CLAIM,
         CoverLetterIssue.UNFILLED_PLACEHOLDER,
+        # A personal project placed at an employer or at the target company is
+        # a false claim, so it triggers the grounding rewrite.
+        CoverLetterIssue.PROJECT_EMPLOYER_MISATTRIBUTION,
     }
 )
 
