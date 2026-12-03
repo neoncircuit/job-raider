@@ -30,6 +30,7 @@ from src.models.job_listing import JobListing, JobSource
 from src.models.user_profile import (
     ContactInfo,
     Project,
+    Skill,
     UserProfile,
     WorkExperience,
 )
@@ -384,6 +385,72 @@ def test_validator_issue_and_critique_name_sentence() -> None:
     critique = build_grounding_rewrite_critique(validation)
     assert sentence in critique
     assert "separate work" in critique
+
+
+def _classifier_profile() -> UserProfile:
+    """Profile with an internship and a project the letter may describe unnamed."""
+    profile = _profile()
+    profile.experience[0].highlights = [
+        "Built a gradient boosting forecast in scikit-learn for parcel volume."
+    ]
+    profile.projects = [
+        Project(
+            name="Plant Disease Classifier",
+            description="An image classifier for leaf diseases, trained in PyTorch.",
+            highlights=["Reached 91% accuracy on a held-out set of 2,000 images."],
+        )
+    ]
+    return profile
+
+
+def test_unnamed_project_described_at_the_internship_is_flagged() -> None:
+    """A project described by its own words, not its name, is still found."""
+    findings = flag_project_employer_misattribution(
+        "During my internship at Acme Labs, I developed an image classifier for "
+        "leaf diseases using PyTorch, achieving 91% accuracy.",
+        _classifier_profile(),
+    )
+    assert findings
+    assert "Plant Disease Classifier" in findings[0]["reason"]
+
+
+def test_internship_work_described_in_its_own_words_is_not_flagged() -> None:
+    """The internship's own work does not match a project."""
+    assert (
+        flag_project_employer_misattribution(
+            "During my internship at Acme Labs, I built a gradient boosting "
+            "forecast in scikit-learn for parcel volume.",
+            _classifier_profile(),
+        )
+        == []
+    )
+
+
+def test_skill_words_alone_do_not_identify_a_project() -> None:
+    """Shared skills such as Python and data pipelines do not name a project."""
+    profile = _classifier_profile()
+    profile.skills = [Skill(name="Python"), Skill(name="Data Pipelines")]
+    profile.projects[0].description = (
+        "An image classifier for leaf diseases with Python data pipelines."
+    )
+    assert (
+        flag_project_employer_misattribution(
+            "During my internship at Acme Labs, I used Python for data pipelines.",
+            profile,
+        )
+        == []
+    )
+
+
+def test_unnamed_project_without_an_employer_is_not_flagged() -> None:
+    """Describing the project with no employer term is fine."""
+    assert (
+        flag_project_employer_misattribution(
+            "I developed an image classifier for leaf diseases using PyTorch.",
+            _classifier_profile(),
+        )
+        == []
+    )
 
 
 def test_misattribution_triggers_the_grounding_rewrite() -> None:

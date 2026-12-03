@@ -1421,6 +1421,10 @@ def resolve_project_name(sentence: str, project_names: Sequence[str]) -> Optiona
     return max(matches, key=len)
 
 
+# A sentence that shares this many of one project's own words (and no job's
+# words) describes that project, even without its name.
+_UNNAMED_PROJECT_MIN_WORDS = 3
+
 # Words that mark the project as separate from the job in the same sentence,
 # for example "Outside my internship, I built Project Atlas."
 _SEPARATE_WORK_RE = re.compile(
@@ -1457,6 +1461,58 @@ def flag_project_employer_misattribution(
         return []
 
     project_names = [str(project.name) for project in projects if project.name]
+
+    # A letter may describe a project without its name ("an image classifier
+    # for leaf diseases"). Words that appear in one project's own text, in no
+    # job text, and not in the skills list identify that project. Skills such
+    # as Python are shared by jobs and projects, so they do not count.
+    experience_words: Set[str] = set()
+    for skill in getattr(profile, "skills", []) or []:
+        experience_words.update(significant_words(str(getattr(skill, "name", ""))))
+    for employer in experience:
+        experience_words.update(
+            significant_words(
+                " ".join(
+                    [
+                        str(getattr(employer, "title", "") or ""),
+                        str(getattr(employer, "company", "") or ""),
+                        " ".join(
+                            str(h) for h in (getattr(employer, "highlights", []) or [])
+                        ),
+                    ]
+                )
+            )
+        )
+    project_own_words: Dict[str, Set[str]] = {}
+    for project in projects:
+        if not project.name:
+            continue
+        own_text = " ".join(
+            [
+                str(project.name or ""),
+                str(project.description or ""),
+                str(getattr(project, "long_description", "") or ""),
+                " ".join(str(h) for h in (project.highlights or [])),
+            ]
+        )
+        project_own_words[str(project.name)] = (
+            set(significant_words(own_text)) - experience_words
+        )
+
+    def _resolve(sentence: str) -> Optional[str]:
+        named = resolve_project_name(sentence, project_names)
+        if named:
+            return named
+        sentence_words = set(significant_words(sentence))
+        hits = {
+            name: len(words & sentence_words)
+            for name, words in project_own_words.items()
+        }
+        best = max(hits.values(), default=0)
+        if best < _UNNAMED_PROJECT_MIN_WORDS:
+            return None
+        leaders = [name for name, count in hits.items() if count == best]
+        return leaders[0] if len(leaders) == 1 else None
 
     def _employer_variants(company: str) -> List[str]:
         variants: List[str] = []
@@ -1540,7 +1596,7 @@ def flag_project_employer_misattribution(
     }
 
     for sentence in all_sentences:
-        resolved = resolve_project_name(sentence, project_names)
+        resolved = _resolve(sentence)
         if not resolved:
             continue
         project = _project_by_name(resolved)
@@ -1594,7 +1650,7 @@ def flag_project_employer_misattribution(
                     if _whole_term_in_text(sentence, intern_term):
                         active_employer_terms.append((intern_term, intern_term))
 
-            resolved = resolve_project_name(sentence, project_names)
+            resolved = _resolve(sentence)
             if resolved and active_employer_terms:
                 project = _project_by_name(resolved)
                 if project is not None:
