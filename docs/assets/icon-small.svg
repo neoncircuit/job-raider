@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-label="Job Raider logo">
+  <rect width="256" height="256" rx="56" fill="#14181F"/>
+  <circle cx="128" cy="128" r="80" fill="none" stroke="#8A9099" stroke-width="22"/>
+  <path d="M128 128 L128.0 48.0 A80 80 0 0 1 195.8 85.6 Z" fill="#E5535E" opacity="0.3"/>
+  <line x1="128" y1="128" x2="195.8" y2="85.6" stroke="#E5535E" stroke-width="22" stroke-linecap="round"/>
+  <circle cx="172.7" cy="61.7" r="26" fill="#E5535E"/>
+  <circle cx="128" cy="128" r="20" fill="#F4F1EA"/>
+</svg>

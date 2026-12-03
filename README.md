@@ -1,3 +1,5 @@
+<p align="center"><img src="docs/assets/logo.svg" width="112" alt="Job Raider logo"></p>
+
 # Job Raider
 
 Local-first job search pipeline. It collects listings from several job boards, flags likely scams, scores each job against your resume, and writes tailored resumes and cover letters with local LLMs. You review and apply yourself; the pipeline does not submit applications.

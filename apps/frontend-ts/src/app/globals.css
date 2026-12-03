@@ -1299,8 +1299,8 @@ html.dark[data-scheme="stained-glass"] {
   animation: brandMarkPulse 4.5s ease-in-out infinite;
 }
 
-[data-cinematic="on"] .brand-mark .brand-mark-chevron {
-  animation: brandChevronNudge 4.5s ease-in-out infinite;
+[data-cinematic="on"] .brand-mark .brand-mark-sweep {
+  animation: brandSweepNudge 4.5s ease-in-out infinite;
 }
 
 @keyframes brandMarkPulse {
@@ -1314,7 +1314,7 @@ html.dark[data-scheme="stained-glass"] {
   }
 }
 
-@keyframes brandChevronNudge {
+@keyframes brandSweepNudge {
   0%,
   100% {
     opacity: 0.85;
@@ -1332,8 +1332,8 @@ html.dark[data-scheme="stained-glass"] {
 
   [data-cinematic="on"] .brand-mark,
   [data-reduced-motion="on"] .brand-mark,
-  [data-cinematic="on"] .brand-mark .brand-mark-chevron,
-  [data-reduced-motion="on"] .brand-mark .brand-mark-chevron {
+  [data-cinematic="on"] .brand-mark .brand-mark-sweep,
+  [data-reduced-motion="on"] .brand-mark .brand-mark-sweep {
     animation: none;
   }
 }
