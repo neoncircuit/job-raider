@@ -10,6 +10,12 @@
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
+import demoLetter from "../../src/demo/seed/letter.json";
+
+// The letter changes each time the seed is rebuilt, so the test reads its
+// opening words from the seed file instead of a fixed phrase.
+const LETTER_OPENING = demoLetter.cover_letter.content.slice(0, 40);
+
 const CORE_PAGES = [
   { name: "Dashboard", path: "dashboard", data: "70 scraped" },
   { name: "Pipeline", path: "pipeline", data: "Start Discover" },
@@ -203,7 +209,7 @@ test.describe("demo actions", () => {
     await page.getByRole("button", { name: "Generate Cover Letter" }).click();
 
     await expect(page.getByRole("main")).toContainText("they miss real errors");
-    await expect(page.getByRole("main")).toContainText("At Example Analytics");
+    await expect(page.getByRole("main")).toContainText(LETTER_OPENING);
     expect(problems).toEqual([]);
   });
 
