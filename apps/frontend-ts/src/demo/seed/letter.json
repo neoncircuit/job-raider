@@ -1,31 +1,40 @@
 {
   "cover_letter": {
-    "content": "At Example Analytics, I can contribute my background in machine learning and Python to the team for the Graduate Machine Learning Engineer position. My role as a Data Science Intern at Example Logistics equipped me with hands-on experience in both model training and real-world deployment.\n\nDuring my internship, I developed and deployed an image classifier for leaf diseases using PyTorch, achieving 91% accuracy on a held-out set of 2,000 images. This project not only demonstrated my proficiency in model training but also showcased my ability to fine-tune models to meet specific requirements, which is crucial for your team’s work with PyTorch.\n\nIn another project, I built the Course Notes Assistant, a retrieval-augmented question answering app over lecture notes using Python and FastAPI. By indexing 400 pages of notes and integrating them with LangChain and FAISS, I was able to create an efficient information retrieval system that can answer questions with source links. This experience aligns well with the skills required for preparing data pipelines in Python and packaging models with Docker.\n\nMy work on a fine-tuned Hugging Face Transformers model to tag product reviews by sentiment demonstrated my capability to handle natural language processing tasks effectively. This project required proficiency in Natural Language Processing (NLP) techniques, which I applied using Python, ensuring accuracy and efficiency in tagging over 20,000 labeled reviews.\n\nThese skills and experiences will enable me to contribute meaningfully to Example Analytics’ mission of advancing machine learning applications. I look forward to the opportunity to mentor and be mentored as part of Example Analytics' structured programme for new engineers.\n\nThank you for considering my application. I am eager to discuss how my experience aligns with your needs further.",
-    "highlighted_experiences": [],
+    "content": "Joining Example Analytics as a Graduate Machine Learning Engineer is an exciting opportunity to contribute my skills and passion for machine learning and data science. My background includes several projects that align closely with the role's requirements, especially my work on the Plant Disease Classifier.\n\nIn the Plant Disease Classifier project, I utilized PyTorch to train a model that could accurately classify leaf diseases based on image inputs. The project involved preprocessing 2,000 images and achieving 91% accuracy on a held-out test set. This hands-on experience with deep learning frameworks directly supports the team's needs for developing robust models using PyTorch.\n\nAdditionally, I fine-tuned a transformer model for sentiment analysis in product reviews, demonstrating my proficiency with Hugging Face Transformers. By leveraging this technology to tag sentiments on 20,000 labeled reviews, I gained valuable experience preparing data pipelines and deploying models into production, precisely the tasks that will be central to your internal serving platform.\n\nAnother significant project of mine is the Course Notes Assistant, where I developed a retrieval-augmented Q&A app over lecture notes using Python, LangChain, FAISS, and FastAPI. This project showcased my ability to take data preparation through to a fully functional API service, a key requirement for this role in preparing models for internal use.\n\nMy skills in Python and PyTorch match the needs of Example Analytics. My background and these projects have equipped me with the knowledge and experience necessary to succeed as part of your applied machine learning team. I look forward to the opportunity to contribute to this exciting role and continue honing my skills under the mentorship provided by Example Analytics.\n\nThank you for considering my application. I am eager to discuss how my background, skills, and projects can contribute to the success of your team.",
+    "highlighted_experiences": [
+      {
+        "name": "Plant Disease Classifier",
+        "reason": "This project demonstrates your skills in using PyTorch for image classification, a key requirement for the position."
+      },
+      {
+        "name": "Course Notes Assistant",
+        "reason": "Shows your capability from data preparation to a working service, as required by the job description."
+      }
+    ],
     "model_used": "qwen2.5:7b",
     "provider_used": "ollama",
     "style": "modern",
     "timing": {
-      "generation_ms": 22164.7,
+      "generation_ms": 29698.2,
       "grounding_rewrite_ms": null,
       "mission_ms": null,
       "review_ms": null,
       "rewrite_ms": null,
-      "selection_ms": 12044.4,
-      "total_ms": 34257.6,
-      "validation_ms": 47.8
+      "selection_ms": 26000.3,
+      "total_ms": 55759.2,
+      "validation_ms": 59.3
     },
     "token_usage": {
-      "completion_tokens": 730,
-      "generation_tokens": 1725,
+      "completion_tokens": 665,
+      "generation_tokens": 1875,
       "grounding_rewrite_tokens": null,
-      "prompt_tokens": 1878,
+      "prompt_tokens": 2025,
       "review_tokens": null,
       "rewrite_tokens": null,
-      "selection_tokens": 883,
-      "total_tokens": 2608
+      "selection_tokens": 815,
+      "total_tokens": 2690
     },
-    "word_count": 280
+    "word_count": 294
   },
   "instructions_context": {
     "detected": {
@@ -44,7 +53,7 @@
   },
   "success": true,
   "validation": {
-    "content_score": 97,
+    "content_score": 87,
     "details": {
       "analogical_claims": [],
       "claim_overclaims": [],
@@ -53,12 +62,13 @@
       "generic_phrases": [],
       "grounding_penalty": {
         "analogical_claim": 0,
-        "capped_penalty": 3,
+        "capped_penalty": 13,
         "fabricated_tech": 0,
-        "hard_ungrounded": 0,
+        "hard_ungrounded": 1,
         "inconsistent_metric": 0,
         "inflated_duration": 0,
-        "raw_penalty": 3,
+        "project_employer_misattribution": 0,
+        "raw_penalty": 13,
         "scope_inflation": 0,
         "soft_ungrounded": 1,
         "technique_mismatch": 0,
@@ -69,6 +79,7 @@
           "inconsistent_metric": 10,
           "inflated_duration": 10,
           "max_penalty": 50,
+          "project_employer_misattribution": 10,
           "scope_inflation": 12,
           "soft_ungrounded": 3,
           "technique_mismatch": 10
@@ -93,10 +104,11 @@
         "matched": [
           "Python",
           "PyTorch",
-          "Machine Learning",
+          "Machine Learning"
+        ],
+        "missing": [
           "Docker"
         ],
-        "missing": [],
         "source": "structured"
       },
       "job_title_mentioned": true,
@@ -104,23 +116,28 @@
         "status": "disabled"
       },
       "paragraph_count": 6,
-      "referenced_projects": [],
+      "project_employer_misattribution": [],
+      "referenced_projects": [
+        "Plant Disease Classifier",
+        "Course Notes Assistant"
+      ],
       "short_answer_mode": false,
       "style": "modern",
       "unfilled_placeholders": [],
       "ungrounded_sentences": [
-        "I look forward to the opportunity to mentor and be mentored as part of Example Analytics' structured programme for new engineers"
+        "My background includes several projects that align closely with the role's requirements, especially my work on the Plant Disease Classifier",
+        "By leveraging this technology to tag sentiments on 20,000 labeled reviews, I gained valuable experience preparing data pipelines and deploying models into production, precisely the tasks that will be central to your internal serving platform"
       ],
-      "word_count": 280
+      "word_count": 294
     },
     "is_valid": true,
     "issues": [
       "ungrounded_claims"
     ],
     "recommendation": "approve",
-    "score": 98,
+    "score": 94,
     "structure_score": 100,
     "tone_score": 100,
-    "word_count": 280
+    "word_count": 294
   }
 }

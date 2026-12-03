@@ -58,9 +58,28 @@ describe("demo handlers", () => {
     ["/settings/ollama/models", demoOllamaModels],
     ["/hardware/fit", demoHardwareFit],
     ["/applications/dashboard", demoApplications],
-    ["/jobs/sources", { sources: ["sample"] }],
+    [
+      "/jobs/sources",
+      { sources: ["mycareersfuture", "jobstreet", "company_site"] },
+    ],
   ])("serves %s", async (path, expected) => {
     expect(await call("GET", path)).toEqual({ status: 200, body: expected });
+  });
+
+  it("suggests common titles from the CV", async () => {
+    expect(await call("POST", "/profile/suggest-targets")).toEqual({
+      status: 200,
+      body: {
+        suggestions: [
+          "Machine Learning Engineer",
+          "AI Engineer",
+          "Data Scientist",
+          "Software Engineer",
+          "Data Engineer",
+        ],
+        source: "llm",
+      },
+    });
   });
 
   it("serves a request with a base path in front", async () => {

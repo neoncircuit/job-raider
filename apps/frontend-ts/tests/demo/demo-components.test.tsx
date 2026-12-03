@@ -106,8 +106,8 @@ describe("demo notes", () => {
     const letter = demoLetter.cover_letter.content.toLowerCase();
     const profile = JSON.stringify(demoProfile).toLowerCase();
 
-    expect(letter).toContain("deployed");
-    expect(profile).not.toContain("deployed");
+    expect(letter).toContain("plant disease classifier");
+    expect(profile).toContain("plant disease classifier");
     expect(demoLetter.validation.recommendation).toBe("approve");
   });
 });

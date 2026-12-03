@@ -3,7 +3,7 @@
     {
       "application_id": "demo-rk-001",
       "application_method": "external",
-      "applied_date": "2026-10-21T12:00:00",
+      "applied_date": "2026-11-19T12:00:00",
       "company": "Example Analytics",
       "current_status": "technical_scheduled",
       "custom_status": null,
@@ -19,7 +19,7 @@
     {
       "application_id": "demo-rk-012",
       "application_method": "external",
-      "applied_date": "2026-10-25T12:00:00",
+      "applied_date": "2026-11-23T12:00:00",
       "company": "Example AI Institute",
       "current_status": "screening_completed",
       "custom_status": null,
@@ -35,7 +35,7 @@
     {
       "application_id": "demo-rk-004",
       "application_method": "external",
-      "applied_date": "2026-10-29T12:00:00",
+      "applied_date": "2026-11-27T12:00:00",
       "company": "Example Labs",
       "current_status": "under_review",
       "custom_status": null,
@@ -51,7 +51,7 @@
     {
       "application_id": "demo-rk-003",
       "application_method": "external",
-      "applied_date": "2026-11-02T12:00:00",
+      "applied_date": "2026-12-01T12:00:00",
       "company": "Example Software",
       "current_status": "applied",
       "custom_status": null,
@@ -65,17 +65,17 @@
       "source_url": null
     },
     {
-      "application_id": "demo-rk-027",
+      "application_id": "demo-rk-026",
       "application_method": "external",
-      "applied_date": "2026-10-14T12:00:00",
-      "company": "Example Labs",
+      "applied_date": "2026-11-12T12:00:00",
+      "company": "Example Media",
       "current_status": "rejected",
       "custom_status": null,
       "days_since_application": 21,
       "has_job_description": true,
       "is_bookmarked": false,
       "is_hidden": false,
-      "job_title": "NLP Data Scientist",
+      "job_title": "Graduate Software Engineer, Python",
       "listing_status": "active",
       "previous_status": null,
       "source_url": null

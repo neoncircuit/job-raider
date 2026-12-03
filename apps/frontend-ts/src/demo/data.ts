@@ -86,6 +86,30 @@ export const demoSettings: AppSettings = {
     enable_cache: true,
     cache_ttl: 3600,
   },
+  sources: {
+    company_sites_enabled: true,
+    company_site_targets: [
+      {
+        text: "https://boards.greenhouse.io/example-software",
+        kind: "url",
+        status: "found",
+        provider: "greenhouse",
+        slug: "example-software",
+      },
+      {
+        text: "Example Waiting Labs",
+        kind: "name",
+        status: "waiting",
+        next_host_index: 0,
+      },
+      {
+        text: "Fictional Missing Group",
+        kind: "name",
+        status: "not_found",
+        message: "no board found",
+      },
+    ],
+  },
 };
 
 /** Two installed sample models, as the Local models card lists them. */

@@ -138,6 +138,59 @@ def test_check_letter_refuses_any_other_source(letter: Dict[str, Any]) -> None:
         seed.check_letter(letter)
 
 
+def test_rank_jobs_stops_when_rag_is_unavailable(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The seed must not accept heuristic-only scores as RAG output."""
+    data = ranking.load_ranking_set()
+    profile = seed.demo_profile(data.profiles[seed.PROFILE_ID])
+    jobs = seed.demo_jobs(data.jobs)
+
+    class FakeFallbackRanker:
+        """A ranker that reports the real heuristic fallback result."""
+
+        def re_rank(self, scored: List[Any], given: Any) -> List[Any]:
+            """Return one heuristic-only RAG score."""
+            job, match = scored[0]
+            return [
+                seed.RAGMatchScore(
+                    job=job,
+                    heuristic_score=match.total_score,
+                    semantic_score=0.0,
+                    combined_score=match.total_score / 100.0,
+                    heuristic_breakdown=match.breakdown,
+                    matched_keywords=match.matched_keywords,
+                    missing_skills=match.missing_skills,
+                    recommendation=match.recommendation,
+                    reasoning=match.reasoning + " (RAG unavailable, heuristic-only)",
+                    passed_threshold=match.passed_threshold,
+                )
+            ]
+
+    monkeypatch.setattr(ranking, "default_embedding_client", lambda config: None)
+    monkeypatch.setattr(ranking, "rag_ranker", lambda *args: FakeFallbackRanker())
+
+    with pytest.raises(SystemExit, match="Ollama|nomic-embed-text"):
+        seed.rank_jobs(profile, jobs, data.modes[seed.PROFILE_ID])
+
+
+def test_demo_jobs_use_fixed_sources_metadata_and_keep_fixture_objects() -> None:
+    """Demo copies get sources and ghost signals without changing fixtures."""
+    source_jobs = ranking.load_ranking_set().jobs
+    before = [job.model_dump(mode="json") for job in source_jobs]
+    jobs = seed.demo_jobs(source_jobs)
+
+    assert [str(job.source) for job in jobs] == [
+        ("mycareersfuture", "jobstreet", "company_site")[index % 3]
+        for index in range(len(jobs))
+    ]
+    mcf_jobs = [job for job in jobs if str(job.source) == "mycareersfuture"]
+    assert mcf_jobs
+    assert all(job.metadata.get("mcf_original_posting_date") for job in mcf_jobs)
+    assert any(job.metadata.get("mcf_repost_count", 0) >= 1 for job in mcf_jobs)
+    assert [job.model_dump(mode="json") for job in source_jobs] == before
+
+
 def test_rank_jobs_uses_the_heuristic_gate(monkeypatch: pytest.MonkeyPatch) -> None:
     """Only the jobs that pass the gate reach the ranker, as in the pipeline."""
     data = ranking.load_ranking_set()
@@ -160,7 +213,23 @@ def test_rank_jobs_uses_the_heuristic_gate(monkeypatch: pytest.MonkeyPatch) -> N
                 No jobs.
             """
             seen.extend(scored)
-            return []
+            if not scored:
+                return []
+            job, match = scored[0]
+            return [
+                seed.RAGMatchScore(
+                    job=job,
+                    heuristic_score=match.total_score,
+                    semantic_score=0.5,
+                    combined_score=match.total_score / 100.0,
+                    heuristic_breakdown=match.breakdown,
+                    matched_keywords=match.matched_keywords,
+                    missing_skills=match.missing_skills,
+                    recommendation=match.recommendation,
+                    reasoning=match.reasoning,
+                    passed_threshold=match.passed_threshold,
+                )
+            ]
 
     monkeypatch.setattr(ranking, "default_embedding_client", lambda config: None)
     monkeypatch.setattr(ranking, "rag_ranker", lambda *args: FakeRanker())
@@ -209,13 +278,15 @@ def test_each_file_is_committed() -> None:
 
 
 def test_the_data_is_synthetic() -> None:
-    """No constructed name, no other mail domain, and no web address."""
+    """No constructed name, no other mail domain, and no real web address."""
     text = " ".join(string for stem in FILES for string in strings(load(stem)))
 
     assert not [name for name in seed.COMPANY_NAMES if name in text]
     assert seed.SOURCE_NAME not in text
     assert set(re.findall(r"[\w.+-]+@([\w.-]+)", text)) == {"example.com"}
-    assert not re.findall(r"https?://", text)
+    urls = set(re.findall(r"https?://[^\s\"/]+", text))
+    # Company-site links use the reserved example.com domain only.
+    assert urls <= {"https://careers.example.com"}
 
 
 def test_the_shortlist_has_clear_fictional_companies() -> None:

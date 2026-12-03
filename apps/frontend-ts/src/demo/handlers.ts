@@ -86,7 +86,21 @@ export const handlers = [
     });
   }),
   http.get(api("/jobs/sources"), () =>
-    HttpResponse.json({ sources: ["sample"] }),
+    HttpResponse.json({
+      sources: ["mycareersfuture", "jobstreet", "company_site"],
+    }),
+  ),
+  http.post(api("/profile/suggest-targets"), () =>
+    HttpResponse.json({
+      suggestions: [
+        "Machine Learning Engineer",
+        "AI Engineer",
+        "Data Scientist",
+        "Software Engineer",
+        "Data Engineer",
+      ],
+      source: "llm",
+    }),
   ),
   http.get(api("/jobs/:jobId"), ({ params }) => {
     const job = demoShortlist.jobs.find((item) => item.job_id === params.jobId);

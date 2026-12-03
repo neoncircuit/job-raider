@@ -164,6 +164,36 @@ test.describe("demo pages", () => {
 });
 
 test.describe("demo actions", () => {
+  test("the jobs show sources and ghost and experience labels", async ({
+    page,
+  }) => {
+    await page.goto("jobs");
+
+    await expect(page.getByRole("main")).toContainText("MyCareersFuture");
+    await expect(page.getByRole("main")).toContainText(/Open \d+ days/);
+    await expect(page.getByRole("main")).toContainText(
+      /\d+(?:\.\d)? yrs|\d+-\d+ yrs/,
+    );
+  });
+
+  test("Settings shows company career site cards", async ({ page }) => {
+    await page.goto("settings");
+
+    await expect(page.getByRole("main")).toContainText("Company career sites");
+    await expect(page.getByRole("main")).toContainText("Target companies");
+    await expect(page.getByRole("main")).toContainText("Example Waiting Labs");
+  });
+
+  test("Suggest from CV fills the job targets", async ({ page }) => {
+    await page.goto("profile");
+
+    await page.getByRole("button", { name: "Suggest from CV" }).click();
+
+    await expect(page.getByRole("textbox", { name: "Keywords" })).toHaveValue(
+      /Machine Learning Engineer.*AI Engineer.*Data Scientist/,
+    );
+  });
+
   test("the first job has the sample letter and its note", async ({ page }) => {
     const problems = watchProblems(page);
     await page.goto("jobs");

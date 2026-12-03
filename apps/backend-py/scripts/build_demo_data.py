@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 import tempfile
 from collections import Counter
 from datetime import datetime, timedelta
@@ -51,7 +52,7 @@ PROFILE_ID = "fresh_ml"
 WRITER_MODEL = "qwen2.5:7b"
 OLLAMA_URL = "http://localhost:11434"
 RUN_ID = "demo-run"
-FIXED_TIME = "2026-11-04T12:00:00"
+FIXED_TIME = "2026-12-03T12:00:00"
 SAMPLE_NAME = "Sample Candidate"
 SAMPLE_EMAIL = "sample.candidate@example.com"
 SOURCE_NAME = "Rina Tan"
@@ -128,18 +129,53 @@ def rename_text(text: str) -> str:
 
 def demo_jobs(jobs: Iterable[JobListing]) -> List[JobListing]:
     """
-    Copy the jobs with the demo company names and a fixed time.
+    Copy the jobs with demo names, fixed sources, and fixed ghost signals.
 
     Args:
         jobs: The jobs of the ranking set.
 
     Returns:
-        New jobs. A fixed `scraped_at` keeps the output stable between runs.
+        New jobs. The source pattern and dates stay stable between runs.
     """
+    sources = ("mycareersfuture", "jobstreet", "company_site")
+    fixed = datetime.fromisoformat(FIXED_TIME)
     result: List[JobListing] = []
-    for job in jobs:
+    for index, job in enumerate(jobs):
         data = json.loads(rename_text(job.model_dump_json()))
+        source = sources[index % len(sources)]
+        data["source"] = source
         data["scraped_at"] = FIXED_TIME
+        data["posted_date"] = (fixed - timedelta(days=7 + (index % 21))).isoformat()
+
+        if source == "mycareersfuture":
+            original = fixed - timedelta(days=35 + ((index * 13) % 70))
+            data["metadata"] = dict(data.get("metadata") or {})
+            data["metadata"]["mcf_original_posting_date"] = original.date().isoformat()
+            data["metadata"]["mcf_repost_count"] = (
+                1 if index % 6 == 0 else (2 if index % 9 == 0 else 0)
+            )
+        if source == "company_site":
+            # A reserved example.com address, so the link can never open a
+            # real employer's board.
+            company_slug = re.sub(r"[^a-z0-9]+", "-", data["company"].lower()).strip(
+                "-"
+            )
+            data["source_url"] = (
+                f"https://careers.example.com/{company_slug}/jobs/{index + 1}"
+            )
+
+        description = data.get("description") or ""
+        if index % 12 == 0:
+            description = (description + " This role welcomes fresh graduates.").strip()
+        elif index % 12 == 1:
+            description = (
+                description + " The team expects 1 to 3 years of relevant experience."
+            ).strip()
+        elif index % 12 == 2:
+            description = (
+                description + " The team expects 2+ years of relevant experience."
+            ).strip()
+        data["description"] = description
         result.append(JobListing.model_validate(data))
     return result
 
@@ -180,7 +216,16 @@ def rank_jobs(
     client = ranking.default_embedding_client(config)
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
         ranker = ranking.rag_ranker(config, client, Path(folder))
-        return ranker.re_rank(passed, profile)
+        results = ranker.re_rank(passed, profile)
+        if not results:
+            raise SystemExit(
+                "RAG did not run. Start Ollama and make sure nomic-embed-text is available."
+            )
+        if any("RAG unavailable" in item.reasoning for item in results):
+            raise SystemExit(
+                "RAG fell back to heuristic scores. Start Ollama and make sure nomic-embed-text is available."
+            )
+        return results
 
 
 def unload_model(model: str) -> None:
