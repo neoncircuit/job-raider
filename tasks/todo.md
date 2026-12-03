@@ -2,6 +2,7 @@
 
 ## Active Focus
 - [ ] Laptop as the workstation until the desktop upgrades; start each laptop session from `tasks/active/laptop-workstation/task.md`.
+- [ ] Refresh the public demo so it shows the current app, then publish it; the user wants to send the link to a contact (`tasks/active/demo-refresh/`; brief ready for opencode).
 
 ## Next Up
 - [ ] Project scoring in fresh graduate mode: projects give about 6 of 35 points (only overlap with the job's skill list counts), so passed scores are close together (50 to 63). Match projects against the job description too, and measure with the ranking suite and a live run (`tasks/archive/scoring-calibration/notes.md`). Also: `config/scoring_config.yaml` is not loaded by any code. Keep Mid Level jobs in fresh graduate results (user, 2026-11-16).
