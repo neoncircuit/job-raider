@@ -221,6 +221,43 @@ Get-ChildItem -Path "$env:LOCALAPPDATA\Packages" -Directory | Where-Object { $_.
 }
 ```
 
+### Compacting the WSL Disk File
+
+The WSL disk file (`ext4.vhdx`) grows when WSL needs space, but it does not shrink when you delete files inside WSL. After a large delete, compact the file to give the space back to Windows.
+
+```mermaid
+flowchart LR
+    D[Delete files in WSL] --> C[Close the apps that use WSL]
+    C --> S[wsl --shutdown]
+    S --> P[diskpart: compact vdisk]
+    P --> O[Optional: sparse mode]
+```
+
+1. Close every app that uses WSL: Claude, VS Code, Docker Desktop, and Ubuntu terminals. Any access to `\\wsl.localhost` starts WSL again, and then diskpart cannot open the file.
+2. Open PowerShell as administrator. Replace the path with the path of your `ext4.vhdx` (see Checking WSL Size), then run this block. It shuts down WSL and starts the compact at once:
+
+Compact (PowerShell, administrator):
+```powershell
+wsl --shutdown
+$script = "$env:TEMP\compact-wsl.txt"
+@"
+select vdisk file="C:\Users\<username>\AppData\Local\Packages\<WSL-DistroID>\LocalState\ext4.vhdx"
+attach vdisk readonly
+compact vdisk
+detach vdisk
+"@ | Set-Content $script -Encoding ascii
+diskpart /s $script
+```
+
+3. Optional: while WSL is shut down, set sparse mode. WSL then gives free space back to Windows without a compact:
+
+Sparse mode (PowerShell):
+```powershell
+wsl --manage Ubuntu --set-sparse true
+```
+
+If WSL shows "Not enough memory resources" (`Wsl/0x8007000e`) when it starts again, close some apps and try again.
+
 ## Troubleshooting
 
 ### Low Disk Space on C Drive

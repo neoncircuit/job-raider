@@ -3914,3 +3914,27 @@ flowchart LR
     C -- yes --> R[Read and report the results]
     M --> R
 ```
+
+## Agent work on task branches, not full clones (2026-12-04)
+
+**Lesson:** Each agent brief said "work in a scratch clone with its own `.venv` and `node_modules`". Each clone was about 8 GB, and no clone was deleted after its task was archived. By 2026-12-04 the clones used about 140 GB, and the free space on the C drive went from about 200 GB to 60 GB. The user did not know about the cost until Windows showed the drive status. The WSL disk file (`ext4.vhdx`) also did not shrink after the clones were deleted. It shrank only after a compact with WSL shut down.
+
+**Why:**
+- Git already gives the safety net. A task branch keeps unreviewed agent code off `main` at no disk cost, and a bad result is one deleted branch.
+- The size of a clone comes from the copied environments, not from the code.
+- Deleted files inside WSL do not give space back to Windows until the disk file is compacted.
+
+**How to apply:**
+- Briefs tell the agent to work on `task/<task-slug>` in the main checkout (`tasks/index.md`, Agent workspace). Stop the app first. One agent task at a time.
+- Use `git worktree add` only when two tasks must run at the same time. Do not copy `.venv` or `node_modules`.
+- Before a full clone, tell the user the size and ask. When a task is archived, delete its branch, worktree, or clone in the same step.
+- After a large delete inside WSL, tell the user that Windows gets the space back only after a compact (`docs/disk-space.md`, Compacting the WSL Disk File).
+
+```mermaid
+flowchart LR
+    B[Brief: task branch] --> A[Agent works on task/slug]
+    A --> R[Review: git diff main...task/slug]
+    R --> Q{User: Yes, apply it?}
+    Q -- yes --> M[Merge into main, delete the branch]
+    Q -- no --> D[Delete the branch]
+```
