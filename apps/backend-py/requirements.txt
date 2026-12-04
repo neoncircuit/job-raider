@@ -49,6 +49,11 @@ aiohttp>=3.9.0                # Async HTTP client (for concurrent scraping)
 
 # === Web API ===
 fastapi>=0.115.0              # Modern web framework
+# FastAPI's built-in telemetry calls opentelemetry._logs.get_logger with the
+# pre-1.46 signature; opentelemetry 1.46.0 makes every request fail with a
+# TypeError (500). Remove this cap when a FastAPI release supports 1.46.
+opentelemetry-api>=1.30.0,<1.46
+opentelemetry-sdk>=1.30.0,<1.46
 uvicorn[standard]>=0.30.0     # ASGI server with websockets
 websockets>=13.0              # WebSocket support
 python-multipart>=0.0.9       # File upload support
