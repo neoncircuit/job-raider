@@ -106,6 +106,7 @@ describe("cover-letter-analysis-export", () => {
     expect(payload.timing?.generation_ms).toBe(1000);
     expect(payload.token_usage?.total_tokens).toBe(400);
     expect(payload.proofread?.score).toBe(90);
+    expect(payload.proofread?.report_text).toContain("Status:");
     expect(payload.review?.critique).toBe("Looks good.");
     expect(payload.review?.rewrite_needed).toBe(false);
   });
@@ -126,5 +127,6 @@ describe("cover-letter-analysis-export", () => {
     });
     expect(payload.job_fit).toBeNull();
     expect(payload.proofread?.score).toBe(90);
+    expect(payload.proofread?.report_text).toContain("Status:");
   });
 });

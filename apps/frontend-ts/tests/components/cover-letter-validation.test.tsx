@@ -175,6 +175,33 @@ describe("CoverLetterValidationDisplay", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("renders project-employer misattribution with sentence, project and employer", () => {
+    const validation: CoverLetterValidation = {
+      ...baseValidation,
+      is_valid: false,
+      recommendation: "reject",
+      issues: ["project_employer_misattribution"],
+      details: {
+        ...baseValidation.details,
+        project_employer_misattribution: [
+          {
+            sentence: "At Acme Securities, I built Project Atlas.",
+            project: "Project Atlas",
+            employer: "Acme Securities",
+            reason: "The project text does not name Acme Securities.",
+          },
+        ],
+      },
+    };
+
+    render(<CoverLetterValidationDisplay validation={validation} />);
+
+    expect(screen.getByText("Project placed at the wrong employer")).toBeInTheDocument();
+    expect(screen.getByText("At Acme Securities, I built Project Atlas.")).toBeInTheDocument();
+    expect(screen.getByText("Project: Project Atlas. Employer: Acme Securities.")).toBeInTheDocument();
+    expect(screen.getByText("The project text does not name Acme Securities.")).toBeInTheDocument();
+  });
+
   it("renders reviewer feedback when present", () => {
     const validation: CoverLetterValidation = {
       ...baseValidation,

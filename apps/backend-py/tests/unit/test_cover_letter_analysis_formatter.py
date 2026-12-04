@@ -121,7 +121,7 @@ class TestCoverLetterAnalysisFormatter:
         assert data["settings"]["writer_model"] == "qwen2.5:7b"
         assert data["token_usage"]["total_tokens"] == 1200
 
-    def test_export_pdf(self, formatter, sample_payload):
+    def test_export_pdf_with_report_text(self, formatter, sample_payload):
         """PDF export should produce a non-empty file."""
         pytest.importorskip("reportlab")
         result = formatter.export(sample_payload, "analysis_pdf", "pdf")
@@ -130,3 +130,21 @@ class TestCoverLetterAnalysisFormatter:
         assert Path(result.path).exists()
         assert Path(result.path).stat().st_size > 0
         assert result.media_type == "application/pdf"
+
+    def test_export_pdf_with_report_text_and_without_report_text(
+        self, formatter, sample_payload
+    ):
+        """The PDF should print report text and remain compatible without it."""
+        pytest.importorskip("reportlab")
+        sample_payload["proofread"]["report_text"] = (
+            "Status: reject\nClaim not on your CV\n"
+            "I deployed models into production."
+        )
+        with_text = formatter.export(sample_payload, "analysis_pdf_text", "pdf")
+        assert with_text.success is True
+        assert with_text.path is not None
+
+        sample_payload["proofread"].pop("report_text")
+        without_text = formatter.export(sample_payload, "analysis_pdf_old", "pdf")
+        assert without_text.success is True
+        assert without_text.path is not None
