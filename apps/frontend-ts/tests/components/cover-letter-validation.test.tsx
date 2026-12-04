@@ -102,6 +102,79 @@ describe("CoverLetterValidationDisplay", () => {
     ).toBeInTheDocument();
   });
 
+  it("renders unsupported-overclaim sentences and words", () => {
+    const validation: CoverLetterValidation = {
+      ...baseValidation,
+      is_valid: false,
+      recommendation: "reject",
+      issues: ["unsupported_overclaim"],
+      details: {
+        ...baseValidation.details,
+        unsupported_overclaims: [
+          {
+            sentence: "I deployed models into production.",
+            words: ["deployed", "production"],
+          },
+          {
+            sentence: "I launched the platform globally.",
+            words: ["launched"],
+          },
+        ],
+      },
+    };
+
+    render(<CoverLetterValidationDisplay validation={validation} />);
+
+    expect(
+      screen.getByText("I deployed models into production."),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("I launched the platform globally."),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Unsupported word: deployed")).toBeInTheDocument();
+    expect(
+      screen.getByText("Unsupported word: production"),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Unsupported word: launched")).toBeInTheDocument();
+  });
+
+  it("renders the unsupported-overclaim issue label plainly", () => {
+    const validation: CoverLetterValidation = {
+      ...baseValidation,
+      is_valid: false,
+      recommendation: "reject",
+      issues: ["unsupported_overclaim"],
+    };
+
+    render(<CoverLetterValidationDisplay validation={validation} />);
+
+    expect(screen.getByText("Claim not on your CV")).toBeInTheDocument();
+  });
+
+  it("hides the no-issues message for unsupported overclaims", () => {
+    const validation: CoverLetterValidation = {
+      ...baseValidation,
+      is_valid: false,
+      recommendation: "reject",
+      issues: ["unsupported_overclaim"],
+      details: {
+        ...baseValidation.details,
+        unsupported_overclaims: [
+          {
+            sentence: "I deployed models into production.",
+            words: ["deployed", "production"],
+          },
+        ],
+      },
+    };
+
+    render(<CoverLetterValidationDisplay validation={validation} />);
+
+    expect(
+      screen.queryByText("No issues detected. The cover letter looks good."),
+    ).not.toBeInTheDocument();
+  });
+
   it("renders reviewer feedback when present", () => {
     const validation: CoverLetterValidation = {
       ...baseValidation,
