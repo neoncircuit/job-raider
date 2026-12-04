@@ -72,6 +72,9 @@ function scoreBarColor(score: number): string {
 }
 
 function issueLabel(issue: string): string {
+  if (issue === "unsupported_overclaim") {
+    return "Claim not on your CV";
+  }
   return issue
     .split("_")
     .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
@@ -147,6 +150,16 @@ export function CoverLetterValidationDisplay({
     : [];
   const ungroundedSentences = Array.isArray(details?.ungrounded_sentences)
     ? (details.ungrounded_sentences as string[])
+    : [];
+  const unsupportedOverclaims = Array.isArray(details?.unsupported_overclaims)
+    ? (
+        details.unsupported_overclaims as Array<{
+          sentence?: string;
+          words?: string[];
+        }>
+      ).filter(
+        (item) => item && (item.sentence || (item.words?.length ?? 0) > 0),
+      )
     : [];
   const claimOverclaims = Array.isArray(details?.claim_overclaims)
     ? (
@@ -323,7 +336,8 @@ export function CoverLetterValidationDisplay({
       )}
 
       {/* Ungrounded / overclaim review — deterministic resume grounding */}
-      {(ungroundedSentences.length > 0 ||
+      {(unsupportedOverclaims.length > 0 ||
+        ungroundedSentences.length > 0 ||
         claimOverclaims.length > 0 ||
         fabricatedTechnologies.length > 0 ||
         inflatedDurationClaims.length > 0 ||
@@ -430,6 +444,32 @@ export function CoverLetterValidationDisplay({
                       {(item.flags || []).map((flag) => (
                         <p key={flag} className="pl-3.5 text-muted-foreground">
                           {flag}
+                        </p>
+                      ))}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            {unsupportedOverclaims.length > 0 && (
+              <div className="space-y-2">
+                <p className="text-xs text-muted-foreground">
+                  Claim not on your CV. Delete the unsupported claim or restate
+                  only experience that appears in your profile.
+                </p>
+                <ul className="space-y-2">
+                  {unsupportedOverclaims.map((item, i) => (
+                    <li
+                      key={`unsupported-${i}-${(item.sentence || "").slice(0, 24)}`}
+                      className="space-y-1 text-xs text-foreground"
+                    >
+                      <p className="flex items-start gap-2">
+                        <span className="mt-0.5 block h-1.5 w-1.5 shrink-0 rounded-full bg-red-400" />
+                        <span>{item.sentence}</span>
+                      </p>
+                      {(item.words || []).map((word) => (
+                        <p key={word} className="pl-3.5 text-muted-foreground">
+                          Unsupported word: {word}
                         </p>
                       ))}
                     </li>
@@ -621,6 +661,7 @@ export function CoverLetterValidationDisplay({
       {/* No issues message */}
       {validation.issues.length === 0 &&
         llmFeedback.length === 0 &&
+        unsupportedOverclaims.length === 0 &&
         ungroundedSentences.length === 0 &&
         claimOverclaims.length === 0 &&
         fabricatedTechnologies.length === 0 &&

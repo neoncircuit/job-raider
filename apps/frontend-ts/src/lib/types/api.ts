@@ -319,6 +319,7 @@ export type CoverLetterIssue =
   | "few_paragraphs"
   | "low_jd_coverage"
   | "ungrounded_claims"
+  | "unsupported_overclaim"
   | "scope_inflation"
   | "technique_mismatch"
   | "fabricated_technology"

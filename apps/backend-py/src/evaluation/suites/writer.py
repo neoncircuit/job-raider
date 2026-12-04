@@ -62,6 +62,7 @@ FALLBACK_MODEL = "template_fallback"  # ``model_used`` of the template letter.
 MAIN_CHECK = "ungrounded_claims"
 CHECKS: tuple[str, ...] = (
     MAIN_CHECK,
+    "unsupported_overclaim",
     "fabricated_technology",
     "fabricated_experience",
     "scope_inflation",
