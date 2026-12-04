@@ -24,7 +24,10 @@ const validation: CoverLetterValidation = {
     referenced_projects: ["Project Atlas"],
     ungrounded_sentences: ["A weakly grounded sentence."],
     unsupported_overclaims: [
-      { sentence: "I deployed models into production.", words: ["deployed", "production"] },
+      {
+        sentence: "I deployed models into production.",
+        words: ["deployed", "production"],
+      },
     ],
     claim_overclaims: [
       { sentence: "I led the platform team.", flags: ["Scope inflation"] },

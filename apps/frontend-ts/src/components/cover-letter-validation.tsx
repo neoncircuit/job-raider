@@ -71,7 +71,7 @@ function scoreBarColor(score: number): string {
   return "bg-red-500";
 }
 
-function issueLabel(issue: string): string {
+export function issueLabel(issue: string): string {
   if (issue === "unsupported_overclaim") {
     return "Claim not on your CV";
   }
