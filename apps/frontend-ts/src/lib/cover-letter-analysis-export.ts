@@ -11,6 +11,7 @@ import type {
   CoverLetterValidation,
 } from "@/lib/types/api";
 import type { JdMatchResponse } from "@/lib/api/coverLetter";
+import { formatProofreadReport } from "@/lib/proofread-report";
 
 /** Schema version for analysis export files. */
 export const COVER_LETTER_ANALYSIS_SCHEMA_VERSION = 1;
@@ -51,6 +52,7 @@ export interface CoverLetterAnalysisExport {
     issues: string[];
     is_valid: boolean;
     word_count: number;
+    report_text?: string;
   } | null;
   review: {
     critique: string;
@@ -154,6 +156,10 @@ export function buildCoverLetterAnalysisExport(
           issues: [...validation.issues],
           is_valid: validation.is_valid,
           word_count: validation.word_count,
+          report_text: formatProofreadReport(validation, {
+            title: input.title,
+            company: input.company,
+          }),
         }
       : null,
     review: reviewRaw

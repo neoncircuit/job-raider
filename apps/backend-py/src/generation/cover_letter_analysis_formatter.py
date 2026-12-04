@@ -370,6 +370,13 @@ class CoverLetterAnalysisFormatter:
                 normal,
             )
         )
+        report_text = proofread.get("report_text")
+        if report_text:
+            for report_line in str(report_text).splitlines():
+                story.append(
+                    Paragraph(_escape(report_line if report_line else " "), normal)
+                )
+
         issues = proofread.get("issues") or []
         if issues:
             story.append(

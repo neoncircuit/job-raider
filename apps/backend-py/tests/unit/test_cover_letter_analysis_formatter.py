@@ -9,6 +9,7 @@ import json
 from pathlib import Path
 
 import pytest
+from pypdf import PdfReader
 
 from src.generation.cover_letter_analysis_formatter import (
     CoverLetterAnalysisFormatter,
@@ -143,6 +144,10 @@ class TestCoverLetterAnalysisFormatter:
         with_text = formatter.export(sample_payload, "analysis_pdf_text", "pdf")
         assert with_text.success is True
         assert with_text.path is not None
+        reader = PdfReader(with_text.path)
+        extracted = "\n".join(page.extract_text() or "" for page in reader.pages)
+        assert "Status: reject" in extracted
+        assert "I deployed models into production." in extracted
 
         sample_payload["proofread"].pop("report_text")
         without_text = formatter.export(sample_payload, "analysis_pdf_old", "pdf")
