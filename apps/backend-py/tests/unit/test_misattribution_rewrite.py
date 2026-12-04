@@ -169,6 +169,67 @@ def test_repaired_sentence_that_still_misattributess_not_used() -> None:
     assert repaired.content == old
 
 
+def test_two_flagged_sentences_both_get_fixed() -> None:
+    """One replacement per sentence is accepted as findings fall, not as all-at-once."""
+    router = Mock()
+    router.generate.return_value = Mock(
+        content=(
+            "1. I built Project Atlas outside my work.\n"
+            "2. I built Project Beacon outside my work."
+        ),
+    )
+    old_atlas = "During my internship at Acme Securities, I built Project Atlas."
+    old_beacon = "At Acme Securities, I built Project Beacon."
+    letter = f"{old_atlas} {old_beacon}"
+    findings = [
+        {
+            "sentence": old_atlas,
+            "project": "Project Atlas",
+            "employer": "Acme Securities",
+            "reason": "Project Atlas is placed with Acme Securities.",
+        },
+        {
+            "sentence": old_beacon,
+            "project": "Project Beacon",
+            "employer": "Acme Securities",
+            "reason": "Project Beacon is placed with Acme Securities.",
+        },
+    ]
+
+    repaired = repair_misattributed_sentences(
+        router=router,
+        content=letter,
+        findings=findings,
+        profile=make_profile(),
+        job=make_job(),
+        model="qwen2.5:7b",
+    )
+
+    assert repaired.fixed == 2
+    assert "I built Project Atlas outside my work." in repaired.content
+    assert "I built Project Beacon outside my work." in repaired.content
+
+
+def test_replacement_with_new_fabricated_technology_is_rejected() -> None:
+    """A replacement that adds a profile-unsupported technology is kept out."""
+    router = Mock()
+    router.generate.return_value = Mock(
+        content="1. I built Project Atlas with TensorFlow outside my work.",
+    )
+    old = "During my internship at Acme Securities, I built Project Atlas."
+
+    repaired = repair_misattributed_sentences(
+        router=router,
+        content=old,
+        findings=[make_validation(old).details["project_employer_misattribution"][0]],
+        profile=make_profile(),
+        job=make_job(),
+        model="qwen2.5:7b",
+    )
+
+    assert repaired.content == old
+
+
 def test_repair_runs_only_after_misattribution_survives_full_rewrite() -> None:
     """The repair step is gated by the surviving project-employer issue."""
     validation = make_validation(
