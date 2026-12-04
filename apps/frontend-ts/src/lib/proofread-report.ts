@@ -122,6 +122,70 @@ export function formatProofreadReport(
     }
   }
 
+  const groundingPenalty = details.grounding_penalty as
+    | {
+        capped_penalty?: number;
+        soft_ungrounded?: number;
+        hard_ungrounded?: number;
+        scope_inflation?: number;
+        technique_mismatch?: number;
+        fabricated_tech?: number;
+        inflated_duration?: number;
+        inconsistent_metric?: number;
+        weights?: {
+          soft_ungrounded?: number;
+          hard_ungrounded?: number;
+          scope_inflation?: number;
+          technique_mismatch?: number;
+          fabricated_tech?: number;
+          inflated_duration?: number;
+          inconsistent_metric?: number;
+        };
+      }
+    | null
+    | undefined;
+  if (
+    groundingPenalty != null &&
+    typeof groundingPenalty.capped_penalty === "number" &&
+    groundingPenalty.capped_penalty > 0
+  ) {
+    let penaltyLine = `Content score deducted ${groundingPenalty.capped_penalty} by severity`;
+    if (groundingPenalty.soft_ungrounded) {
+      penaltyLine += ` · ${groundingPenalty.soft_ungrounded} soft (−${groundingPenalty.weights?.soft_ungrounded ?? 3} each)`;
+    }
+    if (groundingPenalty.hard_ungrounded) {
+      penaltyLine += ` · ${groundingPenalty.hard_ungrounded} hard overclaim (−${groundingPenalty.weights?.hard_ungrounded ?? 10} each)`;
+    }
+    if (groundingPenalty.scope_inflation) {
+      penaltyLine += ` · ${groundingPenalty.scope_inflation} scope (−${groundingPenalty.weights?.scope_inflation ?? 12} each)`;
+    }
+    if (groundingPenalty.technique_mismatch) {
+      penaltyLine += ` · ${groundingPenalty.technique_mismatch} technique (−${groundingPenalty.weights?.technique_mismatch ?? 10} each)`;
+    }
+    if (groundingPenalty.fabricated_tech) {
+      penaltyLine += ` · ${groundingPenalty.fabricated_tech} fabricated tech (−${groundingPenalty.weights?.fabricated_tech ?? 10} each)`;
+    }
+    if (groundingPenalty.inflated_duration) {
+      penaltyLine += ` · ${groundingPenalty.inflated_duration} inflated duration (−${groundingPenalty.weights?.inflated_duration ?? 10} each)`;
+    }
+    if (groundingPenalty.inconsistent_metric) {
+      penaltyLine += ` · ${groundingPenalty.inconsistent_metric} inconsistent metric (−${groundingPenalty.weights?.inconsistent_metric ?? 10} each)`;
+    }
+    penaltyLine +=
+      ". Penalties scale by severity (soft wording vs hard overclaims).";
+    lines.push("", penaltyLine);
+  }
+
+  const llmFeedback = Array.isArray(details.llm_feedback)
+    ? (details.llm_feedback as string[])
+    : [];
+  if (llmFeedback.length > 0) {
+    lines.push("", "LLM feedback:");
+    for (const feedback of llmFeedback) {
+      lines.push(`- ${feedback}`);
+    }
+  }
+
   lines.push("", "Checklist:");
   if (typeof details.company_mentioned === "boolean") {
     lines.push(
