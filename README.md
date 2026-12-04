@@ -762,7 +762,7 @@ make lint        # Run linting
 # Or manually
 cd apps/backend-py
 .venv/bin/python -m black main.py scripts/mypy_gate.py src/ tests/
-.venv/bin/python -m ruff check main.py scripts/mypy_gate.py src/ tests/
+.venv/bin/python -m ruff check main.py scripts/ src/ tests/
 .venv/bin/python scripts/mypy_gate.py
 ```
 

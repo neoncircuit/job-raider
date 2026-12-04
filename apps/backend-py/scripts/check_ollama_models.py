@@ -16,7 +16,7 @@ Date: 2026-04-20
 import argparse
 import subprocess
 import sys
-from typing import List, Dict
+from typing import Dict, List
 
 # Recommended models for Job Raider (optimized for 16GB RAM + 8GB VRAM)
 RECOMMENDED_MODELS = [
@@ -120,7 +120,7 @@ def pull_model(model_name: str) -> bool:
         print(f"  ✗ Timed out pulling {model_name}")
         return False
     except FileNotFoundError:
-        print(f"  ✗ ollama command not found. Is Ollama installed?")
+        print("  ✗ ollama command not found. Is Ollama installed?")
         return False
 
 

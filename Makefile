@@ -73,12 +73,12 @@ test:
 
 lint:
 	@echo "Running Python linting..."
-	@cd apps/backend-py && .venv/bin/python -m ruff check main.py scripts/mypy_gate.py src/ tests/
+	@cd apps/backend-py && .venv/bin/python -m ruff check main.py scripts/ src/ tests/
 	@cd apps/backend-py && .venv/bin/python scripts/mypy_gate.py
 
 format:
 	@echo "Formatting Python code..."
-	@cd apps/backend-py && .venv/bin/python -m black main.py scripts/mypy_gate.py src/ tests/
+	@cd apps/backend-py && .venv/bin/python -m black main.py scripts/ src/ tests/
 	@cd apps/backend-py && .venv/bin/python -m ruff check --fix main.py scripts/mypy_gate.py src/ tests/
 
 type-check:

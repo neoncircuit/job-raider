@@ -25,8 +25,8 @@ Before push, run the same checks as CI where feasible:
 
 ```bash
 # Backend (from apps/backend-py)
-black --check src/ tests/
-ruff check src/ tests/
+black --check main.py scripts/ src/ tests/
+ruff check main.py scripts/ src/ tests/
 pytest tests/ -q
 ```
 

@@ -10,7 +10,9 @@ _BACKEND_ROOT = Path(__file__).resolve().parents[1]
 if str(_BACKEND_ROOT) not in sys.path:
     sys.path.insert(0, str(_BACKEND_ROOT))
 
-from src.generation.cover_letter_instructions import detect_application_instructions
+from src.generation.cover_letter_instructions import (  # noqa: E402
+    detect_application_instructions,
+)
 
 
 def main() -> None:
@@ -84,9 +86,11 @@ def main() -> None:
                     "job_id": job_id,
                     "company": company,
                     "title": title,
-                    "detected": det.to_dict()
-                    if (det.has_why_interest or det.has_inclusions)
-                    else None,
+                    "detected": (
+                        det.to_dict()
+                        if (det.has_why_interest or det.has_inclusions)
+                        else None
+                    ),
                 }
             )
 

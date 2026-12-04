@@ -5,18 +5,18 @@ from __future__ import annotations
 import json
 import sys
 from pathlib import Path
+from unittest.mock import Mock
 
 _BACKEND_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(_BACKEND_ROOT))
 
-from src.generation.cover_letter_instructions import (
-    detect_application_instructions,
+from src.generation.cover_letter_instructions import (  # noqa: E402
     count_length_units,
+    detect_application_instructions,
     length_within_spec,
 )
-from src.generation.cover_letter_writer import CoverLetterWriter
-from src.models.job_listing import JobListing, JobSource
-from unittest.mock import Mock
+from src.generation.cover_letter_writer import CoverLetterWriter  # noqa: E402
+from src.models.job_listing import JobListing, JobSource  # noqa: E402
 
 # Real Lever application form text (Epoch AI Expression of Interest, 2026).
 # Source: https://jobs.lever.co/epoch-ai/137cb0dc-03a6-4747-b9dc-8255194daee2/apply
