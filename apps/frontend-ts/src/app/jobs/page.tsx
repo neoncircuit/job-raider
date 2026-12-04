@@ -219,6 +219,11 @@ export default function JobsPage() {
         </div>
 
         <div className="space-y-1.5">
+          {scrapedTodayOnly && pageJobs.length === 0 ? (
+            <p className="rounded-md border border-border px-3 py-2 text-xs text-muted-foreground">
+              No jobs scraped today.
+            </p>
+          ) : null}
           {pageJobs.map((j) => (
             <JobListItem
               key={j.job_id}

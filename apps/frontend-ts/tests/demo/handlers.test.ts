@@ -2,7 +2,7 @@
  * Tests for the MSW handlers of the demo (Step 4, MH-3).
  */
 
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   demoApplications,
@@ -18,7 +18,12 @@ import {
   demoSettings,
   demoShortlist,
 } from "@/demo/data";
-import { handlers, NOT_IN_DEMO, ONE_SAMPLE_LETTER } from "@/demo/handlers";
+import {
+  demoShortlistForVisitor,
+  handlers,
+  NOT_IN_DEMO,
+  ONE_SAMPLE_LETTER,
+} from "@/demo/handlers";
 import { canRetry } from "@/lib/api/client";
 
 import { server } from "../setup/globals";
@@ -43,7 +48,13 @@ async function call(
 
 describe("demo handlers", () => {
   beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-04T12:00:00"));
     server.use(...handlers);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
   });
 
   it.each([
@@ -51,7 +62,7 @@ describe("demo handlers", () => {
     ["/health/resources", demoResources],
     ["/metrics/summary", demoMetrics],
     ["/pipeline/history", demoHistory],
-    ["/pipeline/shortlist/latest", demoShortlist],
+    ["/pipeline/shortlist/latest", demoShortlistForVisitor()],
     ["/profile", demoProfile],
     ["/settings/", demoSettings],
     ["/settings/models", demoModels],
@@ -94,7 +105,7 @@ describe("demo handlers", () => {
   });
 
   it("serves one job of the shortlist", async () => {
-    const job = demoShortlist.jobs[3];
+    const job = demoShortlistForVisitor().jobs[3];
     expect(await call("GET", `/jobs/${job.job_id}`)).toEqual({
       status: 200,
       body: job,
@@ -102,9 +113,10 @@ describe("demo handlers", () => {
   });
 
   it("serves the shortlist as the job search", async () => {
+    const shortlist = demoShortlistForVisitor();
     expect(await call("POST", "/jobs/search")).toEqual({
       status: 200,
-      body: { total: demoShortlist.jobs.length, jobs: demoShortlist.jobs },
+      body: { total: shortlist.jobs.length, jobs: shortlist.jobs },
     });
   });
 
