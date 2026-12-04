@@ -320,6 +320,7 @@ export type CoverLetterIssue =
   | "low_jd_coverage"
   | "ungrounded_claims"
   | "unsupported_overclaim"
+  | "project_employer_misattribution"
   | "scope_inflation"
   | "technique_mismatch"
   | "fabricated_technology"
