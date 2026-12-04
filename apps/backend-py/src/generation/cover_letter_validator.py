@@ -194,12 +194,21 @@ def build_grounding_rewrite_critique(
             )
     for item in details.get("project_employer_misattribution") or []:
         sentence = item.get("sentence") if isinstance(item, dict) else None
-        prefix = f"{sentence}: " if sentence else ""
-        lines.append(
-            prefix
-            + "Describe this project as separate work: personal or academic work "
-            "that is not done at, during, or for the employer's job."
-        )
+        project = item.get("project") if isinstance(item, dict) else None
+        employer = item.get("employer") if isinstance(item, dict) else None
+        if project and employer:
+            lines.append(
+                f"{project} is the candidate's own project. It was not done at, "
+                f"during, or for {employer}. Write about {project} in its own "
+                f"sentence that names no employer, or remove it."
+            )
+        else:
+            prefix = f"{sentence}: " if sentence else ""
+            lines.append(
+                prefix
+                + "Describe this project as separate work: personal or academic work "
+                "that is not done at, during, or for the employer's job."
+            )
     placeholders = details.get("unfilled_placeholders") or []
     if placeholders:
         lines.append(
