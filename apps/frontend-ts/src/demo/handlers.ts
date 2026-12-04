@@ -39,12 +39,6 @@ function api(path: string): string {
 }
 
 /**
- * Answer a request that the demo cannot serve.
- *
- * @param detail - The message for the user.
- * @returns The response.
- */
-/**
  * Return whether a demo job was scraped on the visitor's local calendar date.
  *
  * @param scrapedAt - ISO timestamp from the demo seed.
@@ -81,6 +75,12 @@ export function demoShortlistForVisitor(visitorNow: Date = new Date()) {
   };
 }
 
+/**
+ * Answer a request that the demo cannot serve.
+ *
+ * @param detail - The message for the user.
+ * @returns The response.
+ */
 function notInDemo(detail: string = NOT_IN_DEMO): HttpResponse<{
   detail: string;
 }> {
