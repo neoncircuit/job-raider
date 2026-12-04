@@ -24,6 +24,7 @@ import {
 import { cn } from "@/lib/utils/cn";
 import { formatDurationMs, formatTokenCount } from "@/lib/utils/format";
 import { formatProofreadReport } from "@/lib/proofread-report";
+import { issueLabel, RECOMMENDATION_LABELS } from "@/lib/proofread-labels";
 
 interface CoverLetterValidationDisplayProps {
   validation: CoverLetterValidation;
@@ -40,21 +41,21 @@ const RECOMMENDATION_CONFIG: Record<
   }
 > = {
   approve: {
-    label: "Ready to send",
+    label: RECOMMENDATION_LABELS.approve,
     color: "text-green-700",
     bg: "bg-green-50",
     border: "border-green-200",
     icon: CheckCircle,
   },
   needs_revision: {
-    label: "Needs revision",
+    label: RECOMMENDATION_LABELS.needs_revision,
     color: "text-amber-700",
     bg: "bg-amber-50",
     border: "border-amber-200",
     icon: AlertCircle,
   },
   reject: {
-    label: "Major issues",
+    label: RECOMMENDATION_LABELS.reject,
     color: "text-red-700",
     bg: "bg-red-50",
     border: "border-red-200",
@@ -74,16 +75,6 @@ function scoreBarColor(score: number): string {
   if (score >= 60) return "bg-amber-500";
   if (score >= 40) return "bg-orange-500";
   return "bg-red-500";
-}
-
-export function issueLabel(issue: string): string {
-  if (issue === "unsupported_overclaim") {
-    return "Claim not on your CV";
-  }
-  return issue
-    .split("_")
-    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
-    .join(" ");
 }
 
 function ScoreBar({

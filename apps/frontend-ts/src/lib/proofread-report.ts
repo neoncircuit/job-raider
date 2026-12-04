@@ -1,6 +1,6 @@
 /** Plain-text proofread report formatting. */
 
-import { issueLabel } from "@/components/cover-letter-validation";
+import { issueLabel } from "@/lib/proofread-labels";
 import type { CoverLetterValidation } from "@/lib/types/api";
 
 interface FindingItem {
