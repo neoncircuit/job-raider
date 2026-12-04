@@ -1640,6 +1640,8 @@ def flag_project_employer_misattribution(
         findings.append(
             {
                 "sentence": sentence,
+                "project": project_name,
+                "employer": employer_name,
                 "reason": (
                     f"Project {project_name} is placed with employer term "
                     f"{employer_name}, but that project text does not name "

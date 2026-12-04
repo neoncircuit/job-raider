@@ -13,7 +13,6 @@ from src.generation.cover_letter_validator import (
     CoverLetterValidationResult,
     build_grounding_rewrite_critique,
 )
-from src.generation.cover_letter_writer import GeneratedCoverLetter
 from src.generation.misattribution_repair import repair_misattributed_sentences
 from src.generation.selector import SelectionOutput
 from src.models.job_listing import JobListing, JobSource
@@ -133,14 +132,20 @@ def test_sentence_repair_replaces_only_flagged_sentence() -> None:
     repaired = repair_misattributed_sentences(
         router=router,
         content=letter,
-        findings=[make_validation("").details["project_employer_misattribution"][0]
-                  | {"sentence": "During my internship at Acme Securities, I built Project Atlas."}],
+        findings=[
+            make_validation("").details["project_employer_misattribution"][0]
+            | {
+                "sentence": "During my internship at Acme Securities, I built Project Atlas."
+            }
+        ],
         profile=make_profile(),
         job=make_job(),
         model="qwen2.5:7b",
     )
 
-    assert "I built Project Atlas outside my work at Acme Securities." in repaired.content
+    assert (
+        "I built Project Atlas outside my work at Acme Securities." in repaired.content
+    )
     assert "I am excited about Acme Securities." in repaired.content
 
 

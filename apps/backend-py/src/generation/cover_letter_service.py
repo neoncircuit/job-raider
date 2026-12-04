@@ -28,12 +28,14 @@ from .cover_letter_instructions import (
 )
 from .cover_letter_reviewer import CoverLetterReviewer
 from .cover_letter_validator import (
+    CoverLetterIssue,
     CoverLetterValidationResult,
     CoverLetterValidator,
     build_grounding_rewrite_critique,
     collect_hard_fail_issues,
 )
-from .cover_letter_writer import CoverLetterWriter
+from .cover_letter_writer import CoverLetterWriter, GeneratedCoverLetter
+from .misattribution_repair import repair_misattributed_sentences
 from .selector import ResumeSelector, SelectionOutput
 
 logger = get_logger(Components.GENERATION)
@@ -471,6 +473,61 @@ def generate_cover_letter_sync(
             "rewrite_ms": grounding_rewrite_ms,
             "rewrite_tokens": grounding_rewrite_tokens,
         }
+
+        if CoverLetterIssue.PROJECT_EMPLOYER_MISATTRIBUTION in validation.issues:
+            findings = validation.details.get("project_employer_misattribution") or []
+            repair = repair_misattributed_sentences(
+                router=create_router(),
+                content=result.content,
+                findings=findings,
+                profile=user_profile,
+                job=job_listing,
+                model=writer_model,
+            )
+            result = GeneratedCoverLetter(
+                content=repair.content,
+                highlighted_experiences=result.highlighted_experiences,
+                word_count=len(repair.content.split()),
+                model_used=result.model_used,
+                provider_used=getattr(result, "provider_used", None),
+                prompt_tokens=getattr(result, "prompt_tokens", None),
+                completion_tokens=getattr(result, "completion_tokens", None),
+                tokens_used=getattr(result, "tokens_used", None),
+            )
+            try:
+                if deep:
+                    validation = validator.validate_with_llm(
+                        result,
+                        job_listing,
+                        user_profile,
+                        selection,
+                        style=letter_style,
+                        short_answer_mode=short_answer_mode,
+                        detected_instructions=detected_instructions,
+                        inclusion_urls=inclusion_urls,
+                    )
+                else:
+                    validation = validator.validate(
+                        result,
+                        job_listing,
+                        user_profile,
+                        selection,
+                        style=letter_style,
+                        short_answer_mode=short_answer_mode,
+                        detected_instructions=detected_instructions,
+                        inclusion_urls=inclusion_urls,
+                    )
+            except Exception as exc:
+                logger.error(
+                    "Cover letter repair validation failed: %s", exc, exc_info=True
+                )
+                validation = _build_fallback_validation(result)
+            validation.details["misattribution_repair"] = {
+                "applied": repair.applied,
+                "sentences": repair.sentences,
+                "fixed": repair.fixed,
+                "ms": repair.ms,
+            }
 
     if review_metadata:
         validation.details["review"] = review_metadata
