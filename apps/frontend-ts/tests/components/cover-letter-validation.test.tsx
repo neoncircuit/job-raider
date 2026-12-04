@@ -5,13 +5,19 @@
  * score rendering, issue labels, and detail chips.
  */
 
-import { describe, it, expect } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { describe, it, expect, vi, afterEach } from "vitest";
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { toast } from "sonner";
 import {
   CoverLetterValidationDisplay,
   CoverLetterRecommendationBadge,
 } from "@/components/cover-letter-validation";
 import type { CoverLetterValidation } from "@/lib/types/api";
+
+vi.mock("sonner", () => ({
+  toast: { success: vi.fn(), error: vi.fn() },
+}));
 
 const baseValidation: CoverLetterValidation = {
   is_valid: true,
@@ -30,6 +36,10 @@ const baseValidation: CoverLetterValidation = {
     referenced_projects: ["Job Raider"],
   },
 };
+
+afterEach(() => {
+  vi.clearAllMocks();
+});
 
 describe("CoverLetterValidationDisplay", () => {
   it("renders approve recommendation and overall score", () => {
@@ -79,6 +89,42 @@ describe("CoverLetterValidationDisplay", () => {
     expect(screen.getByText("Structure")).toBeInTheDocument();
     expect(screen.getByText("Content")).toBeInTheDocument();
     expect(screen.getByText("Tone")).toBeInTheDocument();
+  });
+
+  it("copies proofread results and shows Copied", async () => {
+    const user = userEvent.setup();
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText },
+      configurable: true,
+    });
+    render(<CoverLetterValidationDisplay validation={baseValidation} />);
+    await user.click(screen.getByRole("button", { name: /copy results/i }));
+
+    await waitFor(() =>
+      expect(writeText).toHaveBeenCalledWith(
+        expect.stringContaining("Proofread Report"),
+      ),
+    );
+    expect(screen.getByRole("button", { name: /copied/i })).toBeInTheDocument();
+    expect(toast.success).toHaveBeenCalledWith("Proofread results copied");
+  });
+
+  it("shows an error when copying proofread results fails", async () => {
+    const user = userEvent.setup();
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText: vi.fn().mockRejectedValue(new Error("denied")) },
+      configurable: true,
+    });
+
+    render(<CoverLetterValidationDisplay validation={baseValidation} />);
+    await user.click(screen.getByRole("button", { name: /copy results/i }));
+
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith(
+        "Could not copy proofread results",
+      ),
+    );
   });
 
   it("renders LLM feedback when present", () => {
@@ -196,10 +242,18 @@ describe("CoverLetterValidationDisplay", () => {
 
     render(<CoverLetterValidationDisplay validation={validation} />);
 
-    expect(screen.getByText("Project placed at the wrong employer")).toBeInTheDocument();
-    expect(screen.getByText("At Acme Securities, I built Project Atlas.")).toBeInTheDocument();
-    expect(screen.getByText("Project: Project Atlas. Employer: Acme Securities.")).toBeInTheDocument();
-    expect(screen.getByText("The project text does not name Acme Securities.")).toBeInTheDocument();
+    expect(
+      screen.getByText("Project placed at the wrong employer"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("At Acme Securities, I built Project Atlas."),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("Project: Project Atlas. Employer: Acme Securities."),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("The project text does not name Acme Securities."),
+    ).toBeInTheDocument();
   });
 
   it("renders reviewer feedback when present", () => {

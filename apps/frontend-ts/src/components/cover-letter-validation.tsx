@@ -1,6 +1,9 @@
 "use client";
 
+import { useState } from "react";
+import { toast } from "sonner";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import type {
   CoverLetterReviewDetails,
@@ -16,9 +19,11 @@ import {
   PenTool,
   AlertTriangle,
   Sparkles,
+  Copy,
 } from "lucide-react";
 import { cn } from "@/lib/utils/cn";
 import { formatDurationMs, formatTokenCount } from "@/lib/utils/format";
+import { formatProofreadReport } from "@/lib/proofread-report";
 
 interface CoverLetterValidationDisplayProps {
   validation: CoverLetterValidation;
@@ -124,6 +129,18 @@ export function CoverLetterValidationDisplay({
     RECOMMENDATION_CONFIG[validation.recommendation] ??
     RECOMMENDATION_CONFIG.needs_revision;
   const RecIcon = config.icon;
+  const [proofreadCopied, setProofreadCopied] = useState(false);
+
+  const handleCopyProofread = async () => {
+    try {
+      await navigator.clipboard.writeText(formatProofreadReport(validation));
+      setProofreadCopied(true);
+      toast.success("Proofread results copied");
+      setTimeout(() => setProofreadCopied(false), 2000);
+    } catch {
+      toast.error("Could not copy proofread results");
+    }
+  };
 
   const details = validation.details as Record<string, unknown> | undefined;
   const paragraphCount =
@@ -240,16 +257,31 @@ export function CoverLetterValidationDisplay({
               <FileText className="h-4 w-4 text-muted-foreground" />
               Proofread Result
             </span>
-            <Badge
-              className={cn(
-                config.bg,
-                config.color,
-                "border-0 text-sm font-semibold",
-              )}
-            >
-              <RecIcon className="mr-1 h-3 w-3" />
-              {config.label}
-            </Badge>
+            <div className="flex items-center gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={handleCopyProofread}
+              >
+                {proofreadCopied ? (
+                  <CheckCircle className="mr-1.5 h-3.5 w-3.5" />
+                ) : (
+                  <Copy className="mr-1.5 h-3.5 w-3.5" />
+                )}
+                {proofreadCopied ? "Copied" : "Copy results"}
+              </Button>
+              <Badge
+                className={cn(
+                  config.bg,
+                  config.color,
+                  "border-0 text-sm font-semibold",
+                )}
+              >
+                <RecIcon className="mr-1 h-3 w-3" />
+                {config.label}
+              </Badge>
+            </div>
           </CardTitle>
         </CardHeader>
         <CardContent>
