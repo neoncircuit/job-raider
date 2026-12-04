@@ -41,3 +41,80 @@ Add your report as a new section at the end of this file. Do not delete or rewri
 
 ## Commit
 `feat(letters): an unsupported overclaim triggers the grounding rewrite`
+
+## Agent report: Letter Overclaim
+
+### Branch and commits
+
+Branch: `task/letter-overclaim`.
+
+Commits:
+
+- `5764edf` - test(letters): add overclaim red tests.
+- `6677e05` - feat(letters): add unsupported overclaim grounding.
+- `c32dcc5` - feat(letters): show unsupported overclaims.
+- `8be64d6` - fix(letters): keep launch and ship family forms narrow.
+- `78492fb` - docs: record unsupported overclaim grounding.
+- `b6d0cbc` - style(letters): format overclaim changes.
+
+### Red tests
+
+The first red test run stopped after 5 of 7 tests failed. The review fix added 1 test. The final focused suite passed: 8 of 8 tests.
+
+### Grounding suites
+
+The main baseline for the 65-case grounding suite is:
+
+- `sentence.false_positives`: 242.
+- `sentence.f1`: 0.2479.
+
+The first branch run produced 243 false positives and 0.24719 F1. The newly broad `ship` family was the source. It added `ship` and `ships` forms outside the plan. The family fix removed `launch`, `launches`, `ship`, and `ships`. It kept `launched`, `launching`, `shipped`, and `shipping`.
+
+After the fix:
+
+- Main suite: 65 cases, `sentence.false_positives` 242, `sentence.f1` 0.2479.
+- Holdout suite: 23 cases, `sentence.false_positives` 69, `sentence.f1` 0.1818.
+
+The 65-case suite now equals the main baseline. The holdout suite is unchanged.
+
+One concrete newly flagged sentence was:
+
+`I treated a missing evaluation as a reason to wait, not as a reason to ship.`
+
+It was newly matched by the broad `ship` form before the family fix.
+
+### Writer suite
+
+The writer suite ran with `qwen2.5:7b` and `--samples 1`.
+
+- Written letters: 65.
+- Unsupported-overclaim share: 12 of 65, or 18.5%.
+
+### Rewrite measure
+
+The fixed rule required at least 70% cleared and no more than 10% new hard-fail issues.
+
+| Result | Count | Share |
+|---|---:|---:|
+| First drafts checked | 6 | 100% |
+| Claims cleared | 6 | 100% |
+| Claims still present | 0 | 0% |
+| New hard-fail issues | 4 | 66.7% |
+
+The clearing rule passed. The new-hard-fail rule failed. The rewrite run stopped. No rule tuning was made after the run.
+
+The scratch script and output are under `~/scratch/overclaim/`.
+
+### Checks
+
+- Focused red tests: 8 passed.
+- Backend full pytest: 2773 passed.
+- Backend mypy gate: 177 known baseline errors, 0 new errors.
+- Backend changed-file Ruff: passed.
+- Backend changed-file Black: passed.
+- Frontend ESLint: passed.
+- Frontend TypeScript: passed.
+- Frontend Vitest: 80 test files, 451 tests passed.
+- Frontend Prettier: passed.
+
+A full backend Black check would reformat one unrelated script plus 2 changed files. The changed files were formatted. A full backend Ruff check reported 8 pre-existing script errors outside this task. Changed Python files passed Ruff.
