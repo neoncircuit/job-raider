@@ -36,3 +36,23 @@ Results:
 - Backend: Black passed; Ruff passed; mypy gate passed with 177 known baseline errors and 0 new; full pytest passed 2781 tests.
 
 The live user copy and paste action requires the user to generate a letter and click Copy results.
+
+## Review fixes
+
+Commits:
+
+- `398b7df` - fix(proofread): move labels to lib.
+- `daf11be` - fix(proofread): label recommendation status.
+- `d174a46` - fix(proofread): include penalty and LLM feedback.
+
+Checks:
+
+- Red test: `proofread-report.test.ts` failed for status and omitted report groups before fix 2 and fix 3.
+- Frontend TSC: passed.
+- Frontend ESLint: 0 errors and 1 existing mock worker warning.
+- Frontend Prettier: passed.
+- Frontend Vitest: 462 tests passed.
+- Backend Black: passed.
+- Backend Ruff: passed.
+- Backend mypy gate: 177 baseline, 0 new.
+- Backend pytest: 2781 passed.
