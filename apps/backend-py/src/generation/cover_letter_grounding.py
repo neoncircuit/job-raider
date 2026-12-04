@@ -112,14 +112,11 @@ _OVERCLAIM_FAMILIES: dict[str, frozenset[str]] = {
     "ship": frozenset({"shipped", "shipping"}),
     "scale": frozenset({"scale", "scales", "scaled", "scaling"}),
     "deliver": frozenset({"deliver", "delivers", "delivered", "delivering"}),
-    "production": frozenset(
-        {"production", "productionized", "productionised"}
-    ),
+    "production": frozenset({"production", "productionized", "productionised"}),
 }
 
 _OVERCLAIM_TOKENS: frozenset[str] = frozenset(
-    {word for family in _OVERCLAIM_FAMILIES.values() for word in family}
-    | {"proven"}
+    {word for family in _OVERCLAIM_FAMILIES.values() for word in family} | {"proven"}
 )
 
 
@@ -183,6 +180,7 @@ def ungrounded_overclaim_words(
     if not unsupported:
         return []
     return [{"sentence": sentence, "words": unsupported}]
+
 
 # Leadership/ownership phrasing that inflates seniority beyond IC bullets.
 # Bare verbs (led, managed, headed, oversaw) are matched with the object

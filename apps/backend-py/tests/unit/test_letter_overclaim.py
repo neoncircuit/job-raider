@@ -181,7 +181,9 @@ def test_unsupported_deploying_claim_is_added_and_hard_fails():
 def test_deployed_to_production_in_cv_does_not_overclaim():
     """A CV sentence with deployed-to-production facts grounds the claim."""
     sentence = "I gained experience preparing data pipelines and deploying models into production."
-    result = validate_letter(sentence, profile=make_profile(deployed_to_production=True))
+    result = validate_letter(
+        sentence, profile=make_profile(deployed_to_production=True)
+    )
 
     assert CoverLetterIssue.UNSUPPORTED_OVERCLAIM not in result.issues
 
