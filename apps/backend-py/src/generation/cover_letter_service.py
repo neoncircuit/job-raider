@@ -475,14 +475,18 @@ def generate_cover_letter_sync(
         }
 
         if CoverLetterIssue.PROJECT_EMPLOYER_MISATTRIBUTION in validation.issues:
+            grounding_rewrite_details = validation.details.get("grounding_rewrite")
             findings = validation.details.get("project_employer_misattribution") or []
+            before_hard_issues = collect_hard_fail_issues(validation.issues)
             repair = repair_misattributed_sentences(
-                router=create_router(),
+                router=writer.llm_router,
                 content=result.content,
                 findings=findings,
                 profile=user_profile,
                 job=job_listing,
                 model=writer_model,
+                selection=selection,
+                before_issues=before_hard_issues,
             )
             result = GeneratedCoverLetter(
                 content=repair.content,
@@ -522,6 +526,8 @@ def generate_cover_letter_sync(
                     "Cover letter repair validation failed: %s", exc, exc_info=True
                 )
                 validation = _build_fallback_validation(result)
+            if grounding_rewrite_details:
+                validation.details["grounding_rewrite"] = grounding_rewrite_details
             validation.details["misattribution_repair"] = {
                 "applied": repair.applied,
                 "sentences": repair.sentences,
