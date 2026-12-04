@@ -34,12 +34,12 @@ flowchart TD
 | P5 | CHANGELOG line under Unreleased. |
 
 ## Acceptance Criteria
-- [ ] Red tests first: `formatProofreadReport` (all groups, empty groups omitted, misattribution project and employer present, no letter text); the copy button writes the report and shows "Copied"; the clipboard failure shows an error; the misattribution section renders sentence, project and employer; the payload has `proofread.report_text`; the backend PDF test finds the report text and still works without it.
-- [ ] Run the new tests and see them fail before the change.
-- [ ] Frontend checks pass: `npx tsc --noEmit`, `npx eslint .` (no new warnings), `npx prettier --check .`, `npx vitest run`.
-- [ ] Backend checks pass: black, ruff, mypy gate (0 new errors; never `--update`), full pytest.
-- [ ] The demo build still works (the copy button works in the demo; the PDF button may show the existing "not in demo" message).
-- [ ] The user generates one letter, clicks "Copy results", and pastes the result into the chat.
+- [x] Red tests first: `formatProofreadReport` (all groups, empty groups omitted, misattribution project and employer present, no letter text); the copy button writes the report and shows "Copied"; the clipboard failure shows an error; the misattribution section renders sentence, project and employer; the payload has `proofread.report_text`; the backend PDF test finds the report text and still works without it.
+- [x] Run the new tests and see them fail before the change.
+- [x] Frontend checks pass: `npx tsc --noEmit`, `npx eslint .` (no new warnings), `npx prettier --check .`, `npx vitest run`.
+- [x] Backend checks pass: black, ruff, mypy gate (0 new errors; never `--update`), full pytest.
+- [x] The demo build still works (the copy button works in the demo; the PDF button may show the existing "not in demo" message).
+- [ ] The user generates one letter, clicks "Copy results", and pastes the result into the chat. (Requires the user to perform the live action.)
 
 ## Status
-`in-progress`
+`implemented; live copy/paste action waits for the user`

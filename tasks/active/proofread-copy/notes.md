@@ -10,3 +10,29 @@
 
 ## Blockers / Questions
 - None.
+
+## Agent report: Proofread Copy and Export
+
+Branch: `task/proofread-copy`.
+
+Commits:
+
+- `4ca9cb5` - test(proofread): add copy and PDF red tests.
+- `524e9db` - feat(proofread): format plain-text proofread reports.
+- `424eafe` - feat(proofread): copy proofread results.
+- `ea10f9d` - feat(proofread): show project misattribution findings.
+- `4ede08b` - feat(proofread): export analysis report text.
+- `90daf4d` - docs: add proofread copy and export changelog.
+- `ecb4caf` - fix(proofread): type misattribution issue.
+
+Results:
+
+- Red tests: the formatter, payload, panel, and PDF tests failed before implementation.
+- P2: copy success and clipboard failure tests pass.
+- P3: misattribution sentence, project, employer, and reason section passes.
+- P4: payload `report_text` tests pass. PDF text extraction and old-payload compatibility pass.
+- Frontend: `npx tsc --noEmit` passed; `npx eslint .` has 0 errors and 1 existing mock worker warning; `npx prettier --check .` passed; Vitest passed 462 tests.
+- Demo build: `NEXT_PUBLIC_BASE_PATH=/job-raider npm run build:demo` passed.
+- Backend: Black passed; Ruff passed; mypy gate passed with 177 known baseline errors and 0 new; full pytest passed 2781 tests.
+
+The live user copy and paste action requires the user to generate a letter and click Copy results.
