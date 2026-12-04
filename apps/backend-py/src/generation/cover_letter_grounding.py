@@ -108,8 +108,8 @@ _OVERCLAIM_FAMILIES: dict[str, frozenset[str]] = {
     "deploy": frozenset(
         {"deploy", "deploys", "deployed", "deploying", "deployment", "deployments"}
     ),
-    "launch": frozenset({"launch", "launches", "launched", "launching", "launches"}),
-    "ship": frozenset({"ship", "ships", "shipped", "shipping"}),
+    "launch": frozenset({"launched", "launching"}),
+    "ship": frozenset({"shipped", "shipping"}),
     "scale": frozenset({"scale", "scales", "scaled", "scaling"}),
     "deliver": frozenset({"deliver", "delivers", "delivered", "delivering"}),
     "production": frozenset(
@@ -121,6 +121,26 @@ _OVERCLAIM_TOKENS: frozenset[str] = frozenset(
     {word for family in _OVERCLAIM_FAMILIES.values() for word in family}
     | {"proven"}
 )
+
+
+def _overclaim_family(word: str) -> frozenset[str]:
+    """
+    Return the grounding word family for an overclaim word.
+
+    Args:
+        word: Overclaim word to inspect.
+
+    Returns:
+        The matching word family, or a one-word family.
+    """
+    return next(
+        (
+            family_words
+            for family_words in _OVERCLAIM_FAMILIES.values()
+            if word in family_words
+        ),
+        frozenset({word}),
+    )
 
 
 def overclaim_words(sentence: str) -> list[str]:
@@ -157,14 +177,7 @@ def ungrounded_overclaim_words(
 
     unsupported: list[str] = []
     for word in overclaim_words(sentence):
-        family = next(
-            (
-                family_words
-                for family_words in _OVERCLAIM_FAMILIES.values()
-                if word in family_words
-            ),
-            frozenset({word}),
-        )
+        family = _overclaim_family(word)
         if family.isdisjoint(ground_words):
             unsupported.append(word)
     if not unsupported:
@@ -3431,14 +3444,7 @@ def flag_ungrounded_sentences(
         for word in words:
             if word not in _OVERCLAIM_TOKENS:
                 continue
-            family = next(
-                (
-                    family_words
-                    for family_words in _OVERCLAIM_FAMILIES.values()
-                    if word in family_words
-                ),
-                frozenset({word}),
-            )
+            family = _overclaim_family(word)
             if family.isdisjoint(ground_words):
                 overclaim.append(word)
         if overclaim or overlap < threshold:
