@@ -47,6 +47,29 @@ const validation: CoverLetterValidation = {
         reason: "The project text does not name Acme Securities.",
       },
     ],
+    grounding_penalty: {
+      capped_penalty: 13,
+      soft_ungrounded: 1,
+      hard_ungrounded: 1,
+      scope_inflation: 0,
+      technique_mismatch: 0,
+      fabricated_tech: 1,
+      inflated_duration: 1,
+      inconsistent_metric: 1,
+      weights: {
+        soft_ungrounded: 3,
+        hard_ungrounded: 10,
+        scope_inflation: 12,
+        technique_mismatch: 10,
+        fabricated_tech: 10,
+        inflated_duration: 10,
+        inconsistent_metric: 10,
+      },
+    },
+    llm_feedback: [
+      "Add a concrete project result.",
+      "Keep the closing specific.",
+    ],
     review: {
       critique: "Separate Project Atlas from Acme Securities.",
       rewrite_needed: true,
@@ -60,7 +83,7 @@ describe("formatProofreadReport", () => {
   it("formats all groups and omits empty groups", () => {
     const report = formatProofreadReport(validation);
 
-    expect(report).toContain("Status: reject");
+    expect(report).toContain("Status: Major issues (reject)");
     expect(report).toContain("Score: 55/100");
     expect(report).toContain("Structure: 80/100");
     expect(report).toContain("Content: 50/100");
@@ -73,6 +96,10 @@ describe("formatProofreadReport", () => {
     expect(report).toContain("Project: Project Atlas");
     expect(report).toContain("Employer: Acme Securities");
     expect(report).toContain("TensorFlow");
+    expect(report).toContain("Content score deducted 13");
+    expect(report).toContain("LLM feedback:");
+    expect(report).toContain("Add a concrete project result.");
+    expect(report).toContain("Keep the closing specific.");
     expect(report).toContain("Reviewer feedback");
     expect(report).not.toContain("Letter text");
   });
@@ -89,6 +116,8 @@ describe("formatProofreadReport", () => {
         inflated_duration_claims: [],
         inconsistent_percent_claims: [],
         project_employer_misattribution: [],
+        grounding_penalty: null,
+        llm_feedback: [],
         review: null,
       },
     });
@@ -100,6 +129,8 @@ describe("formatProofreadReport", () => {
     expect(report).not.toContain("Duration findings");
     expect(report).not.toContain("Percent findings");
     expect(report).not.toContain("Project placement findings");
+    expect(report).not.toContain("Content score deducted");
+    expect(report).not.toContain("LLM feedback");
     expect(report).not.toContain("Reviewer feedback");
   });
 
