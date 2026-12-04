@@ -38,12 +38,12 @@ flowchart TD
 Out of scope: the misattribution check itself (no change to what it flags), the overclaim check, the writer prompt rules, the demo seed.
 
 ## Acceptance Criteria
-- [ ] Red tests first, with made-up names only (Acme Securities, Project Atlas, Project Beacon): findings have `project` and `employer`; the critique names both; the sentence repair replaces only flagged sentences; a repaired sentence that still misattributes is not used; the service runs the repair only when the misattribution survives the full rewrite (stub router, no Ollama).
-- [ ] Grounding suites give the same numbers before and after (`python main.py eval grounding`, and the same with `--dataset tests/fixtures/eval/grounding_holdout`, from `apps/backend-py`).
-- [ ] Measure set: first drafts from the writer suite (`qwen2.5:7b`, `--samples 2`, about 130 letters). Keep each draft with a misattribution. If there are fewer than 10, run more samples until there are at least 10, and say how many.
-- [ ] On the same drafts, measure the old path (current full rewrite) and the new path (A2 critique, then A3 repair when needed). Report for each path: misattributions fixed, still present, and letters with a new hard-fail issue. A new hard-fail issue is one that is in the after set and not in the before set of the same letter; check that the before set is computed with `HARD_FAIL_ISSUES` itself (the letter-overclaim measure had a defect here).
-- [ ] Rule fixed before the run: the new path fixes at least 70% of the misattributed drafts, and new hard-fail issues are in no more than 10% of them. If the rule fails, report the numbers and stop; do not tune after the run.
-- [ ] Backend checks pass: black, ruff, mypy gate (0 new errors; never `--update`), full pytest.
+- [x] Red tests first, with made-up names only (Acme Securities, Project Atlas, Project Beacon): findings have `project` and `employer`; the critique names both; the sentence repair replaces only flagged sentences; a repaired sentence that still misattributes is not used; the service runs the repair only when the misattribution survives the full rewrite (stub router, no Ollama).
+- [x] Grounding suites give the same numbers before and after (`python main.py eval grounding`, and the same with `--dataset tests/fixtures/eval/grounding_holdout`, from `apps/backend-py`).
+- [x] Measure set: first drafts from the writer suite (`qwen2.5:7b`, `--samples 2`, about 130 letters). Keep each draft with a misattribution. If there are fewer than 10, run more samples until there are at least 10, and say how many.
+- [x] On the same drafts, measure the old path (current full rewrite) and the new path (A2 critique, then A3 repair when needed). Report for each path: misattributions fixed, still present, and letters with a new hard-fail issue. A new hard-fail issue is one that is in the after set and not in the before set of the same letter; check that the before set is computed with `HARD_FAIL_ISSUES` itself (the letter-overclaim measure had a defect here).
+- [ ] Rule fixed before the run: the new path fixes at least 70% of the misattributed drafts, and new hard-fail issues are in no more than 10% of them. If the rule fails, report the numbers and stop; do not tune after the run. Result: failed. The new path fixed 31 of 68 (45.6%); new hard-fail issues 3 of 68 (4.4%).
+- [x] Backend checks pass: black, ruff, mypy gate (0 new errors; never `--update`), full pytest.
 - [ ] The user generates one letter for a job after apply and checks the proofread panel.
 
 ## Status
