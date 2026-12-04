@@ -48,4 +48,4 @@ Out of scope: the soft low-overlap findings (they stay score-only), the analogic
 - [ ] The user generates one letter for a real job after apply and checks the proofread panel.
 
 ## Status
-`ready`
+`done`
