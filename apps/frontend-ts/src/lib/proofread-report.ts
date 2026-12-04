@@ -1,6 +1,6 @@
 /** Plain-text proofread report formatting. */
 
-import { issueLabel } from "@/lib/proofread-labels";
+import { issueLabel, recommendationLabel } from "@/lib/proofread-labels";
 import type { CoverLetterValidation } from "@/lib/types/api";
 
 interface FindingItem {
@@ -27,7 +27,9 @@ export function formatProofreadReport(
   const lines: string[] = [];
 
   lines.push("Proofread Report");
-  lines.push(`Status: ${validation.recommendation}`);
+  lines.push(
+    `Status: ${recommendationLabel(validation.recommendation)} (${validation.recommendation})`,
+  );
   lines.push(`Score: ${validation.score}/100`);
   lines.push(`Structure: ${validation.structure_score}/100`);
   lines.push(`Content: ${validation.content_score}/100`);
