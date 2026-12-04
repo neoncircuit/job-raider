@@ -178,6 +178,22 @@ export function CoverLetterValidationDisplay({
         (item) => item && (item.sentence || (item.words?.length ?? 0) > 0),
       )
     : [];
+  const projectMisattributions = Array.isArray(
+    details?.project_employer_misattribution,
+  )
+    ? (
+        details.project_employer_misattribution as Array<{
+          sentence?: string;
+          project?: string;
+          employer?: string;
+          reason?: string;
+        }>
+      ).filter(
+        (item) =>
+          item &&
+          (item.sentence || item.project || item.employer || item.reason),
+      )
+    : [];
   const claimOverclaims = Array.isArray(details?.claim_overclaims)
     ? (
         details.claim_overclaims as Array<{
@@ -367,8 +383,49 @@ export function CoverLetterValidationDisplay({
         </Card>
       )}
 
+      {projectMisattributions.length > 0 && (
+        <Card>
+          <CardHeader className="pb-2">
+            <CardTitle className="flex items-center gap-2 text-sm">
+              <AlertTriangle className="h-4 w-4 text-amber-500" />
+              Project placed at the wrong employer
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <ul className="space-y-2">
+              {projectMisattributions.map((item, i) => (
+                <li
+                  key={`project-misattribution-${i}-${(item.sentence || "").slice(0, 24)}`}
+                  className="space-y-1 text-xs text-foreground"
+                >
+                  {item.sentence ? (
+                    <p className="flex items-start gap-2">
+                      <span className="mt-0.5 block h-1.5 w-1.5 shrink-0 rounded-full bg-red-400" />
+                      <span>{item.sentence}</span>
+                    </p>
+                  ) : null}
+                  {item.project || item.employer ? (
+                    <p className="pl-3.5 text-muted-foreground">
+                      {item.project ? `Project: ${item.project}.` : ""}
+                      {item.project && item.employer ? " " : ""}
+                      {item.employer ? `Employer: ${item.employer}.` : ""}
+                    </p>
+                  ) : null}
+                  {item.reason ? (
+                    <p className="pl-3.5 text-muted-foreground">
+                      {item.reason}
+                    </p>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+          </CardContent>
+        </Card>
+      )}
+
       {/* Ungrounded / overclaim review — deterministic resume grounding */}
-      {(unsupportedOverclaims.length > 0 ||
+      {(projectMisattributions.length > 0 ||
+        unsupportedOverclaims.length > 0 ||
         ungroundedSentences.length > 0 ||
         claimOverclaims.length > 0 ||
         fabricatedTechnologies.length > 0 ||
@@ -693,6 +750,7 @@ export function CoverLetterValidationDisplay({
       {/* No issues message */}
       {validation.issues.length === 0 &&
         llmFeedback.length === 0 &&
+        projectMisattributions.length === 0 &&
         unsupportedOverclaims.length === 0 &&
         ungroundedSentences.length === 0 &&
         claimOverclaims.length === 0 &&
