@@ -16,6 +16,7 @@ board work. We do not invent earlier `v0.0.x` tags for that history.
 
 ## [Unreleased]
 
+- Cover-letter grounding rewrites project work as separate from employers when misattribution remains.
 - Cover letters with unsupported capability claims now trigger grounding rewrite and reject the claim if it remains.
 - Replaced the raid-chevron dashboard mark and browser icon with the radar brand mark.
 

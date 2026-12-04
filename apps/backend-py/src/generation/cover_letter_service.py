@@ -508,7 +508,7 @@ def generate_cover_letter_sync(
                         style=letter_style,
                         short_answer_mode=short_answer_mode,
                         detected_instructions=detected_instructions,
-                        inclusion_urls=inclusion_urls,
+                        inclusion_urls=({key: value for key, value in inclusion_urls.items()} if inclusion_urls else None),
                     )
                 else:
                     validation = validator.validate(
@@ -519,7 +519,7 @@ def generate_cover_letter_sync(
                         style=letter_style,
                         short_answer_mode=short_answer_mode,
                         detected_instructions=detected_instructions,
-                        inclusion_urls=inclusion_urls,
+                        inclusion_urls=({key: value for key, value in inclusion_urls.items()} if inclusion_urls else None),
                     )
             except Exception as exc:
                 logger.error(

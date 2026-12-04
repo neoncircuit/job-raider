@@ -40,3 +40,57 @@ Add your report as a new section at the end of this file. Do not delete or rewri
 
 ## Commit
 `feat(letters): the rewrite fixes project-employer misattribution`
+
+## Agent report: Misattribution Rewrite
+
+### Branch and commits
+
+Branch: `task/misattribution-rewrite`.
+
+Commits:
+
+- `ec17566` - test(letters): add misattribution rewrite red tests.
+- `ae466c0` - feat(letters): repair project-employer misattribution.
+- `2869f31` - test(letters): cover multi-sentence repair hard fails.
+- `ed40930` - fix(letters): check each repaired misattribution sentence.
+
+### Red tests
+
+The initial red suite failed at collection because `misattribution_repair` did not exist. The review red run found 2 failures: both flagged sentences had fixed 0, and a TensorFlow replacement was kept. The final focused suite passes 7 tests.
+
+### Grounding suites
+
+Before:
+
+- Main suite: 65 cases, `sentence.false_positives` 242, `sentence.f1` 0.2479.
+- Holdout suite: 23 cases, `sentence.false_positives` 69, `sentence.f1` 0.1818.
+
+After:
+
+- Main suite: 65 cases, `sentence.false_positives` 242, `sentence.f1` 0.2479.
+- Holdout suite: 23 cases, `sentence.false_positives` 69, `sentence.f1` 0.1818.
+
+The suites are equal to the main values.
+
+### Stub check
+
+The scratch stub used equal before and after hard-fail sets. It returned 0 new hard-fail issues.
+
+### Writer measurement
+
+The fixed rule requires at least 70% fixed and no more than 10% new hard-fail issues in the new path. The run used `qwen2.5:7b` and 2 samples.
+
+| Path | Misattributed drafts | Fixed | Still present | New hard-fail letters | Fixed share | New hard-fail share |
+|---|---:|---:|---:|---:|---:|---:|
+| Old full rewrite | 68 | 22 | 46 | 2 | 32.4% | 2.9% |
+| New critique plus repair | 68 | 31 | 37 | 3 | 45.6% | 4.4% |
+
+The 70% fixed rule failed. The 10% new-hard-fail rule passed. No rule tuning was made after the run.
+
+### Backend checks
+
+- Focused misattribution suite: 7 passed.
+- Full pytest: 2780 passed.
+- Mypy gate: 177 known baseline errors, 0 new.
+- Changed-file Black: passed.
+- Changed-file Ruff: passed.
