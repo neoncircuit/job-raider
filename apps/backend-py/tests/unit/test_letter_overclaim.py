@@ -114,10 +114,9 @@ def load_demo_profile() -> UserProfile:
     Returns:
         The made-up demo candidate profile.
     """
-    seed_path = (
-        Path(__file__).resolve().parents[3]
-        / "apps/frontend-ts/src/demo/seed/profile.json"
-    )
+    backend_dir = Path(__file__).resolve().parents[2]
+    repo_dir = backend_dir.parent.parent
+    seed_path = repo_dir / "apps/frontend-ts/src/demo/seed/profile.json"
     seed = json.loads(seed_path.read_text(encoding="utf-8"))
 
     projects = [
@@ -173,7 +172,8 @@ def test_unsupported_deploying_claim_is_added_and_hard_fails():
     assert CoverLetterIssue.UNSUPPORTED_OVERCLAIM in result.issues
     assert CoverLetterIssue.UNSUPPORTED_OVERCLAIM in HARD_FAIL_ISSUES
     assert any(
-        item["sentence"] == sentence and "production" in item["words"]
+        item["sentence"].rstrip(".!?") == sentence.rstrip(".!?")
+        and "production" in item["words"]
         for item in result.details["unsupported_overclaims"]
     )
 
@@ -219,7 +219,7 @@ def test_rewrite_critique_names_sentence_and_overclaim_words():
 
     critique = build_grounding_rewrite_critique(result)
 
-    assert sentence in critique
+    assert sentence.rstrip(".!?") in critique
     assert "production" in critique
 
 
@@ -230,10 +230,9 @@ def test_unsupported_overclaim_issue_is_a_hard_fail():
 
 def test_demo_letter_validates_as_unsupported_overclaim_and_reject():
     """The demo letter is rejected without an LLM because its claim is unsupported."""
-    seed_path = (
-        Path(__file__).resolve().parents[3]
-        / "apps/frontend-ts/src/demo/seed/letter.json"
-    )
+    backend_dir = Path(__file__).resolve().parents[2]
+    repo_dir = backend_dir.parent.parent
+    seed_path = repo_dir / "apps/frontend-ts/src/demo/seed/letter.json"
     seed = json.loads(seed_path.read_text(encoding="utf-8"))
     content = seed["cover_letter"]["content"]
 

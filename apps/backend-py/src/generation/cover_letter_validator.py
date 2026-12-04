@@ -32,6 +32,7 @@ from .cover_letter_grounding import (
     flag_unfilled_placeholders,
     flag_ungrounded_sentences,
     flag_unsupported_number_sentences,
+    ungrounded_overclaim_words,
 )
 from .cover_letter_instructions import (
     DetectedInstructions,
@@ -60,6 +61,7 @@ class CoverLetterIssue(str, Enum):
     FEW_PARAGRAPHS = "few_paragraphs"
     LOW_JD_COVERAGE = "low_jd_coverage"
     UNGROUNDED_CLAIMS = "ungrounded_claims"
+    UNSUPPORTED_OVERCLAIM = "unsupported_overclaim"
     SCOPE_INFLATION = "scope_inflation"
     TECHNIQUE_MISMATCH = "technique_mismatch"
     FABRICATED_TECHNOLOGY = "fabricated_technology"
@@ -91,6 +93,7 @@ HARD_FAIL_ISSUES: frozenset[CoverLetterIssue] = frozenset(
         # A personal project placed at an employer or at the target company is
         # a false claim, so it triggers the grounding rewrite.
         CoverLetterIssue.PROJECT_EMPLOYER_MISATTRIBUTION,
+        CoverLetterIssue.UNSUPPORTED_OVERCLAIM,
     }
 )
 
@@ -181,6 +184,14 @@ def build_grounding_rewrite_critique(
         if flags:
             prefix = f"{sentence}: " if sentence else ""
             lines.append(prefix + "; ".join(str(flag) for flag in flags))
+    for item in details.get("unsupported_overclaims") or []:
+        sentence = item.get("sentence") if isinstance(item, dict) else None
+        words = item.get("words") if isinstance(item, dict) else None
+        if sentence and words:
+            lines.append(
+                f"Unsupported claim: {sentence} Unsupported words: "
+                + ", ".join(str(word) for word in words)
+            )
     for item in details.get("project_employer_misattribution") or []:
         sentence = item.get("sentence") if isinstance(item, dict) else None
         prefix = f"{sentence}: " if sentence else ""
@@ -362,9 +373,18 @@ class CoverLetterValidator:
         inflated_duration_claims = flag_inflated_duration_claims(content, profile)
         inconsistent_percent_claims = flag_inconsistent_percent_claims(content)
         unfilled_placeholders = flag_unfilled_placeholders(content)
+        unsupported_overclaims: List[Dict[str, Any]] = []
+        grounding_corpus = list(resume_bullets) + grounding_terms
+        for sentence in ungrounded_sentences:
+            unsupported_overclaims.extend(
+                ungrounded_overclaim_words(sentence, grounding_corpus)
+            )
+
         grounding_issues: List[CoverLetterIssue] = []
         if ungrounded_sentences:
             grounding_issues.append(CoverLetterIssue.UNGROUNDED_CLAIMS)
+        if unsupported_overclaims:
+            grounding_issues.append(CoverLetterIssue.UNSUPPORTED_OVERCLAIM)
         if any(
             any(flag.lower().startswith("scope inflation") for flag in item["flags"])
             for item in claim_overclaims
@@ -464,6 +484,7 @@ class CoverLetterValidator:
             ],
             "jd_coverage": jd_coverage,
             "ungrounded_sentences": ungrounded_sentences,
+            "unsupported_overclaims": unsupported_overclaims,
             "claim_overclaims": claim_overclaims,
             "fabricated_technologies": fabricated_technologies,
             "inflated_duration_claims": inflated_duration_claims,

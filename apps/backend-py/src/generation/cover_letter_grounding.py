@@ -103,22 +103,73 @@ _STOPWORDS: frozenset[str] = frozenset(
     }
 )
 
-# Capability verbs that often appear in ungrounded closing flourish.
+# Capability word families that often appear in ungrounded closing flourish.
+_OVERCLAIM_FAMILIES: dict[str, frozenset[str]] = {
+    "deploy": frozenset(
+        {"deploy", "deploys", "deployed", "deploying", "deployment", "deployments"}
+    ),
+    "launch": frozenset({"launch", "launches", "launched", "launching", "launches"}),
+    "ship": frozenset({"ship", "ships", "shipped", "shipping"}),
+    "scale": frozenset({"scale", "scales", "scaled", "scaling"}),
+    "deliver": frozenset({"deliver", "delivers", "delivered", "delivering"}),
+    "production": frozenset(
+        {"production", "productionized", "productionised"}
+    ),
+}
+
 _OVERCLAIM_TOKENS: frozenset[str] = frozenset(
-    {
-        "deployed",
-        "deployment",
-        "production",
-        "launched",
-        "shipped",
-        "shipping",
-        "scaled",
-        "scaling",
-        "proven",
-        "delivering",
-        "delivered",
-    }
+    {word for family in _OVERCLAIM_FAMILIES.values() for word in family}
+    | {"proven"}
 )
+
+
+def overclaim_words(sentence: str) -> list[str]:
+    """
+    Return the overclaim words found in a sentence.
+
+    Args:
+        sentence: Sentence text to inspect.
+
+    Returns:
+        Distinct overclaim words in sentence order.
+    """
+    words = significant_words(sentence)
+    return list(dict.fromkeys(word for word in words if word in _OVERCLAIM_TOKENS))
+
+
+def ungrounded_overclaim_words(
+    sentence: str,
+    grounding_corpus: Iterable[str],
+) -> list[dict[str, object]]:
+    """
+    Return unsupported overclaim word families from a sentence.
+
+    Args:
+        sentence: Sentence text to inspect.
+        grounding_corpus: Resume and allowed job-title text.
+
+    Returns:
+        One finding dict for the sentence and unsupported family words.
+    """
+    ground_words: set[str] = set()
+    for text in grounding_corpus:
+        ground_words.update(significant_words(text))
+
+    unsupported: list[str] = []
+    for word in overclaim_words(sentence):
+        family = next(
+            (
+                family_words
+                for family_words in _OVERCLAIM_FAMILIES.values()
+                if word in family_words
+            ),
+            frozenset({word}),
+        )
+        if family.isdisjoint(ground_words):
+            unsupported.append(word)
+    if not unsupported:
+        return []
+    return [{"sentence": sentence, "words": unsupported}]
 
 # Leadership/ownership phrasing that inflates seniority beyond IC bullets.
 # Bare verbs (led, managed, headed, oversaw) are matched with the object
@@ -3376,11 +3427,20 @@ def flag_ungrounded_sentences(
         in_closing = cleaned in closing_text or cleaned.rstrip(".") in closing_text
         threshold = closing_min_overlap_ratio if in_closing else min_overlap_ratio
 
-        overclaim = [
-            word
-            for word in words
-            if word in _OVERCLAIM_TOKENS and word not in ground_words
-        ]
+        overclaim = []
+        for word in words:
+            if word not in _OVERCLAIM_TOKENS:
+                continue
+            family = next(
+                (
+                    family_words
+                    for family_words in _OVERCLAIM_FAMILIES.values()
+                    if word in family_words
+                ),
+                frozenset({word}),
+            )
+            if family.isdisjoint(ground_words):
+                overclaim.append(word)
         if overclaim or overlap < threshold:
             flagged.append(checked.rstrip("."))
 
