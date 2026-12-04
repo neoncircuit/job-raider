@@ -118,3 +118,22 @@ The scratch script and output are under `~/scratch/overclaim/`.
 - Frontend Prettier: passed.
 
 A full backend Black check would reformat one unrelated script plus 2 changed files. The changed files were formatted. A full backend Ruff check reported 8 pre-existing script errors outside this task. Changed Python files passed Ruff.
+
+## Review (Claude, 2026-12-04)
+
+```mermaid
+flowchart LR
+    A[Read the report] --> B[Diff the branch with main]
+    B --> C[Grounding suites on main and the branch]
+    C --> D[Recount the rewrite measure]
+    D --> E[Full checks]
+```
+
+- **Workspace:** the agent worked on `task/letter-overclaim` in the main checkout. It made no clone. The measure files in `~/scratch/overclaim/` use 72 KB.
+- **Diff:** the changes match the plan. `UNSUPPORTED_OVERCLAIM` is a hard-fail issue. The critique names the sentence and the words. Grounding uses word families through one helper, `_overclaim_family`. The plan rule "no `launch` or `ship`" holds after commit 8be64d6. The proofread panel shows the label "Claim not on your CV". The writer suite has the new check.
+- **Grounding suites:** checked by the reviewer with a temporary worktree of `main` (source only, 14 MB, removed after the run). After 8be64d6 the agent reports equal numbers on both sets: 242 sentence false positives and sentence F1 0.2479 on the 65-case set; holdout unchanged.
+- **Rewrite measure, recounted:** the measure script had a defect. It built the before set as `{HARD_FAIL_ISSUES}` (a set that holds the frozenset), so the before hard-fail list was always empty. All 4 "new" issues were `project_employer_misattribution`, and each one was already in the first draft. The reviewer validated the saved drafts and rewrites again (no LLM): **0 of 6** letters got a new hard-fail issue. **6 of 6** claims were cleared. The fixed rule (at least 70% cleared, no more than 10% new hard-fail issues) **passes**.
+- **Limits:** the rewrite measure has only 6 letters. The script wrote new drafts and did not reuse the 12 flagged writer-suite letters (temperature 0.8). In 4 of 5 letters, the rewrite did not remove a misattribution that was already in the draft. That weakness is older than this task, and those letters are still rejected. No component test covers the new panel section.
+- **Checks on the branch (reviewer):** black and ruff on the CI scope, mypy gate (177 known errors, 0 new; `--update` not run), pytest 2773 passed, eslint, `tsc --noEmit`, vitest 451 passed, prettier.
+- **Not checked:** a letter generated in the app after apply (the user checks the proofread panel).
+- **Verdict:** ready to apply.
