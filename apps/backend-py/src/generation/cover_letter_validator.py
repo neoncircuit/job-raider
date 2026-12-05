@@ -218,6 +218,74 @@ def build_grounding_rewrite_critique(
     return "\n".join(lines)
 
 
+_TITLE_NOTE_RE = re.compile(r"\([^)]*\)")
+_TITLE_SUFFIX_RE = re.compile(r"\s+[-–—]\s+|\s+\|\s+|\s+:\s+|,")
+
+
+def _normalize_mention_text(text: str) -> str:
+    """
+    Normalize text for a title or company mention check.
+
+    Lower case. Hyphens, en dashes, and em dashes become spaces.
+    "&" becomes "and". Other punctuation is removed. Spaces collapse.
+
+    Args:
+        text: Title, company, or letter text.
+
+    Returns:
+        Normalized text with single spaces.
+    """
+    lowered = (text or "").lower()
+    lowered = re.sub(r"[-–—]", " ", lowered)
+    lowered = lowered.replace("&", " and ")
+    lowered = re.sub(r"[^\w\s]", "", lowered)
+    lowered = lowered.replace("_", " ")
+    return re.sub(r"\s+", " ", lowered).strip()
+
+
+def _core_job_title(title: str) -> str:
+    """
+    Remove a bracket note and a trailing suffix from a job title.
+
+    Args:
+        title: Job title text.
+
+    Returns:
+        Title text before a bracket note or a suffix marker.
+    """
+    without_notes = _TITLE_NOTE_RE.sub(" ", title or "")
+    parts = _TITLE_SUFFIX_RE.split(without_notes, maxsplit=1)
+    return parts[0].strip()
+
+
+def mentions_job_title(content: str, title: str) -> bool:
+    """
+    Return whether the letter names the job title or its core form.
+
+    The core form drops text in brackets and text after " - ", " | ",
+    " : ", or a comma. A core title with fewer than 2 words does not count.
+    An empty title matches, as an empty substring does.
+
+    Args:
+        content: Cover-letter text.
+        title: Job title.
+
+    Returns:
+        True when the normalized title, or a core title of at least two
+        words, appears in the normalized letter.
+    """
+    if not title:
+        return "" in (content or "")
+    normalized_content = _normalize_mention_text(content)
+    normalized_title = _normalize_mention_text(title)
+    if normalized_title and normalized_title in normalized_content:
+        return True
+    core = _normalize_mention_text(_core_job_title(title))
+    if len(core.split()) < 2:
+        return False
+    return core in normalized_content
+
+
 class CoverLetterValidator:
     """
     Validate generated cover letters for quality and correctness.
@@ -489,7 +557,7 @@ class CoverLetterValidator:
             "generic_phrases": opening_hits + other_hits,
             "has_call_to_action": self._has_call_to_action(content_lower),
             "company_mentioned": job.company.lower() in content_lower,
-            "job_title_mentioned": job.title.lower() in content_lower,
+            "job_title_mentioned": mentions_job_title(content, job.title),
             "referenced_projects": [
                 p["name"]
                 for p in selection.selected_projects
@@ -573,7 +641,7 @@ class CoverLetterValidator:
         if job.company.lower() not in content_lower:
             issues.append(CoverLetterIssue.MISSING_COMPANY)
 
-        if not short_answer_mode and job.title.lower() not in content_lower:
+        if not short_answer_mode and not mentions_job_title(content_lower, job.title):
             issues.append(CoverLetterIssue.MISSING_JOB_TITLE)
 
         if short_answer_mode:
