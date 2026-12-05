@@ -8,4 +8,61 @@
 - None yet.
 
 ## Blockers / Questions
-- None.
+- The live letter check is still open. The user generates one letter and pastes the "Copy results" output.
+
+## Review
+The branch is `task/proofread-false-alarms`. The code is in this checkout. It is not merged and it is not pushed.
+
+```mermaid
+flowchart TD
+    R[Red tests fail on the old code] --> F[F1 to F5]
+    F --> G{Grounding rule on both datasets}
+    G -- holds --> B[Black, ruff, mypy gate, full pytest]
+    B --> L[Wait for one live letter]
+```
+
+### Red tests
+`apps/backend-py/tests/unit/test_proofread_false_alarms.py` has 13 tests. Names in the tests are made up (Avery Example, Acme Labs, Project Atlas).
+
+On the unchanged code, 8 tests failed and 5 passed. The failures were the new behaviour: a reader or company sentence with "deliver" stayed flagged, the title variants did not match, and "Acme-Labs" did not match "Acme Labs". The helper imports failed because the helpers did not exist. The 5 passing tests were the cases that must stay flagged: a first-person deploy claim, a percent in a reader sentence, a letter with no role, and a one-word core title.
+
+After F4, all 13 tests passed.
+
+### Grounding suites
+The command is the same before and after. Run it from `apps/backend-py`.
+
+Main set command:
+
+```bash
+python main.py eval grounding
+```
+
+Holdout command:
+
+```bash
+python main.py eval grounding --dataset tests/fixtures/eval/grounding_holdout
+```
+
+| Dataset | Metric | Before | After |
+|---|---|---|---|
+| Main set, 65 cases | micro.precision | 0.6535 | 0.6535 |
+| Main set, 65 cases | micro.recall | 0.9706 | 0.9706 |
+| Main set, 65 cases | clean_false_positive_rate | 1.0 | 1.0 |
+| Main set, 65 cases | sentence.false_negatives | 25 | 25 |
+| Holdout, 23 cases | micro.precision | 0.6111 | 0.6111 |
+| Holdout, 23 cases | micro.recall | 1.0 | 1.0 |
+| Holdout, 23 cases | clean_false_positive_rate | 0.9091 | 0.9091 |
+| Holdout, 23 cases | sentence.false_negatives | 3 | 3 |
+
+The fixed rule holds on both datasets. Recall stays the same. Sentence false negatives stay the same. The clean false-positive rate stays the same. No tuning followed the run.
+
+Sentence false positives on the main set fell from 242 to 232. The holdout sentence false positives stayed at 69. `tests/unit/test_grounding_thresholds.py` warns that the main-set pin of 242 can be tightened. The pin file is unchanged.
+
+### Backend checks
+- black --check: pass (439 files unchanged)
+- ruff check: pass
+- mypy gate: pass, 177 known errors, 0 new. The gate also reported that 5 baseline errors are no longer present. The baseline file was not updated.
+- full pytest: 2794 passed in 75.02s, with 2 warnings
+
+### Open item
+The user still generates one letter and pastes the "Copy results" output. That acceptance item stays open.

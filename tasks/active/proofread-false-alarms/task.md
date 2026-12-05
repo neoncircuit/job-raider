@@ -40,7 +40,7 @@ flowchart TD
 | F5 | CHANGELOG line under Unreleased. |
 
 ## Acceptance Criteria
-- [ ] Red tests first, made-up names only:
+- [x] Red tests first, made-up names only:
   - a reader statement with an overclaim word ("you ... deliver ...") gives no unsupported overclaim and no weak-overlap flag;
   - "My models were deployed to production." (with no deploy or production word in the CV) is still flagged;
   - "We deployed the service to production." is still flagged;
@@ -49,10 +49,10 @@ flowchart TD
   - a letter without the role still gives `MISSING_JOB_TITLE`;
   - the title "Engineer (Platform)" does not match a letter that only says "engineer" (core title with fewer than 2 words);
   - "Acme-Labs" in a letter matches the company "Acme Labs".
-- [ ] Run the new tests and see them fail before the change.
-- [ ] Grounding suites (both datasets): report `micro.precision`, `micro.recall`, `clean_false_positive_rate` and `sentence.false_negatives` before and after. Fixed rule: `micro.recall` must not drop and `sentence.false_negatives` must not rise on either dataset; `clean_false_positive_rate` must not rise. If the rule fails, report the numbers and stop; do not tune after the run.
-- [ ] Backend checks pass: black, ruff, mypy gate (0 new errors; never `--update`), full pytest.
+- [x] Run the new tests and see them fail before the change.
+- [x] Grounding suites (both datasets): report `micro.precision`, `micro.recall`, `clean_false_positive_rate` and `sentence.false_negatives` before and after. Fixed rule: `micro.recall` must not drop and `sentence.false_negatives` must not rise on either dataset; `clean_false_positive_rate` must not rise. If the rule fails, report the numbers and stop; do not tune after the run.
+- [x] Backend checks pass: black, ruff, mypy gate (0 new errors; never `--update`), full pytest.
 - [ ] The user generates one letter and pastes the "Copy results" output; the two false alarms do not appear when the letter has the same patterns.
 
 ## Status
-`in-progress`
+`in-progress` (code checks are complete; the task waits for one live letter)
