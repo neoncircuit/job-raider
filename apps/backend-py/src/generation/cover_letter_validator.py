@@ -286,6 +286,29 @@ def mentions_job_title(content: str, title: str) -> bool:
     return core in normalized_content
 
 
+def mentions_company(content: str, company: str) -> bool:
+    """
+    Return whether the letter names the company.
+
+    The check uses the same normalization as the job-title check.
+    It matches the full name only. It does not drop a suffix.
+
+    Args:
+        content: Cover-letter text.
+        company: Company name.
+
+    Returns:
+        True when the normalized company name appears in the normalized
+        letter. An empty company matches, as an empty substring does.
+    """
+    if not company:
+        return "" in (content or "")
+    needle = _normalize_mention_text(company)
+    if not needle:
+        return False
+    return needle in _normalize_mention_text(content)
+
+
 class CoverLetterValidator:
     """
     Validate generated cover letters for quality and correctness.
@@ -556,7 +579,7 @@ class CoverLetterValidator:
             "has_generic_opening": bool(opening_hits),
             "generic_phrases": opening_hits + other_hits,
             "has_call_to_action": self._has_call_to_action(content_lower),
-            "company_mentioned": job.company.lower() in content_lower,
+            "company_mentioned": mentions_company(content, job.company),
             "job_title_mentioned": mentions_job_title(content, job.title),
             "referenced_projects": [
                 p["name"]
@@ -638,7 +661,7 @@ class CoverLetterValidator:
         """
         issues = []
 
-        if job.company.lower() not in content_lower:
+        if not mentions_company(content_lower, job.company):
             issues.append(CoverLetterIssue.MISSING_COMPANY)
 
         if not short_answer_mode and not mentions_job_title(content_lower, job.title):
