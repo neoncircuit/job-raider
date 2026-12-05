@@ -3360,6 +3360,91 @@ def flag_unsupported_number_sentences(
     return flagged
 
 
+# "you", "your", and "you're" mark a statement about the reader.
+_READER_SUBJECT_RE = re.compile(
+    r"\b(?:you|your|you['\u2019]re)\b",
+    re.IGNORECASE,
+)
+
+
+def _has_number_duration_or_percent(sentence: str) -> bool:
+    """
+    Return whether a sentence contains a number, a duration, or a percent.
+
+    Args:
+        sentence: Sentence text.
+
+    Returns:
+        True when a digit, a number word, a duration, or a percent is present.
+    """
+    text = sentence or ""
+    if re.search(r"\d", text):
+        return True
+    if (
+        _PERCENT_NUMBER_RE.search(text)
+        or _DURATION_CLAIM_RE.search(text)
+        or _SPAN_DURATION_RE.search(text)
+    ):
+        return True
+    if re.search(r"%|\bpercent(?:age)?\b", text, re.IGNORECASE):
+        return True
+    tokens = [match.group(0).lower() for match in _WORD_RE.finditer(text)]
+    return any(token in _CLAIM_NUMBER_WORDS for token in tokens)
+
+
+def _starts_with_company_name(sentence: str, company: str) -> bool:
+    """
+    Return whether a sentence starts with the company name.
+
+    The name may follow "At" or "At the".
+
+    Args:
+        sentence: Sentence text.
+        company: Company name. An empty name never matches.
+
+    Returns:
+        True when the company name is the subject at the start.
+    """
+    name = " ".join((company or "").split())
+    if not name:
+        return False
+    text = " ".join((sentence or "").split())
+    pattern = re.compile(
+        rf"^(?:at\s+the\s+|at\s+)?{re.escape(name)}(?!\w)",
+        re.IGNORECASE,
+    )
+    return pattern.match(text) is not None
+
+
+def is_reader_statement(sentence: str, company: str) -> bool:
+    """
+    Return whether a sentence is about the reader or the company.
+
+    The sentence has no first-person word. Its subject is the reader
+    ("you", "your", or "you're") or the company name at the start
+    (optionally after "At" or "At the"). A number, a duration, or a
+    percent keeps the sentence in the claim check.
+
+    Args:
+        sentence: Sentence text.
+        company: Company name used for the subject check.
+
+    Returns:
+        True when the sentence is about the reader or the company and
+        states no quantity.
+    """
+    text = " ".join((sentence or "").split())
+    if not text:
+        return False
+    if _FIRST_PERSON_OWNER_RE.search(text):
+        return False
+    if _has_number_duration_or_percent(text):
+        return False
+    if _READER_SUBJECT_RE.search(text):
+        return True
+    return _starts_with_company_name(text, company)
+
+
 def flag_ungrounded_sentences(
     letter_text: str,
     resume_bullets: Sequence[str],
