@@ -16,6 +16,7 @@ board work. We do not invent earlier `v0.0.x` tags for that history.
 
 ## [Unreleased]
 
+- The proofread check skips a sentence about the reader or the company when it has no first-person word and no quantity. The role check accepts a hyphen, a bracket note, or a suffix. The company check accepts a hyphen.
 - Proofread results can be copied as plain text and exported in analysis PDF files.
 - Demo scraped-today badges and filters now follow the visitor's local calendar date.
 - Cover-letter grounding rewrites project work as separate from employers when misattribution remains.
