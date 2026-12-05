@@ -157,17 +157,25 @@ def overclaim_words(sentence: str) -> list[str]:
 def ungrounded_overclaim_words(
     sentence: str,
     grounding_corpus: Iterable[str],
+    company: str = "",
 ) -> list[dict[str, object]]:
     """
     Return unsupported overclaim word families from a sentence.
 
+    A reader or company statement with no quantity is not a claim.
+    An empty company keeps the company-subject check off.
+
     Args:
         sentence: Sentence text to inspect.
         grounding_corpus: Resume and allowed job-title text.
+        company: Company name for the reader-statement check.
 
     Returns:
         One finding dict for the sentence and unsupported family words.
+        Empty when the sentence is a reader or company statement.
     """
+    if is_reader_statement(sentence, company):
+        return []
     ground_words: set[str] = set()
     for text in grounding_corpus:
         ground_words.update(significant_words(text))
@@ -3451,6 +3459,7 @@ def flag_ungrounded_sentences(
     min_overlap_ratio: float = 0.3,
     jd_terms: Optional[Iterable[str]] = None,
     closing_min_overlap_ratio: float = 0.3,
+    company: str = "",
 ) -> List[str]:
     """
     Flag sentences in a generated cover letter with weak grounding in the resume.
@@ -3472,7 +3481,9 @@ def flag_ungrounded_sentences(
     threshold. A caller can still pass a higher ``closing_min_overlap_ratio``.
     Sentences that introduce overclaim verbs (for example ``deployed``,
     ``production``, ``launched``) absent from the grounding corpus are
-    always flagged.
+    flagged. A reader or company statement with no number, duration, or
+    percent is skipped. An empty ``company`` keeps the company-subject
+    check off. A "you", "your", or "you're" subject is still recognized.
 
     Args:
         letter_text: The generated cover letter body.
@@ -3487,6 +3498,8 @@ def flag_ungrounded_sentences(
             final paragraph. The default matches ``min_overlap_ratio``. A
             stricter closing value is not the default: on the 2026-10-22
             grounding set it flagged the same sentences as the body threshold.
+        company: Company name for the reader-statement check. The default
+            is empty.
 
     Returns:
         A list of sentences from the letter that fall below the overlap
@@ -3517,6 +3530,8 @@ def flag_ungrounded_sentences(
         if _is_skippable_non_claim(remainder):
             continue
         checked = remainder if remainder else cleaned
+        if is_reader_statement(checked, company):
+            continue
         words = significant_words(checked)
         if not words:
             continue

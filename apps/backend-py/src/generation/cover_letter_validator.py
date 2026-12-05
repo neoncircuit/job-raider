@@ -353,10 +353,12 @@ class CoverLetterValidator:
             grounding_terms.append(job.company)
 
         resume_bullets = collect_resume_bullets(profile, selection)
+        company_name = job.company or ""
         ungrounded_sentences = flag_ungrounded_sentences(
             content,
             resume_bullets,
             jd_terms=grounding_terms,
+            company=company_name,
         )
         unsupported_numbers = flag_unsupported_number_sentences(content, profile)
         seen_ungrounded = {
@@ -386,7 +388,9 @@ class CoverLetterValidator:
         grounding_corpus = list(resume_bullets) + grounding_terms
         for sentence in ungrounded_sentences:
             unsupported_overclaims.extend(
-                ungrounded_overclaim_words(sentence, grounding_corpus)
+                ungrounded_overclaim_words(
+                    sentence, grounding_corpus, company=company_name
+                )
             )
 
         grounding_issues: List[CoverLetterIssue] = []
