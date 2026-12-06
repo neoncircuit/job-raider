@@ -41,3 +41,9 @@ A plain `import src.utils` also loads `src.llm` through `src/__init__.py`. That 
 
 ### Archify
 archify is not available here. The reviewer runs it again. The expected result is that the `coupling/import-cycle` error at `src/llm/__init__.py:29` is gone. The linkedin and submission cycle stays out of scope.
+
+### Reviewer check (2026-12-06)
+- The reviewer ran black, ruff (CI paths), the mypy gate (0 new) and the full pytest (2800 passed) on the branch.
+- The `src.utils` and `src.utils.logger` imports on the `main` code, without `src/__init__.py`, failed with `ImportError: cannot import name 'ResponseCache' from partially initialized module 'src.utils.cache'`. The cycle was real.
+- archify on the branch: the `coupling/import-cycle` error at `src/llm/__init__.py:29` is gone (180 to 179 findings). The cycle through `api/settings.py` and `llm/router.py` went from 16 files to 10. The other 5 cycle warnings did not change.
+- Merged to `main` and pushed as `a4acf1a`. CI passed.

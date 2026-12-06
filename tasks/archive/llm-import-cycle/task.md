@@ -60,4 +60,4 @@ flowchart LR
 - [x] Report the archify result again if it is available to you; otherwise state that the reviewer will run it. Expected: the `coupling/import-cycle` error at `src/llm/__init__.py:29` is gone.
 
 ## Status
-`ready for review` (code checks are complete; the reviewer runs archify)
+`done` (2026-12-06: merged and pushed as a4acf1a, CI passed; archify on the branch: the import-cycle error is gone, 180 to 179 findings)
