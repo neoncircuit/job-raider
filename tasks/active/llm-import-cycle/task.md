@@ -52,12 +52,12 @@ flowchart LR
 | C6 | CHANGELOG line under Unreleased. |
 
 ## Acceptance Criteria
-- [ ] Red test first, in `tests/unit/test_import_cycles.py`: for each of `src.utils`, `src.utils.logger`, `src.metrics` and `src.llm.claude_client`, import it in a fresh Python process (`subprocess`, `sys.executable -I`) and assert that `src.llm` is not in `sys.modules` after the import of `src.utils` or `src.utils.logger`. Run it and see it fail before the change.
-- [ ] After the change the new test passes, and `import src.llm`, `import src.llm.router` and `import src.utils` each work in a fresh process.
-- [ ] `grep -rn "utils.cache" apps/backend-py` finds no match outside `CHANGELOG.md`.
-- [ ] `tests/unit/test_router_response_cache.py` passes without a change to its assertions (only import paths may change).
-- [ ] Backend checks pass: black, ruff, mypy gate (0 new errors; never `--update`), full pytest.
-- [ ] Report the archify result again if it is available to you; otherwise state that the reviewer will run it. Expected: the `coupling/import-cycle` error at `src/llm/__init__.py:29` is gone.
+- [x] Red test first, in `tests/unit/test_import_cycles.py`: for each of `src.utils`, `src.utils.logger`, `src.metrics` and `src.llm.claude_client`, import it in a fresh Python process (`subprocess`, `sys.executable -I`) and assert that `src.llm` is not in `sys.modules` after the import of `src.utils` or `src.utils.logger`. Run it and see it fail before the change.
+- [x] After the change the new test passes, and `import src.llm`, `import src.llm.router` and `import src.utils` each work in a fresh process.
+- [x] `grep -rn "utils.cache" apps/backend-py` finds no match outside `CHANGELOG.md`.
+- [x] `tests/unit/test_router_response_cache.py` passes without a change to its assertions (only import paths may change).
+- [x] Backend checks pass: black, ruff, mypy gate (0 new errors; never `--update`), full pytest.
+- [x] Report the archify result again if it is available to you; otherwise state that the reviewer will run it. Expected: the `coupling/import-cycle` error at `src/llm/__init__.py:29` is gone.
 
 ## Status
-`in-progress` (brief ready for opencode)
+`ready for review` (code checks are complete; the reviewer runs archify)
