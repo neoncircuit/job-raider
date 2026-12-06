@@ -631,7 +631,7 @@ stats = tracker.get_stats()
 Caches LLM responses to avoid redundant calls.
 
 ```python
-from src.utils.cache import ResponseCache
+from src.llm.cache import ResponseCache
 
 cache = ResponseCache(
     backend="file",  # or "memory"

@@ -16,7 +16,7 @@ from pathlib import Path
 from threading import Lock
 from typing import Any, Dict, List, Optional, Union
 
-from ..llm.base import LLMResponse, Message
+from .base import LLMResponse, Message
 
 
 @dataclass
