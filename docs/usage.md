@@ -873,7 +873,7 @@ flowchart TD
     Search --> Check{"Verified page?"}
     Check -->|Exact posting| Exact["Link: Apply on company site"]
     Check -->|Careers page only| Careers["Link: Company careers page"]
-    Check -->|Nothing verified| None["No company page was verified. Use the portal link."]
+    Check -->|Nothing verified| None["No link. The message lists each skipped host."]
     Exact --> Files["Download the application files"]
     Careers --> Files
     Files --> Submit["You submit the form on the company site"]
@@ -890,11 +890,13 @@ Click **Find company site** in job detail. The button shows "Searching company s
 |---|---|---|
 | Verified posting | **Apply on company site** | The page is the job posting. The page names the company. The page title matches the job title. |
 | Careers page only | **Company careers page** | The page is the company's careers page. The exact posting was not verified. |
-| Nothing verified | No company page was verified. Use the portal link. | The app shows no company link. Use the portal link. |
+| Nothing verified | No company page was verified. Use the portal link. | The app shows no company link. The message lists each skipped host and the reason. Use the portal link. |
 
 The app shows a link only after it verifies the page. The app does not guess a link. A page that fails the check is not shown.
 
-The app keeps the last result for that job. **Find company site** shows the kept result when one exists. Click **Search again** to run the search again. The new result replaces the kept result.
+When nothing is verified, each skipped host is one line. The reason is one of these: portal, not an ATS or company domain, fetch failed, company not named, title does not match, or fetch limit. The line has the host name only. It has no page text.
+
+The app keeps the last result for that job. **Find company site** shows the kept result when one exists. Click **Search again** to run the search again. The new result replaces the kept result. Open another job and the previous result leaves the screen. No search runs for the new job until you click **Find company site**.
 
 When the search fails, a message says "Company site search failed. Try again." The button stays **Find company site**.
 

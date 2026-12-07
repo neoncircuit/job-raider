@@ -117,9 +117,18 @@ export function CompanySiteAction({ job }: CompanySiteActionProps) {
 
   return (
     <div className="flex flex-1 flex-wrap items-center gap-2">
-      <p className="text-xs text-muted-foreground">
-        No company page was verified. Use the portal link.
-      </p>
+      <div className="min-w-0 flex-1">
+        <p className="text-xs text-muted-foreground">
+          No company page was verified. Use the portal link.
+        </p>
+        {result.evidence.length > 0 && (
+          <ul className="mt-1 list-disc pl-4 text-xs text-muted-foreground">
+            {result.evidence.map((line, index) => (
+              <li key={`${line}-${index}`}>{line}</li>
+            ))}
+          </ul>
+        )}
+      </div>
       {searchAgain}
     </div>
   );

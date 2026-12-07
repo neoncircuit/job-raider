@@ -109,6 +109,29 @@ describe("CompanySiteAction", () => {
     ).toHaveAttribute("href", "https://www.marigoldhealth.sg/careers");
   });
 
+  it("lists each skipped host when no page was verified", async () => {
+    mockGetCompanySite.mockResolvedValue(
+      result({
+        level: "none",
+        url: null,
+        evidence: [
+          "www.linkedin.com: portal",
+          "www.jobboardhub.example: not an ATS or company domain",
+        ],
+      }),
+    );
+    const user = userEvent.setup();
+    render(<CompanySiteAction job={job} />);
+    await user.click(screen.getByRole("button", { name: "Find company site" }));
+    expect(
+      await screen.findByText("www.linkedin.com: portal"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("www.jobboardhub.example: not an ATS or company domain"),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("link")).toBeNull();
+  });
+
   it("says that no page was verified and shows no link", async () => {
     mockGetCompanySite.mockResolvedValue(
       result({ level: "none", url: null, evidence: [] }),

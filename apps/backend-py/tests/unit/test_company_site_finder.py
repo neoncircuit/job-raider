@@ -302,3 +302,28 @@ def test_is_portal_url(url: str, portal: bool) -> None:
         portal: Expected answer.
     """
     assert is_portal_url(url) is portal
+
+
+def test_none_result_lists_each_skipped_host() -> None:
+    """A none result names each skipped host and the reason, with no page text.
+
+    The reason is one of: portal, not an ATS or company domain, fetch failed,
+    company not named, title does not match.
+    """
+    expected = {
+        "cs-06": [
+            "www.linkedin.com: portal",
+            "sg.indeed.com: portal",
+            "www.jobstreet.com.sg: portal",
+        ],
+        "cs-18": ["jobs.smartrecruiters.com: fetch failed"],
+        "cs-20": ["www.jobboardhub.example: not an ATS or company domain"],
+        "cs-21": ["boards.greenhouse.io: company not named"],
+        "cs-22": ["apply.workable.com: title does not match"],
+    }
+    for case_id, lines in expected.items():
+        case = next(item for item in CASES if item["case_id"] == case_id)
+        result = _run_case(case)
+        assert result.level == "none"
+        assert result.url is None
+        assert result.evidence == lines

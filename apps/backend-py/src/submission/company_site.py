@@ -317,6 +317,7 @@ def find_company_site(
     page must name every word of the company. An exact posting also needs a
     matching page title. A careers page needs a company domain and a careers
     word in the URL or title. An exact posting always beats a careers page.
+    A result with no link lists each search host and why it was skipped.
 
     Args:
         company: Company name from the job listing.
@@ -359,25 +360,49 @@ def find_company_site(
     name_words = set(_words(name))
     slug = "".join(_words(name))
     careers: Optional[CompanySiteResult] = None
+    skipped: List[str] = []
+
+    def _skip(url: str, reason: str) -> None:
+        """
+        Record one skipped search result by host and reason.
+
+        Args:
+            url: Search result URL. May be empty.
+            reason: Why the result was not used.
+
+        Returns:
+            None. The line is appended to ``skipped``.
+        """
+        host = _host(url) or "(missing host)"
+        skipped.append(f"{host}: {reason}")
 
     for hit in hits:
         url = hit.get("url", "")
-        if not url or is_portal_url(url):
+        if not url:
+            _skip(url, "not an ATS or company domain")
+            continue
+        if is_portal_url(url):
+            _skip(url, "portal")
             continue
         ats = is_ats_url(url)
         own_domain = _is_company_domain(url, slug)
         if not ats and not own_domain:
+            _skip(url, "not an ATS or company domain")
             continue
         if attempted >= max_fetch:
-            break
+            _skip(url, "fetch limit")
+            continue
         attempted += 1
         page_title, text = fetch(url)
         if not page_title and not text:
+            _skip(url, "fetch failed")
             continue
         loaded += 1
         if not name_words <= set(_words(f"{page_title} {text}")):
+            _skip(url, "company not named")
             continue
         if ats and not _names_company_in_title_or_url(name, url, page_title):
+            _skip(url, "company not named")
             continue
 
         host_note = f"host {_host(url)} is an ATS" if ats else "company domain"
@@ -407,9 +432,11 @@ def find_company_site(
                 pages_attempted=attempted,
                 pages_loaded=loaded,
             )
+            continue
+        _skip(url, "title does not match")
 
     if careers is not None:
         careers.pages_attempted = attempted
         careers.pages_loaded = loaded
         return careers
-    return _none([f"no verified page among {len(hits)} search results"])
+    return _none(skipped)
