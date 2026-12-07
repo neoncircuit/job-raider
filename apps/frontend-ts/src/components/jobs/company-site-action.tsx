@@ -26,13 +26,17 @@ interface CompanySiteActionProps {
 export function CompanySiteAction({ job }: CompanySiteActionProps) {
   const [searching, setSearching] = useState(false);
   const [result, setResult] = useState<CompanySiteResult | null>(null);
+  const [trackedJobId, setTrackedJobId] = useState(job.job_id);
   const track = useTrackCompanySiteApplication();
   const jobIdRef = useRef(job.job_id);
+  if (job.job_id !== trackedJobId) {
+    setTrackedJobId(job.job_id);
+    setSearching(false);
+    setResult(null);
+  }
 
   useEffect(() => {
     jobIdRef.current = job.job_id;
-    setSearching(false);
-    setResult(null);
     return () => {
       jobIdRef.current = "";
     };

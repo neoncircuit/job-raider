@@ -23,10 +23,14 @@ interface ApplicationFilesProps {
  */
 export function ApplicationFiles({ job }: ApplicationFilesProps) {
   const [files, setFiles] = useState<ApplicationFile[] | null>(null);
+  const [trackedJobId, setTrackedJobId] = useState(job.job_id);
+  if (job.job_id !== trackedJobId) {
+    setTrackedJobId(job.job_id);
+    setFiles(null);
+  }
 
   useEffect(() => {
     let active = true;
-    setFiles(null);
     jobsApi
       .getApplicationFiles(job.job_id)
       .then((res) => {
