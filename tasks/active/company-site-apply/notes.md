@@ -90,3 +90,49 @@ Run from the Jobs page on the dev servers (branch `task/letter-voice-format`, wh
 
 ### Defect found: old result shown for the next job
 `CompanySiteAction` keeps the result in component state (`company-site-action.tsx`), and `job-detail.tsx` renders it without `key={job.id}`. After a search on one job, the next job shows the same result with no new request. When the first job has a link, the next job shows "Apply on company site" with the first company's URL: a wrong-company link. Seen live: job 2 showed job 1's "No company page was verified" message; the network log had no request for job 2.
+
+## R2 fixes (2026-12-08, branch `task/company-site-r2`)
+
+```mermaid
+flowchart TD
+    A[Part 1: result belongs to one job] --> B[Part 2a: skipped-host evidence]
+    B --> C[Part 2b: seven labelled cases]
+    C --> D[Part 2c: wider candidate rule]
+    D --> E[R1: 30 cases, 0 wrong links]
+    E --> F[R4 checks passed]
+    F --> G[R2 live check waits for the user]
+```
+
+### Part 1
+The company-site result and the application-file list stay on the screen when the user selects another job. A slow reply for the first job can also land on the second job.
+
+The red tests failed first. After the fix they pass. The job detail gives each control `key={job.job_id}`. Each control also clears its own state when the job id changes. A reply is kept only when it is still the request for the job on the screen. No search runs for the new job until the user clicks.
+
+Other job-detail results (classification, trust, cover letter, job-fit explanation) read a cache key that includes the job id. They do not show the previous job. The deep-check box is a user choice. It does not store a result. It was left as it is.
+
+### Part 2a
+A "none" result lists each skipped host and one reason: portal, not an ATS or company domain, fetch failed, company not named, title does not match, or fetch limit. The line has the host name only. Job detail shows those lines under "No company page was verified."
+
+### Part 2b labels, written before the finder change
+The three positive cases failed first (level `none`). The four traps already returned `none`. Labels of cs-01 to cs-23 were not changed.
+
+| Case | Why it is in the set | Label |
+|---|---|---|
+| cs-24 | Acronym domain. The page names the full company and the job title. | exact |
+| cs-25 | Same acronym on another company's site. The page does not name the full company. | none |
+| cs-26 | Hiring page on a separate brand domain. The page names the full company. The title has a careers word. | careers |
+| cs-27 | Domain is the company first word. The page names the full company. | careers |
+| cs-28 | First-word domain of another company. The page names a different company. | none |
+| cs-29 | Job-news page on an unknown domain. It names the company and the job title. | none |
+| cs-30 | The listed company is a recruitment agency. Results are portals and the agency job list. | none |
+
+### Part 2c
+A host is fetched when it is a known ATS host, or when a host label relates to the company. A label relates when it equals the company name with spaces removed, when it equals an acronym of the company words (the words of, and, and the are left out; a long first word can also give one later letter, so Northbridge can match `nbit`), when it equals the first company word of at least four letters, or when it contains that word but does not start with it. A longer name that only starts with the first word, such as `orionhealthcare` for Orion, is not a match. A page on an unknown domain is not fetched. A link is still returned only when the fetched page names every word of the cleaned company name.
+
+### Rule results
+- P1: the job-switch tests pass. No existing frontend test changed its expectation.
+- R1: 30 fixture cases. 0 wrong links. cs-24, cs-26, and cs-27 match their labels. cs-01 to cs-23 match the same labels as before. The four new traps stay `none`.
+- R4: backend black (440 files unchanged), ruff, mypy gate (177 known errors, 0 new; `--update` was not run), pytest 2811 passed. Frontend eslint (0 errors; one existing warning in `public/mockServiceWorker.js`), tsc, vitest 467 passed, prettier, and the Next.js build.
+- R2: not run. The brief says the user runs it after "Yes, apply it".
+
+The search provider was not changed. The earlier live check used Tavily. A search outside the app still saw DuckDuckGo HTTP 202. This session did not run a new live search.

@@ -76,7 +76,7 @@ flowchart LR
 - [x] S2 and S3: red tests first, green; R3 holds (see notes.md).
 - [x] CI checks pass on a scratch clone (R4); applied after "Yes, apply it". (on `main`: 399729b and later).
 - [ ] S4: live check by the user (R2) and docs; pushed after approval; CI passes; `tasks/todo.md` updated; folder archived. Docs on `main` (e7ca710). Live check 2026-12-08: failed (0 wrong links; 0 links of 15; see notes.md).
-- [ ] R2 fixes (`handoff-r2.md`): part 1, the result belongs to one job (P1); part 2, skipped-host evidence, new fixture cases and a wider candidate rule (R1 on all cases); checks (R4); live check again (R2).
+- [ ] R2 fixes (`handoff-r2.md`): part 1, the result belongs to one job (P1); part 2, skipped-host evidence, new fixture cases and a wider candidate rule (R1 on all cases); checks (R4); live check again (R2). P1, R1, and R4 passed on `task/company-site-r2` (see notes.md). The live check is still open.
 
 ## Status
-`handed over` (2026-12-08, R2 fixes to the coding agent; see `handoff-r2.md`. First hand-over 2026-11-20: `handoff.md`)
+`ready for review` (2026-12-08, R2 code fixes on `task/company-site-r2`. P1, R1, and R4 passed. Rule R2 waits for the user after "Yes, apply it". First hand-over 2026-11-20: `handoff.md`)
