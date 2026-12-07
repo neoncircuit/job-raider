@@ -72,10 +72,11 @@ flowchart LR
 
 ## Acceptance Criteria
 - [x] Plan checked by the user, with K1 to K3 chosen (2026-11-20: "Approve, recommended": K1a on demand, K2a on by default with a Settings switch, K3a both levels labelled).
-- [ ] S1: red tests first, green; R1 measured.
-- [ ] S2 and S3: red tests first, green; R3 holds.
-- [ ] CI checks pass on a scratch clone (R4); applied after "Yes, apply it".
-- [ ] S4: live check by the user (R2) and docs; pushed after approval; CI passes; `tasks/todo.md` updated; folder archived.
+- [x] S1: red tests first, green; R1 measured (0 wrong links in 23 cases; exact 8 of 8; see notes.md).
+- [x] S2 and S3: red tests first, green; R3 holds (see notes.md).
+- [x] CI checks pass on a scratch clone (R4); applied after "Yes, apply it". (on `main`: 399729b and later).
+- [ ] S4: live check by the user (R2) and docs; pushed after approval; CI passes; `tasks/todo.md` updated; folder archived. Docs on `main` (e7ca710). Live check 2026-12-08: failed (0 wrong links; 0 links of 15; see notes.md).
+- [ ] R2 fixes (`handoff-r2.md`): part 1, the result belongs to one job (P1); part 2, skipped-host evidence, new fixture cases and a wider candidate rule (R1 on all cases); checks (R4); live check again (R2).
 
 ## Status
-`handed over` (2026-11-20, to the opencode agent; see `handoff.md`)
+`handed over` (2026-12-08, R2 fixes to the coding agent; see `handoff-r2.md`. First hand-over 2026-11-20: `handoff.md`)

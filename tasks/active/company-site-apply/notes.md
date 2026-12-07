@@ -73,3 +73,20 @@ Proof on a scratch clone with its own `.venv` and `node_modules`:
 - Full backend suite: 2563 passed, 1 warning.
 
 The live check (rule R2) is still open. This text is not on main. Wait for "Yes, apply it". Do not push. No code change.
+
+## S4 live check, rule R2 (2026-12-08)
+Run from the Jobs page on the dev servers (branch `task/letter-voice-format`, which has all of the company-site code from `main`). The saved shortlist (33 jobs) has only Company site jobs, so a live search was made: MyCareersFuture only, profile targets, fresh graduate on, 46 results. The finder ran on the top 15 jobs (and 3 more for diagnosis) through `GET /api/proxy/jobs/{id}/company-site`.
+
+| Measure | Result | Rule R2 |
+|---|---:|---|
+| Wrong-company links | 0 of 15 | 0: passed |
+| Exact or careers-page links | 0 of 15 | at least 8: failed |
+| Searches that failed | 0 of 15 | none |
+
+- Every result was "none" with the evidence "no verified page among 8 search results". The search worked (Tavily in the app).
+- 6 of the 15 jobs are posted by recruitment agencies. For these, "none" is the correct result.
+- For the other jobs, the finder fetched 0 or 1 page. It fetches a result only when the host is a known ATS host, or when the first label of the domain is the whole cleaned company name (`_is_company_domain`). Companies with an acronym or brand domain cannot match (for example a university at `nus.edu.sg`, a law firm at an acronym domain, a company that hires on a separate brand domain).
+- The result evidence does not say which hosts were skipped, so the cause for each job cannot be shown from the app. A scratch run of the search without the app's environment got "DuckDuckGo search blocked (HTTP 202)", so DuckDuckGo alone is not a working backup today.
+
+### Defect found: old result shown for the next job
+`CompanySiteAction` keeps the result in component state (`company-site-action.tsx`), and `job-detail.tsx` renders it without `key={job.id}`. After a search on one job, the next job shows the same result with no new request. When the first job has a link, the next job shows "Apply on company site" with the first company's URL: a wrong-company link. Seen live: job 2 showed job 1's "No company page was verified" message; the network log had no request for job 2.
