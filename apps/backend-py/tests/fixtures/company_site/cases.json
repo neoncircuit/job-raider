@@ -297,6 +297,98 @@
         "https://boards.greenhouse.io/acmerobotics/jobs/6660001": ["Operations Analyst - Acme Robotics", "Acme Robotics is hiring an Operations Analyst in Singapore to support our logistics partners in the lab."]
       },
       "expected": {"level": "none", "url": null}
+    },
+    {
+      "case_id": "cs-24",
+      "note": "exact posting on an acronym domain; the page names the full company",
+      "company": "Northbridge Institute of Technology",
+      "title": "Research Engineer",
+      "results": [
+        {"url": "https://careers.nbit.edu.sg/jobs/research-engineer", "title": "Research Engineer | Northbridge Institute of Technology"}
+      ],
+      "pages": {
+        "https://careers.nbit.edu.sg/jobs/research-engineer": ["Research Engineer | Northbridge Institute of Technology", "Northbridge Institute of Technology is hiring a Research Engineer in Singapore."]
+      },
+      "expected": {"level": "exact", "url": "https://careers.nbit.edu.sg/jobs/research-engineer"}
+    },
+    {
+      "case_id": "cs-25",
+      "note": "trap: an acronym domain of another company; the page does not name the full company",
+      "company": "Northbridge Institute of Technology",
+      "title": "Research Engineer",
+      "results": [
+        {"url": "https://www.nbit.com/careers", "title": "Careers | Northbit Industries"}
+      ],
+      "pages": {
+        "https://www.nbit.com/careers": ["Careers | Northbit Industries", "Northbit Industries builds workshop tools. See open roles in product and sales."]
+      },
+      "expected": {"level": "none", "url": null}
+    },
+    {
+      "case_id": "cs-26",
+      "note": "careers page on a separate brand domain used for hiring; the page names the full company",
+      "company": "Lumen Analytics",
+      "title": "Data Analyst",
+      "results": [
+        {"url": "https://www.lifeatlumen.com/careers", "title": "Careers at Lumen Analytics"}
+      ],
+      "pages": {
+        "https://www.lifeatlumen.com/careers": ["Careers at Lumen Analytics", "Lumen Analytics hires analysts and engineers. Browse open roles."]
+      },
+      "expected": {"level": "careers", "url": "https://www.lifeatlumen.com/careers"}
+    },
+    {
+      "case_id": "cs-27",
+      "note": "careers page on a domain that is the company first word; the page names the full company",
+      "company": "Harbourline Automotive Singapore",
+      "title": "Service Advisor",
+      "results": [
+        {"url": "https://www.harbourline.com/careers", "title": "Careers | Harbourline Automotive Singapore"}
+      ],
+      "pages": {
+        "https://www.harbourline.com/careers": ["Careers | Harbourline Automotive Singapore", "Harbourline Automotive Singapore careers. Open roles in the workshop and the showroom."]
+      },
+      "expected": {"level": "careers", "url": "https://www.harbourline.com/careers"}
+    },
+    {
+      "case_id": "cs-28",
+      "note": "trap: a first-word domain of another company; the page names Acme Robotics, not Acme Logistics",
+      "company": "Acme Logistics",
+      "title": "Operations Analyst",
+      "results": [
+        {"url": "https://www.acme.com/careers", "title": "Careers | Acme Robotics"}
+      ],
+      "pages": {
+        "https://www.acme.com/careers": ["Careers | Acme Robotics", "Acme Robotics builds robots for factories. Join the hardware team."]
+      },
+      "expected": {"level": "none", "url": null}
+    },
+    {
+      "case_id": "cs-29",
+      "note": "trap: a job-news page on an unknown domain; it names the company and the job title",
+      "company": "Lumen Analytics",
+      "title": "Data Analyst",
+      "results": [
+        {"url": "https://www.dailyhire.example/news/lumen-analytics-data-analyst", "title": "Data Analyst - Lumen Analytics"}
+      ],
+      "pages": {
+        "https://www.dailyhire.example/news/lumen-analytics-data-analyst": ["Data Analyst - Lumen Analytics", "Lumen Analytics is hiring a Data Analyst in Singapore, a jobs site reported."]
+      },
+      "expected": {"level": "none", "url": null}
+    },
+    {
+      "case_id": "cs-30",
+      "note": "trap: the listed company is a recruitment agency; results are the agency job list and portals",
+      "company": "Pinnacle Recruitment",
+      "title": "Data Analyst",
+      "results": [
+        {"url": "https://www.mycareersfuture.gov.sg/job/it/data-analyst-pinnacle", "title": "Data Analyst - Pinnacle Recruitment"},
+        {"url": "https://www.pinnaclerecruitment.com/open-roles", "title": "Open roles | Pinnacle Recruitment"}
+      ],
+      "pages": {
+        "https://www.pinnaclerecruitment.com/open-roles": ["Open roles | Pinnacle Recruitment", "Pinnacle Recruitment lists client roles. Data analyst roles are posted for client firms."]
+      },
+      "expected": {"level": "none", "url": null}
     }
   ]
 }
