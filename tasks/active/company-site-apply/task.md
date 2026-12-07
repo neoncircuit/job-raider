@@ -80,4 +80,4 @@ flowchart LR
 - [ ] R2b domain rule follow-up (`handoff-r2b.md`, review 2026-12-08: job-board hosts were accepted as company domains): new job-board fixture cases first; narrower first-word, brand and acronym matches with a page-title check; R1 on all cases; checks (R4).
 
 ## Status
-`ready for review` (2026-12-08, R2 code fixes on `task/company-site-r2`. P1, R1, and R4 passed. Rule R2 waits for the user after "Yes, apply it". First hand-over 2026-11-20: `handoff.md`)
+`handed over` (2026-12-08, R2b domain rule follow-up to the coding agent; see `handoff-r2b.md`. The R2 fixes on `task/company-site-r2` passed P1, R1, and R4; the review found job-board hosts accepted as company domains. Rule R2 waits for the user after "Yes, apply it". First hand-over 2026-11-20: `handoff.md`)
