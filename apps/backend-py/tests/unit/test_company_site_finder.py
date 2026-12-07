@@ -1,7 +1,7 @@
 """
 Unit tests for the company site finder (company-site-apply, step S1).
 
-Network-free: search and fetch are injected. The 20 labelled cases in
+Network-free: search and fetch are injected. The labelled cases in
 ``tests/fixtures/company_site/cases.json`` are the rule R1 measure. Labels were
 written before the finder code and must not be changed to fit the code.
 """

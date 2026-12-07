@@ -908,6 +908,8 @@ When the switch is off, **Find company site** does not search. Job detail shows 
 
 The search uses the company name from the job. It drops a trailing legal suffix, such as "Pte Ltd". It sends that name, the job title, and the word "careers" to DuckDuckGo. It does not send your profile, your CV, or other personal data.
 
+The app opens a result when the host is a known applicant tracking system, or when the host name relates to the company. A related host is the full company name, an acronym of the company words, the first word of the company, or a brand name that contains that first word. A page on an unknown site is not opened. A link is shown only when the opened page names every word of the company name.
+
 #### Application files
 
 Job detail shows **Application files** above the action row.
