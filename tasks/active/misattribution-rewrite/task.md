@@ -46,5 +46,53 @@ Out of scope: the misattribution check itself (no change to what it flags), the 
 - [x] Backend checks pass: black, ruff, mypy gate (0 new errors; never `--update`), full pytest.
 - [ ] The user generates one letter for a job after apply and checks the proofread panel.
 
+## Attempt 2 (2026-12-07)
+
+### Diagnosis (fixed before the plan)
+- Run: 130 first drafts (`qwen2.5:7b`, 2 samples, grounding fixture). 75 drafts (58%) had a misattribution. The current path (named critique, full rewrite, sentence repair) fixed 38 of 75 (50.7%).
+- Fixture review: 11 sampled flags were read with their paragraph. All 11 are real misattributions (for example "At Northstar Ledger, I developed a FastAPI service called Ledger Bridge", and the next sentences of that paragraph about the same project). The fixture does not need a change.
+- Findings by rule (112 findings): paragraph carry 53, employer in the same sentence 38, target company 18, intern word 3.
+- Findings that stay after the current path (54): paragraph carry 34, same sentence 14, intern word 3, target company 3.
+- The sentence repair ran on 42 letters and 59 sentences. It kept 8 replacements.
+- Root cause: the detector checks the paragraph. An employer named in one sentence applies to every later project sentence in the same blank-line paragraph. But every instruction says "sentence":
+  - writer rule 20 (and rule 19 of the classic rules): "Describe internship work and project work in separate sentences";
+  - the critique: "Write about <project> in its own sentence that names no employer";
+  - the repair prompt: "Do not name the employer in the rewritten sentence".
+  A carried sentence ("This project involved ...") names no employer, so a sentence-level fix cannot clear it.
+
+```mermaid
+flowchart TD
+    D[First draft, writer rule: own paragraph] --> V[Validator]
+    V --> M{Misattribution?}
+    M -- no --> K[Letter kept]
+    M -- yes --> R[Full rewrite, critique: own paragraph]
+    R --> V2[Validator]
+    V2 --> M2{Still there?}
+    M2 -- no --> K
+    M2 -- yes --> P[Paragraph repair: split each flagged paragraph into an employer paragraph and a project paragraph]
+    P --> C{Detector and hard-fail checks pass?}
+    C -- yes --> K
+    C -- no --> O[Keep the old paragraph, reject as today]
+```
+
+### Plan (fixed before code)
+| Part | Change |
+|---|---|
+| B1 | Writer rules (`cover_letter_writer.py`, rule 20 and classic rule 19): replace "Describe internship work and project work in separate sentences" with "Describe each project in its own paragraph. That paragraph names no employer, job, or internship, and it does not continue a paragraph about a job". |
+| B2 | Critique line (`build_grounding_rewrite_critique`): "<project> is the candidate's own project. It was not done at, during, or for <employer>. Move <project> to its own paragraph that names no employer, job, or internship, or remove it." |
+| B3 | Repair at paragraph level (`misattribution_repair.py`): group findings by blank-line paragraph. One LLM call for each flagged paragraph (temperature 0.2). The model returns two blocks, `WORK:` (the paragraph without any project) and `PROJECT:` (the project text as the candidate's own work, with no employer, job, or internship word). The letter gets the two blocks as two paragraphs in place of the old one. Keep the change only when the detector finds no misattribution in the two new paragraphs and the whole letter has no new hard-fail issue. Otherwise keep the old paragraph. Keep the public function name and the result fields (`sentences` becomes the count of flagged sentences in the paragraphs; add `paragraphs`). |
+| B4 | `cover_letter_service.py`: no flow change. `details["misattribution_repair"]` gets `paragraphs`. |
+| B5 | CHANGELOG line under Unreleased. |
+
+Out of scope: the detector itself (no change to what it flags), the overclaim check, the demo seed.
+
+### Acceptance Criteria (Attempt 2)
+- [ ] Red tests first, made-up names only: the writer rules and the critique say "paragraph"; the repair splits one flagged paragraph into a work paragraph and a project paragraph; a carried sentence ("This project ...") is fixed by the split; a project block that still names the employer is not used and the old paragraph stays; a reply in the wrong format leaves the letter unchanged; a split that adds a hard-fail issue is not used.
+- [ ] Grounding suites (both datasets) give the same numbers before and after (the detector does not change).
+- [ ] Measure with a new scratch script, one run for each arm on the same 65 pairs, 2 samples (130 drafts): arm A is `main` (current rules and sentence repair), arm B is this branch. Report for each arm: drafts with a misattribution, misattributed drafts fixed by the end of the path, letters with a new hard-fail issue (computed with `HARD_FAIL_ISSUES` itself), and final letters with any misattribution out of 130.
+- [ ] Rule fixed before the run, for arm B: (1) at least 70% of the misattributed drafts are fixed by the end of the path; (2) new hard-fail issues in no more than 10% of them; (3) drafts with any other hard-fail issue (not misattribution) are no more than arm A plus 5 percentage points, so the writer rule does not make drafts worse. If a rule fails, report the numbers and stop; do not tune after the run.
+- [ ] Backend checks pass: black, ruff, mypy gate (0 new errors; never `--update`), full pytest.
+- [ ] The user generates one letter for a job after apply and checks the proofread panel.
+
 ## Status
-`ready`
+`ready` (Attempt 2 planned 2026-12-07; waits for the user's approval before code)

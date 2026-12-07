@@ -15,5 +15,11 @@
 - The user approved the merge as a partial improvement. The task stays open.
 - Some fixture flags are hard to judge, because project and employer texts overlap (for example, a FastAPI project and an employer that also built FastAPI services). Review the fixture before a new attempt.
 
+## Attempt 2 diagnosis (2026-12-07)
+- Scratch script `~/scratch/misattribution/diag_misattribution.py` saved each flagged draft, its findings with the rule kind, the rewrite, the repair counts and the final text (`~/scratch/misattribution/diag/rows.jsonl`, about 430 KB).
+- Run it with `python -P`: an old scratch file `inspect.py` in that folder hides the standard `inspect` module.
+- The numbers and the root cause are in `task.md`, section Attempt 2.
+- During the run, `wsl.exe` calls timed out for some minutes while Ollama and the run were loaded. Files stayed readable through the network share.
+
 ## Blockers / Questions
 - None.
