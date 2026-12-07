@@ -44,19 +44,19 @@ flowchart TD
 Out of scope: the misattribution check and repair, the stock-phrase polish, the letter structure rules other than the labels.
 
 ## Acceptance Criteria
-- [ ] Red tests first, made-up names only:
+- [x] Red tests first, made-up names only (result: the backend file failed at collection, the new frontend test failed, 2026-12-07):
   - `remove_section_labels` removes "**Concrete Hook:**", "**Experience Paragraph 1:**", "# Hook" and "Call to Action:" lines, and removes `**` around words in a sentence;
   - it keeps "Dear Hiring Manager,", "Sincerely,", the name line, and a sentence that contains a colon ("I used three tools: Python, Docker and FastAPI.");
   - the validator gives `THIRD_PERSON_VOICE` for "Alex Example has built three services." and for "The candidate built three services.";
   - the validator does not give it for "My name is Alex Example." or for the name in the sign-off;
   - `THIRD_PERSON_VOICE` is in `HARD_FAIL_ISSUES`, and the critique has the first-person line;
   - both writer rule sets contain the first-person and no-labels rule.
-- [ ] Run the new tests and see them fail before the change.
-- [ ] Grounding suites (both datasets): report the numbers before and after. Fixed rule: `micro.recall` must not drop, and `clean_false_positive_rate` must not rise on either dataset.
-- [ ] Measure with a scratch script, one run for each arm on the 65 grounding pairs, 2 samples (130 drafts): arm A is `main`, arm B is this branch. The script follows the service path: a grounding rewrite when the draft has any hard-fail issue, then the misattribution repair when the misattribution is still there. Report for each arm: drafts in the third person, final letters in the third person, final letters with a label line or `**`, drafts with any other hard-fail issue (not `THIRD_PERSON_VOICE`), and final letters with any hard-fail issue.
-- [ ] Rule fixed before the run, for arm B: (1) final letters in the third person: no more than 4 of 130; (2) final letters with a label line or `**`: 0; (3) drafts with any other hard-fail issue: no more than arm A plus 5 percentage points; (4) final letters with any hard-fail issue: no more than arm A. If a rule fails, report the numbers and stop; do not tune after the run.
-- [ ] Backend checks pass: black, ruff, mypy gate (0 new errors; never `--update`), full pytest. Frontend checks pass for C5: lint, type check, unit tests.
+- [x] Run the new tests and see them fail before the change.
+- [x] Grounding suites (both datasets): report the numbers before and after. Fixed rule: `micro.recall` must not drop, and `clean_false_positive_rate` must not rise on either dataset. Result: equal, all metrics, both datasets.
+- [x] Measure with a scratch script, one run for each arm on the 65 grounding pairs, 2 samples (130 drafts): arm A is `main`, arm B is this branch. The script follows the service path: a grounding rewrite when the draft has any hard-fail issue, then the misattribution repair when the misattribution is still there. Report for each arm: drafts in the third person, final letters in the third person, final letters with a label line or `**`, drafts with any other hard-fail issue (not `THIRD_PERSON_VOICE`), and final letters with any hard-fail issue. Result: see notes.md, Results.
+- [ ] Rule fixed before the run, for arm B: (1) final letters in the third person: no more than 4 of 130; (2) final letters with a label line or `**`: 0; (3) drafts with any other hard-fail issue: no more than arm A plus 5 percentage points; (4) final letters with any hard-fail issue: no more than arm A. If a rule fails, report the numbers and stop; do not tune after the run. Result: failed. (1) passed: 3 of 130. (2) passed: 0. (3) passed: 93 of 130 in both arms. (4) failed: 22 final letters against 15 for arm A.
+- [x] Backend checks pass: black, ruff, mypy gate (0 new errors; never `--update`), full pytest. Frontend checks pass for C5: lint, type check, unit tests. Result: black, ruff, mypy gate (177 known, 0 new), pytest 2817 passed; frontend lint (0 errors, 1 old warning in public/mockServiceWorker.js), format, type check, 464 unit tests passed.
 - [ ] The user generates one letter and pastes the "Copy results" output; the letter is in the first person and has no labels.
 
 ## Status
-`ready` (planned 2026-12-07; waits for the user's approval before code)
+`blocked` (rule 4 failed on 2026-12-07; the user decides the next step)
