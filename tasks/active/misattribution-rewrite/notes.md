@@ -23,3 +23,16 @@
 
 ## Blockers / Questions
 - None.
+
+## Attempt 2 results (2026-12-07)
+Branch `task/misattribution-paragraph`. Scratch files: `~/scratch/misattribution/tool/measure2.py`, output in `~/scratch/misattribution/a2/`.
+
+| Arm | Misattributed drafts | Fixed | New hard-fail letters | Final letters misattributed | Drafts with another hard-fail issue |
+|---|---:|---:|---:|---:|---:|
+| A (`main`) | 73 | 39 (53.4%) | 3 (4.1%) | 34 of 130 | 40 of 130 (30.8%) |
+| B (branch) | 71 | 60 (84.5%) | 3 (4.2%) | 11 of 130 | 50 of 130 (38.5%) |
+
+- Rule 1 (at least 70% fixed): passed. Rule 2 (no more than 10% new hard-fail): passed. Rule 3 (another hard-fail issue no more than arm A plus 5 points, limit 35.8%): failed.
+- Other hard-fail issues in drafts, arm A then arm B: unsupported overclaim 27 and 27, analogical claim 17 and 24, fabricated experience 1 and 4, inflated duration 1 and 2. Average draft length 232 and 236 words, 5.9 paragraphs in both.
+- The share of misattributed drafts did not drop (73 and 71). So the writer rule (B1) had no measured effect on misattribution in drafts. B1 is the only part that changes the draft. The repair (B2 and B3) made the fix share rise.
+- The difference of 10 drafts is about 1.3 standard deviations for two runs of 130 drafts, so it can be noise. The rule was fixed before the run, so it counts as a failure. No tuning was done after the run.
