@@ -1,0 +1,62 @@
+# Task: Letter Voice and Format
+
+## Goal
+Every cover letter speaks in the first person ("I", "my") and has no section labels or markdown. Today some letters speak about the candidate by name ("Alex Example has built ..."), and some letters copy the prompt structure as labels ("**Concrete Hook:**").
+
+## Constraints & Context
+- Branch: `task/letter-voice-format` in the main checkout. Do not make a clone or a worktree. Do not make a new `.venv` or `node_modules`.
+- Live letters (2026-12-07), described without the user's data:
+  - Letter 1 spoke about the candidate in the third person in every paragraph and ended "I encourage you to consider <name>'s application". It had no greeting.
+  - Letter 2 (same job, generated again) started with the line "**Concrete Hook:**", and had "**Experience Paragraph 1:**" to "**Call to Action:**" as paragraph labels.
+- Measured in saved drafts from the 2026-12-07 misattribution runs (made-up fixture profiles, `qwen2.5:7b`, 130 drafts for each run):
+  - drafts that name the candidate in the body (third person): 20 of 130 and 23 of 130 (15% to 18%);
+  - drafts with `**` markdown: 5 and 3; drafts with a label line: 0 and 0.
+- Code facts:
+  - The writer rules (`_COVER_LETTER_RULES` and `_CLASSIC_COVER_LETTER_RULES` in `cover_letter_writer.py`) call the writer's subject "the candidate" and do not say "first person". Modern rule 17 lists the structure as "(1) concrete resume hook ... (2-3) evidence paragraph ... (final) brief CTA". No rule forbids labels or markdown.
+  - The rewrite uses the same system rules (`_system_prompt_for_style`).
+  - The writer already runs one deterministic cleanup on its output: `remove_em_dashes` (`stock_phrase_polish.py`), at three call sites in `cover_letter_writer.py`.
+  - The validator has no check for voice or labels. `HARD_FAIL_ISSUES` (`cover_letter_validator.py`) decides when the grounding rewrite runs.
+- Use made-up names only in tests and fixtures. Do not use the user's real CV text, names, employers or projects.
+- Docstrings with description, arguments and returns on all new functions. Documentation in ASD-STE100 Simplified Technical English, no emojis.
+
+## Plan
+
+```mermaid
+flowchart TD
+    W[Writer or rewrite output] --> L[remove_section_labels: drop label lines and markdown]
+    L --> E[remove_em_dashes, as today]
+    E --> V[Validator]
+    V --> T{Candidate named in the body?}
+    T -- yes --> H[THIRD_PERSON_VOICE: hard fail]
+    H --> R[Grounding rewrite with a first-person critique line]
+    T -- no --> K[Other checks, as today]
+```
+
+| Step | Change |
+|---|---|
+| C1 | Writer rules (both rule sets): add a rule: "Write in the first person as the candidate: use I, me, and my. Never write about the candidate by name or as he, she, or they. Do not write section labels, headings, markdown such as ** or #, or bullet points. Do not label the paragraphs." |
+| C2 | New function `remove_section_labels(text)` (next to `remove_em_dashes`): remove each line that is only a label (a bold label such as `**Concrete Hook:**`, a markdown heading such as `# Hook`, or a line of at most 5 words that ends with a colon), then remove `**` and `__` markers that are left. Keep the greeting ("Dear Hiring Manager,") and the sign-off. Run it at the three call sites before `remove_em_dashes`. |
+| C3 | New issue `THIRD_PERSON_VOICE` in the validator, in `HARD_FAIL_ISSUES`. The letter body (the text before the sign-off line, such as "Sincerely," or "Best regards,") contains the candidate's first name or full name, or the words "the candidate". "My name is <name>" does not count. Details: `third_person_sentences` (the sentences that matched). |
+| C4 | Critique line in `build_grounding_rewrite_critique` for `THIRD_PERSON_VOICE`: "Write the whole letter in the first person (I, me, my). Do not write about <first name> by name or as he, she, or they." |
+| C5 | The proofread panel shows the new issue with a readable label (`proofread-labels.ts`), and the copied report includes it. |
+| C6 | CHANGELOG line under Unreleased. |
+
+Out of scope: the misattribution check and repair, the stock-phrase polish, the letter structure rules other than the labels.
+
+## Acceptance Criteria
+- [ ] Red tests first, made-up names only:
+  - `remove_section_labels` removes "**Concrete Hook:**", "**Experience Paragraph 1:**", "# Hook" and "Call to Action:" lines, and removes `**` around words in a sentence;
+  - it keeps "Dear Hiring Manager,", "Sincerely,", the name line, and a sentence that contains a colon ("I used three tools: Python, Docker and FastAPI.");
+  - the validator gives `THIRD_PERSON_VOICE` for "Alex Example has built three services." and for "The candidate built three services.";
+  - the validator does not give it for "My name is Alex Example." or for the name in the sign-off;
+  - `THIRD_PERSON_VOICE` is in `HARD_FAIL_ISSUES`, and the critique has the first-person line;
+  - both writer rule sets contain the first-person and no-labels rule.
+- [ ] Run the new tests and see them fail before the change.
+- [ ] Grounding suites (both datasets): report the numbers before and after. Fixed rule: `micro.recall` must not drop, and `clean_false_positive_rate` must not rise on either dataset.
+- [ ] Measure with a scratch script, one run for each arm on the 65 grounding pairs, 2 samples (130 drafts): arm A is `main`, arm B is this branch. The script follows the service path: a grounding rewrite when the draft has any hard-fail issue, then the misattribution repair when the misattribution is still there. Report for each arm: drafts in the third person, final letters in the third person, final letters with a label line or `**`, drafts with any other hard-fail issue (not `THIRD_PERSON_VOICE`), and final letters with any hard-fail issue.
+- [ ] Rule fixed before the run, for arm B: (1) final letters in the third person: no more than 4 of 130; (2) final letters with a label line or `**`: 0; (3) drafts with any other hard-fail issue: no more than arm A plus 5 percentage points; (4) final letters with any hard-fail issue: no more than arm A. If a rule fails, report the numbers and stop; do not tune after the run.
+- [ ] Backend checks pass: black, ruff, mypy gate (0 new errors; never `--update`), full pytest. Frontend checks pass for C5: lint, type check, unit tests.
+- [ ] The user generates one letter and pastes the "Copy results" output; the letter is in the first person and has no labels.
+
+## Status
+`ready` (planned 2026-12-07; waits for the user's approval before code)
