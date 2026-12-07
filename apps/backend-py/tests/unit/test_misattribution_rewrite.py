@@ -1,4 +1,4 @@
-"""Red tests for checked project-employer misattribution repair."""
+"""Tests for checked project-employer misattribution repair at paragraph level."""
 
 from __future__ import annotations
 
@@ -13,7 +13,14 @@ from src.generation.cover_letter_validator import (
     CoverLetterValidationResult,
     build_grounding_rewrite_critique,
 )
-from src.generation.misattribution_repair import repair_misattributed_sentences
+from src.generation.cover_letter_writer import (
+    _CLASSIC_COVER_LETTER_RULES,
+    _COVER_LETTER_RULES,
+)
+from src.generation.misattribution_repair import (
+    MisattributionRepairResult,
+    repair_misattributed_sentences,
+)
 from src.generation.selector import SelectionOutput
 from src.models.job_listing import JobListing, JobSource
 from src.models.user_profile import (
@@ -23,9 +30,27 @@ from src.models.user_profile import (
     WorkExperience,
 )
 
+WORK_PARAGRAPH = (
+    "At Acme Securities, I built internal APIs. "
+    "I also built Project Atlas, a housing search tool. "
+    "This project helped residents find housing."
+)
+LETTER = (
+    "Dear Hiring Manager,\n\n"
+    "I am applying for the Software Engineer role at Acme Securities.\n\n"
+    f"{WORK_PARAGRAPH}\n\n"
+    "I would welcome a conversation.\n\n"
+    "Sincerely,\nAlex Example"
+)
+
 
 def make_profile() -> UserProfile:
-    """Create a synthetic profile with Acme and two made-up projects."""
+    """
+    Create a synthetic profile with one employer and two made-up projects.
+
+    Returns:
+        A profile with Acme Securities, Project Atlas and Project Beacon.
+    """
     return UserProfile(
         name="Alex Example",
         contact=ContactInfo(email="alex@example.com", location="Singapore"),
@@ -54,7 +79,12 @@ def make_profile() -> UserProfile:
 
 
 def make_job() -> JobListing:
-    """Create a synthetic target job."""
+    """
+    Create a synthetic target job.
+
+    Returns:
+        A job listing at Acme Securities.
+    """
     return JobListing(
         title="Software Engineer",
         company="Acme Securities",
@@ -65,7 +95,12 @@ def make_job() -> JobListing:
 
 
 def make_selection() -> SelectionOutput:
-    """Create a synthetic selection result."""
+    """
+    Create a synthetic selection result.
+
+    Returns:
+        A selection that picks Project Atlas.
+    """
     return SelectionOutput(
         selected_projects=[{"name": "Project Atlas", "reason": "Personal project"}],
         keywords_to_emphasize=["Python"],
@@ -76,7 +111,15 @@ def make_selection() -> SelectionOutput:
 
 
 def make_validation(sentence: str) -> CoverLetterValidationResult:
-    """Create a synthetic hard-fail validation result."""
+    """
+    Create a synthetic hard-fail validation result.
+
+    Args:
+        sentence: The misattributed sentence of the finding.
+
+    Returns:
+        A validation result with one misattribution finding.
+    """
     finding = {
         "sentence": sentence,
         "project": "Project Atlas",
@@ -93,6 +136,30 @@ def make_validation(sentence: str) -> CoverLetterValidationResult:
         tone_score=100,
         recommendation="reject",
         details={"project_employer_misattribution": [finding]},
+    )
+
+
+def repair_with_reply(reply: str) -> MisattributionRepairResult:
+    """
+    Run the paragraph repair on LETTER with one stubbed model reply.
+
+    Args:
+        reply: Raw text that the stubbed router returns.
+
+    Returns:
+        The repair result.
+    """
+    router = Mock()
+    router.generate.return_value = Mock(content=reply)
+    findings = flag_project_employer_misattribution(LETTER, make_profile(), make_job())
+    assert findings, "the test letter must start with a misattribution"
+    return repair_misattributed_sentences(
+        router=router,
+        content=LETTER,
+        findings=findings,
+        profile=make_profile(),
+        job=make_job(),
+        model="qwen2.5:7b",
     )
 
 
@@ -117,117 +184,101 @@ def test_critique_names_project_and_employer() -> None:
     assert "Acme Securities" in critique
 
 
-def test_sentence_repair_replaces_only_flagged_sentence() -> None:
-    """The repair function changes only the flagged misattributed sentence."""
-    router = Mock()
-    router.generate.return_value = Mock(
-        content="1. I built Project Atlas outside my work at Acme Securities.",
-    )
-    letter = (
-        "I am excited about Acme Securities. "
-        "During my internship at Acme Securities, I built Project Atlas. "
-        "I would welcome a discussion."
+def test_writer_rules_ask_for_a_separate_project_paragraph() -> None:
+    """Both writer rule sets ask for a project paragraph, not a sentence."""
+    for rules in (_COVER_LETTER_RULES, _CLASSIC_COVER_LETTER_RULES):
+        assert "own paragraph" in rules
+        assert "separate sentences" not in rules
+
+
+def test_critique_asks_for_a_separate_project_paragraph() -> None:
+    """The critique tells the rewrite to move the project to its own paragraph."""
+    validation = make_validation(
+        "During my internship at Acme Securities, I built Project Atlas."
     )
 
-    repaired = repair_misattributed_sentences(
-        router=router,
-        content=letter,
-        findings=[
-            make_validation("").details["project_employer_misattribution"][0]
-            | {
-                "sentence": "During my internship at Acme Securities, I built Project Atlas."
-            }
-        ],
-        profile=make_profile(),
-        job=make_job(),
-        model="qwen2.5:7b",
+    critique = build_grounding_rewrite_critique(validation)
+
+    assert "own paragraph" in critique
+    assert "own sentence" not in critique
+
+
+def test_paragraph_repair_splits_work_and_project() -> None:
+    """A flagged paragraph becomes a work paragraph and a project paragraph."""
+    result = repair_with_reply(
+        "WORK: At Acme Securities, I built internal APIs.\n"
+        "PROJECT: I built Project Atlas, a personal housing search tool that "
+        "helped residents find housing."
     )
 
+    assert result.paragraphs == 1
+    assert result.sentences >= 2
+    assert result.fixed == result.sentences
     assert (
-        "I built Project Atlas outside my work at Acme Securities." in repaired.content
+        "At Acme Securities, I built internal APIs.\n\nI built Project Atlas"
+        in result.content
     )
-    assert "I am excited about Acme Securities." in repaired.content
-
-
-def test_repaired_sentence_that_still_misattributess_not_used() -> None:
-    """A replacement that still places the project at the employer is kept out."""
-    router = Mock()
-    router.generate.return_value = Mock(
-        content="1. At Acme Securities, I built Project Atlas.",
-    )
-    old = "During my internship at Acme Securities, I built Project Atlas."
-
-    repaired = repair_misattributed_sentences(
-        router=router,
-        content=old,
-        findings=[make_validation(old).details["project_employer_misattribution"][0]],
-        profile=make_profile(),
-        job=make_job(),
-        model="qwen2.5:7b",
+    assert WORK_PARAGRAPH not in result.content
+    assert not flag_project_employer_misattribution(
+        result.content, make_profile(), make_job()
     )
 
-    assert repaired.content == old
 
-
-def test_two_flagged_sentences_both_get_fixed() -> None:
-    """One replacement per sentence is accepted as findings fall, not as all-at-once."""
-    router = Mock()
-    router.generate.return_value = Mock(
-        content=(
-            "1. I built Project Atlas outside my work.\n"
-            "2. I built Project Beacon outside my work."
-        ),
-    )
-    old_atlas = "During my internship at Acme Securities, I built Project Atlas."
-    old_beacon = "At Acme Securities, I built Project Beacon."
-    letter = f"{old_atlas} {old_beacon}"
-    findings = [
-        {
-            "sentence": old_atlas,
-            "project": "Project Atlas",
-            "employer": "Acme Securities",
-            "reason": "Project Atlas is placed with Acme Securities.",
-        },
-        {
-            "sentence": old_beacon,
-            "project": "Project Beacon",
-            "employer": "Acme Securities",
-            "reason": "Project Beacon is placed with Acme Securities.",
-        },
-    ]
-
-    repaired = repair_misattributed_sentences(
-        router=router,
-        content=letter,
-        findings=findings,
-        profile=make_profile(),
-        job=make_job(),
-        model="qwen2.5:7b",
+def test_paragraph_repair_keeps_the_rest_of_the_letter() -> None:
+    """Paragraphs without a finding stay as they are."""
+    result = repair_with_reply(
+        "WORK: At Acme Securities, I built internal APIs.\n"
+        "PROJECT: I built Project Atlas, a personal housing search tool."
     )
 
-    assert repaired.fixed == 2
-    assert "I built Project Atlas outside my work." in repaired.content
-    assert "I built Project Beacon outside my work." in repaired.content
-
-
-def test_replacement_with_new_fabricated_technology_is_rejected() -> None:
-    """A replacement that adds a profile-unsupported technology is kept out."""
-    router = Mock()
-    router.generate.return_value = Mock(
-        content="1. I built Project Atlas with TensorFlow outside my work.",
+    assert result.content.startswith(
+        "Dear Hiring Manager,\n\n"
+        "I am applying for the Software Engineer role at Acme Securities.\n\n"
     )
-    old = "During my internship at Acme Securities, I built Project Atlas."
-
-    repaired = repair_misattributed_sentences(
-        router=router,
-        content=old,
-        findings=[make_validation(old).details["project_employer_misattribution"][0]],
-        profile=make_profile(),
-        job=make_job(),
-        model="qwen2.5:7b",
+    assert result.content.endswith(
+        "I would welcome a conversation.\n\nSincerely,\nAlex Example"
     )
 
-    assert repaired.content == old
+
+def test_work_none_leaves_only_the_project_paragraph() -> None:
+    """WORK: NONE drops the work part and keeps the project paragraph."""
+    result = repair_with_reply(
+        "WORK: NONE\nPROJECT: I built Project Atlas, a personal housing search tool."
+    )
+
+    assert result.fixed >= 2
+    assert "At Acme Securities, I built internal APIs." not in result.content
+    assert "I built Project Atlas, a personal housing search tool." in result.content
+
+
+def test_project_block_that_names_the_employer_is_not_used() -> None:
+    """A project paragraph that still names the employer keeps the old paragraph."""
+    result = repair_with_reply(
+        "WORK: At Acme Securities, I built internal APIs.\n"
+        "PROJECT: I built Project Atlas. Acme Securities staff used it."
+    )
+
+    assert result.content == LETTER
+    assert result.fixed == 0
+
+
+def test_reply_in_the_wrong_format_leaves_the_letter_unchanged() -> None:
+    """A reply without the WORK and PROJECT blocks changes nothing."""
+    result = repair_with_reply("Sure, here is a better paragraph about Atlas.")
+
+    assert result.content == LETTER
+    assert result.applied is True
+    assert result.fixed == 0
+
+
+def test_split_that_adds_a_hard_fail_issue_is_not_used() -> None:
+    """A project paragraph with an unsupported technology keeps the old paragraph."""
+    result = repair_with_reply(
+        "WORK: At Acme Securities, I built internal APIs.\n"
+        "PROJECT: I built Project Atlas with TensorFlow."
+    )
+
+    assert result.content == LETTER
 
 
 def test_repair_runs_only_after_misattribution_survives_full_rewrite() -> None:
