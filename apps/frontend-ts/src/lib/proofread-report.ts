@@ -122,6 +122,14 @@ export function formatProofreadReport(
     }
   }
 
+  const thirdPerson = Array.isArray(details.third_person_sentences)
+    ? (details.third_person_sentences as string[])
+    : [];
+  if (thirdPerson.length > 0) {
+    lines.push("", "Third-person sentences:");
+    for (const sentence of thirdPerson) lines.push(`- ${sentence}`);
+  }
+
   const groundingPenalty = details.grounding_penalty as
     | {
         capped_penalty?: number;

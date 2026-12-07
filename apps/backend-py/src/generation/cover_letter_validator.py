@@ -42,6 +42,7 @@ from .cover_letter_instructions import (
 )
 from .cover_letter_writer import GeneratedCoverLetter
 from .generic_phrasing import GROUP_CLOSING, GROUP_OPENING, find_generic_phrases
+from .letter_voice import flag_third_person_sentences
 from .selector import SelectionOutput
 
 
@@ -70,6 +71,7 @@ class CoverLetterIssue(str, Enum):
     INCONSISTENT_METRIC = "inconsistent_metric"
     ANALOGICAL_CLAIM = "analogical_claim"
     UNFILLED_PLACEHOLDER = "unfilled_placeholder"
+    THIRD_PERSON_VOICE = "third_person_voice"
     INSTRUCTION_LENGTH_MISMATCH = "instruction_length_mismatch"
     MISSING_REQUIRED_INCLUSION = "missing_required_inclusion"
 
@@ -94,6 +96,9 @@ HARD_FAIL_ISSUES: frozenset[CoverLetterIssue] = frozenset(
         # a false claim, so it triggers the grounding rewrite.
         CoverLetterIssue.PROJECT_EMPLOYER_MISATTRIBUTION,
         CoverLetterIssue.UNSUPPORTED_OVERCLAIM,
+        # A letter about the candidate by name is not a cover letter, so it
+        # triggers the grounding rewrite.
+        CoverLetterIssue.THIRD_PERSON_VOICE,
     }
 )
 
@@ -215,6 +220,12 @@ def build_grounding_rewrite_critique(
         lines.append(
             "Replace these placeholders with the real names as plain text, "
             "with no square brackets: " + ", ".join(str(item) for item in placeholders)
+        )
+    if details.get("third_person_sentences"):
+        first_name = str(details.get("candidate_first_name") or "the candidate")
+        lines.append(
+            "Write the whole letter in the first person (I, me, my). Do not write "
+            f"about {first_name} by name or as he, she, or they."
         )
     return "\n".join(lines)
 
@@ -517,6 +528,11 @@ class CoverLetterValidator:
         )
         if project_employer_misattribution:
             grounding_issues.append(CoverLetterIssue.PROJECT_EMPLOYER_MISATTRIBUTION)
+        third_person_sentences = flag_third_person_sentences(
+            content, str(getattr(profile, "name", "") or "")
+        )
+        if third_person_sentences:
+            grounding_issues.append(CoverLetterIssue.THIRD_PERSON_VOICE)
         issues.extend(grounding_issues)
 
         instruction_issues, instructions_context = self._check_instructions(
@@ -597,6 +613,10 @@ class CoverLetterValidator:
             "analogical_claims": analogical_claims,
             "unfilled_placeholders": unfilled_placeholders,
             "project_employer_misattribution": project_employer_misattribution,
+            "third_person_sentences": third_person_sentences,
+            "candidate_first_name": str(getattr(profile, "name", "") or "")
+            .strip()
+            .split(" ")[0],
             "grounding_penalty": grounding_penalty_breakdown,
             "instructions_context": instructions_context,
         }
