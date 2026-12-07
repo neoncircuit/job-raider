@@ -18,7 +18,10 @@ from src.generation.cover_letter_writer import (
     _COVER_LETTER_RULES,
     GeneratedCoverLetter,
 )
-from src.generation.letter_voice import remove_section_labels
+from src.generation.letter_voice import (
+    flag_third_person_sentences,
+    remove_section_labels,
+)
 from src.generation.selector import SelectionOutput
 from src.models.job_listing import JobListing, JobSource
 from src.models.user_profile import ContactInfo, UserProfile, WorkExperience
@@ -195,6 +198,58 @@ def test_my_name_is_and_sign_off_do_not_give_the_issue() -> None:
 
     assert CoverLetterIssue.THIRD_PERSON_VOICE not in result.issues
     assert result.details["third_person_sentences"] == []
+
+
+CLOSING_NO_SIGN_OFF = (
+    "Dear Hiring Manager,\n\n"
+    "I built three internal services with Python.\n\n"
+    "Thank you for considering my application."
+)
+
+
+@pytest.mark.parametrize(
+    "signature",
+    [
+        "\n\nAlex Example\nalex.example@example.com",
+        "\nAlex Example\nEmail: alex.example@example.com",
+        "\n\nAlex Example",
+    ],
+)
+def test_name_and_contact_lines_without_sign_off_are_not_flagged(
+    signature: str,
+) -> None:
+    """A closing name line and contact lines are not body sentences."""
+    text = CLOSING_NO_SIGN_OFF + signature
+
+    assert flag_third_person_sentences(text, "Alex Example") == []
+
+
+@pytest.mark.parametrize(
+    "sentence",
+    [
+        "I am Alex Example with a background in data.",
+        "I'm Alex Example.",
+    ],
+)
+def test_i_am_name_is_first_person(sentence: str) -> None:
+    """'I am <name>' introduces the writer in the first person."""
+    text = f"Dear Hiring Manager,\n\n{sentence} {BODY}\n\nSincerely,\nAlex Example"
+
+    assert flag_third_person_sentences(text, "Alex Example") == []
+
+
+def test_third_person_body_before_name_closing_is_still_flagged() -> None:
+    """A third-person sentence before a closing name line is still found."""
+    text = (
+        "Dear Hiring Manager,\n\n"
+        "Alex looks forward to the interview.\n\n"
+        "Alex Example\nalex.example@example.com"
+    )
+
+    found = flag_third_person_sentences(text, "Alex Example")
+
+    assert len(found) == 1
+    assert "Alex looks forward to the interview." in found[0]
 
 
 def test_third_person_voice_is_a_hard_fail() -> None:
