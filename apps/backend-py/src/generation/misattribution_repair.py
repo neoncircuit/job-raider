@@ -1,71 +1,184 @@
-"""Checked repair for project-employer misattribution sentences."""
+"""Checked repair for project-employer misattribution, one paragraph at a time.
+
+The misattribution check reads a whole paragraph: an employer named in one
+sentence applies to every later project sentence of the same paragraph. So
+the repair splits each flagged paragraph into a work paragraph and a project
+paragraph, and keeps the split only when the checks pass.
+"""
 
 from __future__ import annotations
 
 import re
 import time
 from dataclasses import dataclass
-from typing import Any, Dict, List, Optional, Sequence
+from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
 
 from ..llm.base import Message, MessageType
 from ..llm.router import TaskType
 from .cover_letter_grounding import flag_project_employer_misattribution
-from .cover_letter_validator import HARD_FAIL_ISSUES, CoverLetterValidator
+from .cover_letter_validator import (
+    HARD_FAIL_ISSUES,
+    CoverLetterIssue,
+    CoverLetterValidator,
+)
 
 REPAIR_TEMPERATURE = 0.2
 REPAIR_MAX_TOKENS = 600
-ANSWER_LINE = re.compile(r"^\s*(\d+)\s*[.)]\s*(.+?)\s*$")
+PARAGRAPH_BREAK = "\n\n"
+_PARAGRAPH_SPLIT_RE = re.compile(r"(\n\s*\n)")
+_BLOCK_RE = re.compile(r"^\s*\**\s*(WORK|PROJECT)\s*\**\s*:\s*", re.IGNORECASE | re.M)
+_EMPTY_BLOCK_VALUES = {"", "none", "n/a", "-"}
+_INTERN_WORD_RE = re.compile(r"\binterns?(hips?)?\b", re.IGNORECASE)
 
 
 @dataclass(frozen=True)
 class MisattributionRepairResult:
-    """The result of one misattribution sentence repair."""
+    """
+    The result of one misattribution repair.
+
+    Attributes:
+        content: The letter after the repair (the old letter when nothing passed).
+        applied: True when the repair ran on at least one finding.
+        sentences: Flagged sentences that the repair worked on.
+        fixed: Flagged sentences in the paragraphs whose split was kept.
+        ms: Time of the repair in milliseconds.
+        paragraphs: Flagged paragraphs that the repair worked on.
+    """
 
     content: str
     applied: bool
     sentences: int
     fixed: int
     ms: float
+    paragraphs: int = 0
+
+
+def _normalize(text: str) -> str:
+    """
+    Collapse white space and lower the case for text comparison.
+
+    Args:
+        text: Any text.
+
+    Returns:
+        The text in lower case with single spaces.
+    """
+    return " ".join((text or "").split()).lower()
+
+
+def _unique_findings(findings: Sequence[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """
+    Remove findings with an empty or repeated sentence.
+
+    Args:
+        findings: Misattribution findings.
+
+    Returns:
+        The findings in input order, one for each sentence.
+    """
+    unique: List[Dict[str, Any]] = []
+    seen: Set[str] = set()
+    for finding in findings:
+        key = _normalize(str(finding.get("sentence") or ""))
+        if key and key not in seen:
+            seen.add(key)
+            unique.append(finding)
+    return unique
+
+
+def _group_by_paragraph(
+    parts: Sequence[str], findings: Sequence[Dict[str, Any]]
+) -> Dict[int, List[Dict[str, Any]]]:
+    """
+    Find the paragraph of each finding.
+
+    Args:
+        parts: The letter split with ``_PARAGRAPH_SPLIT_RE``. Even indexes
+            are paragraphs, odd indexes are the breaks between them.
+        findings: Unique misattribution findings.
+
+    Returns:
+        A map from paragraph index to the findings in that paragraph.
+        A finding whose sentence is in no paragraph is left out.
+    """
+    groups: Dict[int, List[Dict[str, Any]]] = {}
+    for finding in findings:
+        sentence = _normalize(str(finding.get("sentence") or ""))
+        for index in range(0, len(parts), 2):
+            if sentence in _normalize(parts[index]):
+                groups.setdefault(index, []).append(finding)
+                break
+    return groups
+
+
+def _employer_names(profile: Any) -> List[str]:
+    """
+    Return the employer names of the profile, with and without a bracket part.
+
+    Args:
+        profile: Candidate profile.
+
+    Returns:
+        Employer names, for example ``Acme Securities`` and ``ACS`` for
+        ``Acme Securities (ACS)``.
+    """
+    names: List[str] = []
+    for employer in getattr(profile, "experience", []) or []:
+        company = str(getattr(employer, "company", "") or "").strip()
+        if not company:
+            continue
+        candidates = [company, re.sub(r"\([^()]*\)", "", company).strip(" ,-.")]
+        candidates.extend(re.findall(r"\(([^()]+)\)", company))
+        for name in candidates:
+            name = name.strip()
+            if len(name) >= 3 and name not in names:
+                names.append(name)
+    return names
 
 
 def _build_messages(
     content: str,
+    paragraph: str,
     findings: Sequence[Dict[str, Any]],
+    employers: Sequence[str],
 ) -> List[Message]:
     """
-    Build a low-temperature prompt for numbered misattributed sentences.
+    Build the prompt that splits one flagged paragraph.
 
     Args:
-        content: Cover-letter text that contains the misattributed sentences.
-        findings: Misattribution findings with project and employer names.
+        content: The whole letter, for context.
+        paragraph: The flagged paragraph.
+        findings: Findings in that paragraph, with project and employer names.
+        employers: Every employer name of the profile.
 
     Returns:
         System and user messages for the repair call.
     """
-    lines = []
-    for index, finding in enumerate(findings, start=1):
-        project = finding.get("project") or "the personal project"
-        employer = finding.get("employer") or "the employer"
-        sentence = finding.get("sentence") or ""
-        lines.append(
-            f"{index}. Sentence: {sentence}\n"
-            f"   Project: {project}\n"
-            f"   Employer: {employer}"
-        )
+    projects = sorted(
+        {str(finding.get("project") or "").strip() for finding in findings} - {""}
+    )
     system = (
-        "You edit one cover-letter sentence at a time. Keep the candidate's own "
-        "project separate from every employer. Never add facts or employers."
+        "You edit one cover-letter paragraph. Projects are the candidate's own "
+        "personal or academic work, not work done at a job. Never add facts, "
+        "tools, numbers, or employers."
     )
     user = (
         "COVER LETTER (context only):\n"
         f"{content}\n\n"
-        "MISATTRIBUTED SENTENCES:\n"
-        + "\n".join(lines)
-        + "\n\nRewrite each numbered sentence so the named project appears as "
-        "the candidate's own personal or academic work. Do not name the employer "
-        "in the rewritten sentence. Keep the sentence present.\n"
-        f"Answer with exactly {len(findings)} lines in the form '1. new sentence'. "
-        "Write nothing else."
+        "PARAGRAPH TO SPLIT:\n"
+        f"{paragraph}\n\n"
+        f"PROJECTS IN THIS PARAGRAPH: {', '.join(projects) or 'the project'}\n"
+        f"EMPLOYERS: {', '.join(employers) or 'none'}\n\n"
+        "Split the paragraph into two parts.\n"
+        "WORK: the sentences about the job, with every mention of the projects "
+        "removed. Write NONE if nothing is left.\n"
+        "PROJECT: the project sentences, written as the candidate's own personal "
+        "or academic work. Do not name an employer from the list. Do not use the "
+        "words intern or internship. Keep only facts that the paragraph already "
+        "states.\n"
+        "Answer in exactly this form and write nothing else:\n"
+        "WORK: ...\n"
+        "PROJECT: ..."
     )
     return [
         Message(role=MessageType.SYSTEM, content=system),
@@ -73,36 +186,126 @@ def _build_messages(
     ]
 
 
-def _parse_answer(text: str, count: int) -> Optional[List[str]]:
+def _parse_answer(text: str) -> Optional[Tuple[str, str]]:
     """
-    Parse exactly one numbered replacement per finding.
+    Parse the WORK and PROJECT blocks of the model answer.
 
     Args:
         text: Raw model answer.
-        count: Number of expected numbered replacements.
 
     Returns:
-        The replacements in input order, or None for a wrong answer format.
+        ``(work, project)`` with single spaces. ``work`` is empty for NONE.
+        None when a block is missing or repeated, or the project is empty.
     """
-    found: Dict[int, str] = {}
-    for line in (text or "").splitlines():
-        match = ANSWER_LINE.match(line)
-        if not match:
-            continue
-        number = int(match[1])
-        if number in found:
-            return None
-        found[number] = match[2].strip().strip('"').strip()
-    if sorted(found) != list(range(1, count + 1)):
+    markers = list(_BLOCK_RE.finditer(text or ""))
+    labels = [marker.group(1).upper() for marker in markers]
+    if sorted(labels) != ["PROJECT", "WORK"]:
         return None
-    return [found[index] for index in range(1, count + 1)]
+    blocks: Dict[str, str] = {}
+    for position, marker in enumerate(markers):
+        end = markers[position + 1].start() if position + 1 < len(markers) else None
+        value = " ".join((text[marker.end() : end] or "").split()).strip('"').strip()
+        blocks[marker.group(1).upper()] = value
+    work = blocks["WORK"]
+    project = blocks["PROJECT"]
+    if work.lower().strip(".") in _EMPTY_BLOCK_VALUES:
+        work = ""
+    if project.lower().strip(".") in _EMPTY_BLOCK_VALUES:
+        return None
+    return work, project
 
 
-def _replace_once(content: str, old: str, new: str) -> str:
-    """Replace the first whitespace-tolerant occurrence of a sentence."""
-    pattern = r"\s+".join(re.escape(word) for word in old.split())
-    updated, count = re.subn(pattern, lambda _match: new, content, count=1)
-    return updated if count else content
+def _project_block_is_clean(project: str, employers: Sequence[str]) -> bool:
+    """
+    Return True when the project block names no employer and no internship.
+
+    Args:
+        project: The new project paragraph.
+        employers: Every employer name of the profile.
+
+    Returns:
+        True when the block is free of employer names and intern words.
+    """
+    if _INTERN_WORD_RE.search(project):
+        return False
+    lowered = _normalize(project)
+    return not any(
+        re.search(rf"(?<![a-z0-9]){re.escape(_normalize(name))}(?![a-z0-9])", lowered)
+        for name in employers
+    )
+
+
+def _default_selection(profile: Any) -> Any:
+    """
+    Build a selection that lists every profile project, for validation only.
+
+    Args:
+        profile: Candidate profile.
+
+    Returns:
+        A ``SelectionOutput`` with all projects selected.
+    """
+    from .selector import SelectionOutput
+
+    return SelectionOutput(
+        selected_projects=[
+            {"name": str(project.name), "reason": "Personal project"}
+            for project in getattr(profile, "projects", []) or []
+        ],
+        keywords_to_emphasize=[],
+        key_achievements=[],
+        summary_suggestion="",
+        raw_response="",
+    )
+
+
+def _hard_fail_issues(
+    content: str, profile: Any, job: Any, selection: Any
+) -> Set[CoverLetterIssue]:
+    """
+    Validate a letter text without an LLM and return its hard-fail issues.
+
+    Args:
+        content: Letter text.
+        profile: Candidate profile.
+        job: Target job.
+        selection: Selection used by the deterministic validation.
+
+    Returns:
+        The hard-fail issues of the letter.
+    """
+    from .cover_letter_writer import GeneratedCoverLetter
+
+    letter = GeneratedCoverLetter(
+        content=content,
+        highlighted_experiences=[],
+        word_count=len(content.split()),
+        model_used="repair-check",
+    )
+    validation = CoverLetterValidator(llm_router=None, strict_mode=False).validate(
+        letter, job, profile, selection
+    )
+    return {issue for issue in validation.issues if issue in HARD_FAIL_ISSUES}
+
+
+def _split_passes(trial: str, new_paragraph: str, profile: Any, job: Any) -> bool:
+    """
+    Return True when no misattribution finding is in the new paragraphs.
+
+    Args:
+        trial: The whole letter with the split paragraph.
+        new_paragraph: The work and project paragraphs as one text.
+        profile: Candidate profile.
+        job: Target job.
+
+    Returns:
+        True when the detector finds nothing in the new text.
+    """
+    new_text = _normalize(new_paragraph)
+    return not any(
+        _normalize(str(item.get("sentence") or "")) in new_text
+        for item in flag_project_employer_misattribution(trial, profile, job)
+    )
 
 
 def repair_misattributed_sentences(
@@ -116,8 +319,14 @@ def repair_misattributed_sentences(
     before_issues: Optional[Sequence[Any]] = None,
 ) -> MisattributionRepairResult:
     """
-    Rewrite only misattributed sentences and keep a replacement only when the
-    whole letter passes the same misattribution and hard-fail checks.
+    Split each misattributed paragraph into a work paragraph and a project
+    paragraph, and keep a split only when the checks pass.
+
+    One LLM call is made for each flagged paragraph. A split is kept when the
+    project paragraph names no employer and no internship, the detector finds
+    no misattribution in the new paragraphs, and the whole letter has no
+    hard-fail issue that was not there before. Otherwise the old paragraph
+    stays.
 
     Args:
         router: LLM router for the cover-letter writing task.
@@ -133,109 +342,60 @@ def repair_misattributed_sentences(
         A repair result with the checked content and counts.
     """
     started = time.perf_counter()
-    unique_findings: List[Dict[str, Any]] = []
-    seen: set[str] = set()
-    for finding in findings:
-        sentence = str(finding.get("sentence") or "").strip()
-        if sentence and sentence not in seen:
-            seen.add(sentence)
-            unique_findings.append(finding)
-    if not unique_findings:
+    unique = _unique_findings(findings)
+    if not unique:
         return MisattributionRepairResult(content, False, 0, 0, 0.0)
 
-    try:
-        response = router.generate(
-            messages=_build_messages(content, unique_findings),
-            task_type=TaskType.COVER_LETTER_WRITING,
-            model=model,
-            temperature=REPAIR_TEMPERATURE,
-            max_tokens=REPAIR_MAX_TOKENS,
-            think=False,
-        )
-        answers = _parse_answer(getattr(response, "content", ""), len(unique_findings))
-    except Exception:
-        answers = None
-    if answers is None:
-        ms = round((time.perf_counter() - started) * 1000, 1)
-        return MisattributionRepairResult(content, True, len(unique_findings), 0, ms)
+    parts = _PARAGRAPH_SPLIT_RE.split(content)
+    groups = _group_by_paragraph(parts, unique)
+    employers = _employer_names(profile)
+    selection = selection if selection is not None else _default_selection(profile)
+    if before_issues is not None:
+        before_hard = set(before_issues)
+    else:
+        before_hard = _hard_fail_issues(content, profile, job, selection)
 
-    candidate = content
     fixed = 0
-    for finding, replacement in zip(unique_findings, answers):
-        old = str(finding.get("sentence") or "").strip()
-        replacement = replacement.strip()
-        if not replacement:
-            continue
-        trial = _replace_once(candidate, old, replacement)
-
-        project = str(finding.get("project") or "").strip()
-        employer = str(finding.get("employer") or "").strip()
-        trial_findings = flag_project_employer_misattribution(trial, profile, job)
-        old_sentence_still_flagged = any(
-            item.get("sentence") == old
-            or (
-                item.get("sentence") == replacement
-                and item.get("project") == project
-                and item.get("employer") == employer
+    for index, paragraph_findings in groups.items():
+        try:
+            response = router.generate(
+                messages=_build_messages(
+                    "".join(parts),
+                    parts[index],
+                    paragraph_findings,
+                    employers,
+                ),
+                task_type=TaskType.COVER_LETTER_WRITING,
+                model=model,
+                temperature=REPAIR_TEMPERATURE,
+                max_tokens=REPAIR_MAX_TOKENS,
+                think=False,
             )
-            for item in trial_findings
-        )
-        if old_sentence_still_flagged:
+            answer = _parse_answer(getattr(response, "content", ""))
+        except Exception:
+            answer = None
+        if answer is None:
             continue
-
-        from .cover_letter_writer import GeneratedCoverLetter
-        from .selector import SelectionOutput
-
-        if selection is None:
-            selection = SelectionOutput(
-                selected_projects=[
-                    {"name": str(project.name), "reason": "Personal project"}
-                    for project in getattr(profile, "projects", []) or []
-                ],
-                keywords_to_emphasize=[],
-                key_achievements=[],
-                summary_suggestion="",
-                raw_response="",
-            )
-        trial_letter = GeneratedCoverLetter(
-            content=trial,
-            highlighted_experiences=[],
-            word_count=len(trial.split()),
-            model_used="repair-check",
-        )
-        trial_validation = CoverLetterValidator(
-            llm_router=None, strict_mode=False
-        ).validate(
-            trial_letter,
-            job,
-            profile,
-            selection,
-        )
-        before_hard = set(before_issues or [])
-        if not before_hard:
-            original_letter = GeneratedCoverLetter(
-                content=content,
-                highlighted_experiences=[],
-                word_count=len(content.split()),
-                model_used="repair-before-check",
-            )
-            original_validation = CoverLetterValidator(
-                llm_router=None,
-                strict_mode=False,
-            ).validate(original_letter, job, profile, selection)
-            before_hard = {
-                issue
-                for issue in original_validation.issues
-                if issue in HARD_FAIL_ISSUES
-            }
-        trial_hard = {
-            issue for issue in trial_validation.issues if issue in HARD_FAIL_ISSUES
-        }
-        if trial_hard - before_hard:
+        work, project = answer
+        if not _project_block_is_clean(project, employers):
             continue
-
-        candidate = trial
-        fixed += 1
+        new_paragraph = PARAGRAPH_BREAK.join(part for part in (work, project) if part)
+        trial_parts = list(parts)
+        trial_parts[index] = new_paragraph
+        trial = "".join(trial_parts)
+        if not _split_passes(trial, new_paragraph, profile, job):
+            continue
+        if _hard_fail_issues(trial, profile, job, selection) - before_hard:
+            continue
+        parts = trial_parts
+        fixed += len(paragraph_findings)
 
     ms = round((time.perf_counter() - started) * 1000, 1)
-    return MisattributionRepairResult(candidate, True, len(unique_findings), fixed, ms)
+    return MisattributionRepairResult(
+        content="".join(parts),
+        applied=True,
+        sentences=len(unique),
+        fixed=fixed,
+        ms=ms,
+        paragraphs=len(groups),
+    )

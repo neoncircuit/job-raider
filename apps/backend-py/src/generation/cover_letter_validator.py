@@ -199,8 +199,9 @@ def build_grounding_rewrite_critique(
         if project and employer:
             lines.append(
                 f"{project} is the candidate's own project. It was not done at, "
-                f"during, or for {employer}. Write about {project} in its own "
-                f"sentence that names no employer, or remove it."
+                f"during, or for {employer}. Move {project} to its own "
+                f"paragraph that names no employer, job, or internship, or "
+                f"remove it."
             )
         else:
             prefix = f"{sentence}: " if sentence else ""

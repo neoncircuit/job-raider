@@ -16,6 +16,7 @@ board work. We do not invent earlier `v0.0.x` tags for that history.
 
 ## [Unreleased]
 
+- Cover letters put each personal project in its own paragraph. When a project is still placed at an employer after the rewrite, the repair splits that paragraph into a work paragraph and a project paragraph, and keeps the split only when the checks pass.
 - The LLM response cache now lives in the llm package, so the utils package no longer imports the llm package.
 - The proofread check skips a sentence about the reader or the company when it has no first-person word and no quantity. The role check accepts a hyphen, a bracket note, or a suffix. The company check accepts a hyphen.
 - Proofread results can be copied as plain text and exported in analysis PDF files.

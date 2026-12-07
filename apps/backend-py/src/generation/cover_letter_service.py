@@ -540,6 +540,7 @@ def generate_cover_letter_sync(
                 "applied": repair.applied,
                 "sentences": repair.sentences,
                 "fixed": repair.fixed,
+                "paragraphs": repair.paragraphs,
                 "ms": repair.ms,
             }
 
