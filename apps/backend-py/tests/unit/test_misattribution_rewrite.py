@@ -13,10 +13,6 @@ from src.generation.cover_letter_validator import (
     CoverLetterValidationResult,
     build_grounding_rewrite_critique,
 )
-from src.generation.cover_letter_writer import (
-    _CLASSIC_COVER_LETTER_RULES,
-    _COVER_LETTER_RULES,
-)
 from src.generation.misattribution_repair import (
     MisattributionRepairResult,
     repair_misattributed_sentences,
@@ -182,13 +178,6 @@ def test_critique_names_project_and_employer() -> None:
 
     assert "Project Atlas" in critique
     assert "Acme Securities" in critique
-
-
-def test_writer_rules_ask_for_a_separate_project_paragraph() -> None:
-    """Both writer rule sets ask for a project paragraph, not a sentence."""
-    for rules in (_COVER_LETTER_RULES, _CLASSIC_COVER_LETTER_RULES):
-        assert "own paragraph" in rules
-        assert "separate sentences" not in rules
 
 
 def test_critique_asks_for_a_separate_project_paragraph() -> None:

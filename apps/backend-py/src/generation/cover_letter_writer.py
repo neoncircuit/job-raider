@@ -99,9 +99,7 @@ _COVER_LETTER_RULES = (
     "20. Projects are personal or academic work. Never say that a project "
     "was built, done, or used at, during, or for a job or internship listed "
     "under Work Experience, unless that project's own description names "
-    "that employer. Describe each project in its own paragraph. That paragraph "
-    "names no employer, job, or internship, and it does not continue a "
-    "paragraph about a job\n"
+    "that employer. Describe internship work and project work in separate sentences\n"
     "21. Do not use em dashes. Use a comma or a full stop instead"
 )
 
@@ -180,9 +178,7 @@ _CLASSIC_COVER_LETTER_RULES = (
     "19. Projects are personal or academic work. Never say that a project "
     "was built, done, or used at, during, or for a job or internship listed "
     "under Work Experience, unless that project's own description names "
-    "that employer. Describe each project in its own paragraph. That paragraph "
-    "names no employer, job, or internship, and it does not continue a "
-    "paragraph about a job\n"
+    "that employer. Describe internship work and project work in separate sentences\n"
     "20. Do not use em dashes. Use a comma or a full stop instead"
 )
 
