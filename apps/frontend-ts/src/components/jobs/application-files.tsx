@@ -15,7 +15,8 @@ interface ApplicationFilesProps {
  * Job detail section: download the generated CV and cover letter (apply pack).
  *
  * Files that the pipeline has not generated are shown as not generated yet.
- * Nothing is shown when the list cannot be loaded.
+ * Nothing is shown when the list cannot be loaded. A change of job clears
+ * the list at once, and a slow reply for the previous job is ignored.
  *
  * @param props - The job whose files are listed.
  * @returns The file list, or nothing while loading or on error.
@@ -25,6 +26,7 @@ export function ApplicationFiles({ job }: ApplicationFilesProps) {
 
   useEffect(() => {
     let active = true;
+    setFiles(null);
     jobsApi
       .getApplicationFiles(job.job_id)
       .then((res) => {

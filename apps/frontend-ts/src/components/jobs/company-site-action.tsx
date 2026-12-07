@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { jobsApi } from "@/lib/api/jobs";
@@ -17,6 +17,8 @@ interface CompanySiteActionProps {
  *
  * Shows a working state while the search runs, then a labelled link for a
  * verified posting or careers page, or a short message when none was found.
+ * The result belongs to one job. A change of job clears it, and a slow reply
+ * for the previous job is ignored.
  *
  * @param props - The job to search for.
  * @returns The search button, the company site link, or a status message.
@@ -25,15 +27,29 @@ export function CompanySiteAction({ job }: CompanySiteActionProps) {
   const [searching, setSearching] = useState(false);
   const [result, setResult] = useState<CompanySiteResult | null>(null);
   const track = useTrackCompanySiteApplication();
+  const jobIdRef = useRef(job.job_id);
+
+  useEffect(() => {
+    jobIdRef.current = job.job_id;
+    setSearching(false);
+    setResult(null);
+    return () => {
+      jobIdRef.current = "";
+    };
+  }, [job.job_id]);
 
   const search = async (refresh: boolean) => {
+    const requestedId = job.job_id;
     setSearching(true);
     try {
-      setResult(await jobsApi.getCompanySite(job.job_id, refresh));
+      const found = await jobsApi.getCompanySite(requestedId, refresh);
+      if (jobIdRef.current !== requestedId) return;
+      setResult(found);
     } catch {
+      if (jobIdRef.current !== requestedId) return;
       toast.error("Company site search failed. Try again.");
     } finally {
-      setSearching(false);
+      if (jobIdRef.current === requestedId) setSearching(false);
     }
   };
 

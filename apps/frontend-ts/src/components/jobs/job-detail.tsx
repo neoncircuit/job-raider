@@ -511,7 +511,7 @@ export function JobDetail({
             </div>
           )}
         </div>
-        <ApplicationFiles job={job} />
+        <ApplicationFiles key={job.job_id} job={job} />
       </div>
 
       {/* Fixed row: the primary actions only */}
@@ -546,7 +546,7 @@ export function JobDetail({
             </Button>
           )}
           {!alreadyTracked && job.source !== "company_site" && (
-            <CompanySiteAction job={job} />
+            <CompanySiteAction key={job.job_id} job={job} />
           )}
           <Button size="sm" variant="outline" onClick={onSave}>
             {isSaved ? "Unsave" : "Save"}
