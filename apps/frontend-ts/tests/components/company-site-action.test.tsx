@@ -39,6 +39,16 @@ const job: JobListing = {
   skills: [],
 };
 
+const otherJob: JobListing = {
+  job_id: "job-2",
+  title: "Data Analyst",
+  company: "Harbourline Logistics Pte Ltd",
+  source: "mycareersfuture",
+  source_url: "https://www.mycareersfuture.gov.sg/job/it/y",
+  is_remote: false,
+  skills: [],
+};
+
 /**
  * Build a company site result for the mocked API.
  *
@@ -183,5 +193,60 @@ describe("CompanySiteAction", () => {
     expect(
       screen.queryByRole("button", { name: "Applied on company site" }),
     ).toBeNull();
+  });
+
+  it("drops the previous job result when the job changes", async () => {
+    mockGetCompanySite.mockResolvedValue(result({}));
+    const user = userEvent.setup();
+    const { rerender } = render(<CompanySiteAction job={job} />);
+    await user.click(screen.getByRole("button", { name: "Find company site" }));
+    await screen.findByRole("link", { name: "Apply on company site" });
+
+    rerender(<CompanySiteAction job={otherJob} />);
+
+    expect(
+      screen.getByRole("button", { name: "Find company site" }),
+    ).toBeEnabled();
+    expect(
+      screen.queryByRole("link", { name: "Apply on company site" }),
+    ).toBeNull();
+    expect(screen.queryByText(/No company page was verified/)).toBeNull();
+    expect(mockGetCompanySite).toHaveBeenCalledTimes(1);
+    expect(mockGetCompanySite).toHaveBeenCalledWith("job-1", false);
+  });
+
+  it("ignores a slow result that arrives after the job changes", async () => {
+    let resolveFirst: (value: CompanySiteResult) => void = () => {};
+    mockGetCompanySite.mockImplementation((jobId: string) => {
+      if (jobId === "job-1") {
+        return new Promise<CompanySiteResult>((resolve) => {
+          resolveFirst = resolve;
+        });
+      }
+      return new Promise<CompanySiteResult>(() => {});
+    });
+    const user = userEvent.setup();
+    const { rerender } = render(<CompanySiteAction job={job} />);
+    await user.click(screen.getByRole("button", { name: "Find company site" }));
+    expect(
+      await screen.findByRole("button", { name: "Searching company site..." }),
+    ).toBeDisabled();
+
+    rerender(<CompanySiteAction job={otherJob} />);
+    resolveFirst(
+      result({
+        url: "https://boards.greenhouse.io/lumenanalytics/jobs/4012345",
+      }),
+    );
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole("button", { name: "Find company site" }),
+      ).toBeEnabled();
+    });
+    expect(screen.queryByRole("link")).toBeNull();
+    expect(screen.queryByText(/lumenanalytics/)).toBeNull();
+    expect(mockGetCompanySite).not.toHaveBeenCalledWith("job-2", false);
+    expect(mockGetCompanySite).not.toHaveBeenCalledWith("job-2", true);
   });
 });

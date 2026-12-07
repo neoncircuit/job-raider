@@ -32,6 +32,15 @@ const job: JobListing = {
   skills: [],
 };
 
+const otherJob: JobListing = {
+  job_id: "job-2",
+  title: "Data Analyst",
+  company: "Harbourline Logistics Pte Ltd",
+  source: "mycareersfuture",
+  is_remote: false,
+  skills: [],
+};
+
 const someFiles: ApplicationFilesResponse = {
   files: [
     {
@@ -128,6 +137,48 @@ describe("ApplicationFiles", () => {
 
     expect(screen.queryByText("crashed")).toBeNull();
     expect(screen.queryByTestId("application-files")).toBeNull();
+  });
+
+  it("hides the previous job files when the job changes", async () => {
+    mockGetFiles.mockImplementation((jobId: string) => {
+      if (jobId === "job-1") return Promise.resolve(someFiles);
+      return new Promise(() => {});
+    });
+    const { rerender } = render(<ApplicationFiles job={job} />);
+    expect(
+      await screen.findByRole("button", { name: "Download CV (PDF)" }),
+    ).toBeEnabled();
+
+    rerender(<ApplicationFiles job={otherJob} />);
+
+    await vi.waitFor(() => {
+      expect(
+        screen.queryByRole("button", { name: "Download CV (PDF)" }),
+      ).toBeNull();
+    });
+    expect(mockGetFiles).toHaveBeenCalledWith("job-2");
+  });
+
+  it("ignores a slow file list that arrives after the job changes", async () => {
+    let resolveFirst: (value: ApplicationFilesResponse) => void = () => {};
+    mockGetFiles.mockImplementation((jobId: string) => {
+      if (jobId === "job-1") {
+        return new Promise<ApplicationFilesResponse>((resolve) => {
+          resolveFirst = resolve;
+        });
+      }
+      return new Promise(() => {});
+    });
+    const { rerender } = render(<ApplicationFiles job={job} />);
+    await vi.waitFor(() => expect(mockGetFiles).toHaveBeenCalledWith("job-1"));
+
+    rerender(<ApplicationFiles job={otherJob} />);
+    resolveFirst(someFiles);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(
+      screen.queryByRole("button", { name: "Download CV (PDF)" }),
+    ).toBeNull();
   });
 });
 
