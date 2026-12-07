@@ -94,5 +94,13 @@ Out of scope: the detector itself (no change to what it flags), the overclaim ch
 - [x] Backend checks pass: black, ruff, mypy gate (0 new errors; never `--update`), full pytest. Result: black, ruff, mypy gate (177 known, 0 new), pytest 2804 passed.
 - [ ] The user generates one letter for a job after apply and checks the proofread panel.
 
+### Attempt 2b (2026-12-07, the user chose to drop B1)
+- Change: B1 is removed. The writer rules go back to the `main` text ("Describe internship work and project work in separate sentences"). B2, B3, B4 and B5 stay.
+- Reason: B1 is the only part that changes the first draft, and it did not reduce misattributed drafts (73 on `main`, 71 with B1).
+- Measure: one new run (arm C) on this branch with the same script, the same 65 pairs and 2 samples. Arm A from 2026-12-07 is the baseline; it is not run again.
+
+- [ ] Rule fixed before the run, for arm C: (1) at least 70% of the misattributed drafts are fixed by the end of the path; (2) new hard-fail issues in no more than 10% of them; (3) drafts with any other hard-fail issue are no more than 35.8% (arm A 30.8% plus 5 percentage points). If a rule fails, report the numbers and stop; do not tune after the run.
+- [ ] Backend checks pass again after the B1 revert: black, ruff, mypy gate (0 new errors; never `--update`), full pytest.
+
 ## Status
-`blocked` (Attempt 2 rule 3 failed on 2026-12-07; the user decides the next step)
+`in-progress` (Attempt 2b: B1 removed, arm C to run)
