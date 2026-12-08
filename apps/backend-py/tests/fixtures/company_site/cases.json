@@ -304,12 +304,12 @@
       "company": "Northbridge Institute of Technology",
       "title": "Research Engineer",
       "results": [
-        {"url": "https://careers.nbit.edu.sg/jobs/research-engineer", "title": "Research Engineer | Northbridge Institute of Technology"}
+        {"url": "https://careers.nit.edu.sg/jobs/research-engineer", "title": "Research Engineer | Northbridge Institute of Technology"}
       ],
       "pages": {
-        "https://careers.nbit.edu.sg/jobs/research-engineer": ["Research Engineer | Northbridge Institute of Technology", "Northbridge Institute of Technology is hiring a Research Engineer in Singapore."]
+        "https://careers.nit.edu.sg/jobs/research-engineer": ["Research Engineer | Northbridge Institute of Technology", "Northbridge Institute of Technology is hiring a Research Engineer in Singapore."]
       },
-      "expected": {"level": "exact", "url": "https://careers.nbit.edu.sg/jobs/research-engineer"}
+      "expected": {"level": "exact", "url": "https://careers.nit.edu.sg/jobs/research-engineer"}
     },
     {
       "case_id": "cs-25",
@@ -387,6 +387,97 @@
       ],
       "pages": {
         "https://www.pinnaclerecruitment.com/open-roles": ["Open roles | Pinnacle Recruitment", "Pinnacle Recruitment lists client roles. Data analyst roles are posted for client firms."]
+      },
+      "expected": {"level": "none", "url": null}
+    },
+    {
+      "case_id": "cs-31",
+      "note": "trap: a job board whose host contains a place word from the company name",
+      "company": "Singapore Telecommunications Limited",
+      "title": "Data Engineer",
+      "results": [
+        {"url": "https://www.jobsinsingapore.com/careers/data-engineer", "title": "Data Engineer - Singapore Telecommunications | JobsInSingapore"}
+      ],
+      "pages": {
+        "https://www.jobsinsingapore.com/careers/data-engineer": ["Data Engineer - Singapore Telecommunications | JobsInSingapore", "Singapore Telecommunications is hiring a Data Engineer. Apply on JobsInSingapore."]
+      },
+      "expected": {"level": "none", "url": null}
+    },
+    {
+      "case_id": "cs-32",
+      "note": "trap: a second job board whose host contains the same place word",
+      "company": "Singapore Telecommunications Limited",
+      "title": "Data Engineer",
+      "results": [
+        {"url": "https://www.mysingaporejobs.com/jobs", "title": "Singapore Telecommunications jobs"}
+      ],
+      "pages": {
+        "https://www.mysingaporejobs.com/jobs": ["Singapore Telecommunications jobs", "Singapore Telecommunications jobs are listed here, including the Data Engineer role."]
+      },
+      "expected": {"level": "none", "url": null}
+    },
+    {
+      "case_id": "cs-33",
+      "note": "trap: a job board whose host contains a common company word",
+      "company": "Data Engineering Co Pte Ltd",
+      "title": "Data Engineer",
+      "results": [
+        {"url": "https://www.bigdatajobs.com/careers", "title": "Data Engineering Co careers"}
+      ],
+      "pages": {
+        "https://www.bigdatajobs.com/careers": ["Data Engineering Co careers", "Data Engineering Co lists a Data Engineer role on this job board."]
+      },
+      "expected": {"level": "none", "url": null}
+    },
+    {
+      "case_id": "cs-34",
+      "note": "trap: the company word sits inside a longer host word",
+      "company": "National University of Singapore",
+      "title": "Research Fellow",
+      "results": [
+        {"url": "https://www.international-careers.com/jobs", "title": "National University of Singapore jobs"}
+      ],
+      "pages": {
+        "https://www.international-careers.com/jobs": ["National University of Singapore jobs", "National University of Singapore jobs include a Research Fellow post."]
+      },
+      "expected": {"level": "none", "url": null}
+    },
+    {
+      "case_id": "cs-35",
+      "note": "trap: a job board whose host contains a common first word",
+      "company": "Global Logistics Pte Ltd",
+      "title": "Operations Analyst",
+      "results": [
+        {"url": "https://www.theglobaljobs.com/careers", "title": "Global Logistics careers"}
+      ],
+      "pages": {
+        "https://www.theglobaljobs.com/careers": ["Global Logistics careers", "Global Logistics careers include an Operations Analyst role."]
+      },
+      "expected": {"level": "none", "url": null}
+    },
+    {
+      "case_id": "cs-36",
+      "note": "trap: a job board whose host contains a region word",
+      "company": "Asia Pacific Analytics Pte Ltd",
+      "title": "Data Analyst",
+      "results": [
+        {"url": "https://www.jobsasia.com/careers", "title": "Asia Pacific Analytics careers"}
+      ],
+      "pages": {
+        "https://www.jobsasia.com/careers": ["Asia Pacific Analytics careers", "Asia Pacific Analytics careers include a Data Analyst role."]
+      },
+      "expected": {"level": "none", "url": null}
+    },
+    {
+      "case_id": "cs-37",
+      "note": "trap: initials of another company; the title does not name this company",
+      "company": "Harbourline Automotive Singapore",
+      "title": "Service Advisor",
+      "results": [
+        {"url": "https://www.has.com/careers", "title": "Careers | Has Studio"}
+      ],
+      "pages": {
+        "https://www.has.com/careers": ["Careers | Has Studio", "Has Studio lists automotive work in Singapore. The page also names Harbourline Automotive Singapore."]
       },
       "expected": {"level": "none", "url": null}
     }

@@ -94,11 +94,11 @@ def _is_wrong(case: Dict[str, Any], result: CompanySiteResult) -> bool:
     return result.url is not None and result.url != expected_url
 
 
-def test_fixture_has_thirty_unique_cases() -> None:
-    """The fixture file holds the 30 labelled cases, with unique IDs."""
+def test_fixture_has_thirty_seven_unique_cases() -> None:
+    """The fixture file holds the 37 labelled cases, with unique IDs."""
     ids = [case["case_id"] for case in CASES]
-    assert len(CASES) == 30
-    assert len(set(ids)) == 30
+    assert len(CASES) == 37
+    assert len(set(ids)) == 37
     assert ids[:23] == [f"cs-{number:02d}" for number in range(1, 24)]
 
 
