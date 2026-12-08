@@ -214,6 +214,54 @@ _BRAND_PREFIXES: Tuple[str, ...] = (
     "workat",
     "jobsat",
 )
+_MULTI_SUFFIXES: Set[str] = {
+    "ac.uk",
+    "co.jp",
+    "co.nz",
+    "co.uk",
+    "com.au",
+    "com.br",
+    "com.hk",
+    "com.my",
+    "com.sg",
+    "edu.au",
+    "edu.my",
+    "edu.sg",
+    "gov.sg",
+    "net.sg",
+    "org.sg",
+    "org.uk",
+}
+
+
+def _main_host_label(url: str) -> str:
+    """
+    Return the host label just before the public suffix.
+
+    For ``careers.nit.edu.sg`` the label is ``nit``. For
+    ``jobs.harbourline.com.sg`` it is ``harbourline``. For
+    ``singapore.jobboard.example`` it is ``jobboard``, not the city
+    subdomain.
+
+    Args:
+        url: Absolute URL.
+
+    Returns:
+        The main label with punctuation removed, or an empty string.
+    """
+    host = _host(url)
+    if host.startswith("www."):
+        host = host[4:]
+    parts = host.split(".")
+    if not parts:
+        return ""
+    if len(parts) >= 3 and ".".join(parts[-2:]) in _MULTI_SUFFIXES:
+        raw = parts[-3]
+    elif len(parts) >= 2:
+        raw = parts[-2]
+    else:
+        raw = parts[0]
+    return re.sub(r"[^a-z0-9]", "", raw)
 
 
 def _host_labels(url: str) -> List[str]:
@@ -280,16 +328,17 @@ def _is_narrow_company_domain(url: str, name: str) -> bool:
     """
     Tell whether a host label is an acronym, a first word, or a hiring brand.
 
-    A first word must have at least four letters, and the label must equal
-    that word. A brand label is one fixed hiring prefix plus that word, for
-    example ``lifeatlumen``. A label that only contains the word does not match.
+    A first word must have at least four letters, and the main label must
+    equal that word. A brand label is one fixed hiring prefix plus that word,
+    for example ``lifeatlumen``. Only the main label is checked, not a
+    subdomain or the public suffix.
 
     Args:
         url: Absolute URL.
         name: Cleaned company name.
 
     Returns:
-        True when a host label is one of those three forms.
+        True when the main host label is one of those three forms.
     """
     words = _words(name)
     if not words:
@@ -301,7 +350,8 @@ def _is_narrow_company_domain(url: str, name: str) -> bool:
         allowed.update(prefix + first for prefix in _BRAND_PREFIXES)
     if not allowed:
         return False
-    return any(label in allowed for label in _host_labels(url))
+    main = _main_host_label(url)
+    return bool(main) and main in allowed
 
 
 def _title_names_company(name: str, page_title: str) -> bool:

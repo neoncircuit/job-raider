@@ -94,11 +94,11 @@ def _is_wrong(case: Dict[str, Any], result: CompanySiteResult) -> bool:
     return result.url is not None and result.url != expected_url
 
 
-def test_fixture_has_thirty_seven_unique_cases() -> None:
-    """The fixture file holds the 37 labelled cases, with unique IDs."""
+def test_fixture_has_forty_unique_cases() -> None:
+    """The fixture file holds the 40 labelled cases, with unique IDs."""
     ids = [case["case_id"] for case in CASES]
-    assert len(CASES) == 37
-    assert len(set(ids)) == 37
+    assert len(CASES) == 40
+    assert len(set(ids)) == 40
     assert ids[:23] == [f"cs-{number:02d}" for number in range(1, 24)]
 
 
@@ -303,6 +303,28 @@ def test_is_portal_url(url: str, portal: bool) -> None:
         portal: Expected answer.
     """
     assert is_portal_url(url) is portal
+
+
+@pytest.mark.parametrize(
+    ("url", "expected"),
+    [
+        ("https://careers.nit.edu.sg/jobs/1", "nit"),
+        ("https://www.lifeatlumen.com/careers", "lifeatlumen"),
+        ("https://jobs.harbourline.com.sg/careers", "harbourline"),
+        ("https://singapore.jobboard.example/careers", "jobboard"),
+        ("https://careers.hiring.asia/jobs", "hiring"),
+    ],
+)
+def test_main_host_label_before_public_suffix(url: str, expected: str) -> None:
+    """The narrow domain rule uses the label just before the public suffix.
+
+    Args:
+        url: URL whose host is checked.
+        expected: Main label before the suffix.
+    """
+    from src.submission.company_site import _main_host_label
+
+    assert _main_host_label(url) == expected
 
 
 def test_job_board_host_is_not_a_company_domain() -> None:

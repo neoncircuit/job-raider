@@ -17,7 +17,7 @@ board work. We do not invent earlier `v0.0.x` tags for that history.
 ## [Unreleased]
 
 - Find company site clears its result when you open another job. When no page is verified, the message lists each skipped host and the reason.
-- Find company site opens an acronym domain, a first-word domain, or a hiring brand such as lifeat plus the company word. A host that only contains a company word, such as a job board, is not opened. The page title must name the full company.
+- Find company site opens an acronym domain, a first-word domain, or a hiring brand such as lifeat plus the company word on the main host label only. A city subdomain or a public suffix that contains a company word is not opened. The page title must name the full company.
 - Cover letters put each personal project in its own paragraph. When a project is still placed at an employer after the rewrite, the repair splits that paragraph into a work paragraph and a project paragraph, and keeps the split only when the checks pass.
 - The LLM response cache now lives in the llm package, so the utils package no longer imports the llm package.
 - The proofread check skips a sentence about the reader or the company when it has no first-person word and no quantity. The role check accepts a hyphen, a bracket note, or a suffix. The company check accepts a hyphen.

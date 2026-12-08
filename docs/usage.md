@@ -908,7 +908,7 @@ When the switch is off, **Find company site** does not search. Job detail shows 
 
 The search uses the company name from the job. It drops a trailing legal suffix, such as "Pte Ltd". It sends that name, the job title, and the word "careers" to DuckDuckGo. It does not send your profile, your CV, or other personal data.
 
-The app opens a result when the host is a known applicant tracking system, or when a host label is the full company name. It also opens a label that is the initials of the company words, the first word of the company, or one hiring prefix plus that word. The prefixes are lifeat, join, careersat, workat, and jobsat. For those three labels, the page title must name every word of the company. A host that only contains a company word is not opened. A page on an unknown site is not opened. A link is shown only when the opened page names every word of the company name.
+The app opens a result when the host is a known applicant tracking system, or when a host label is the full company name. It also opens the main host label when that label is the initials of the company words, the first word of the company, or one hiring prefix plus that word. The main label is the part just before the public suffix, for example harbourline in jobs.harbourline.com.sg, not a city subdomain or the suffix itself. The prefixes are lifeat, join, careersat, workat, and jobsat. For those three main labels, the page title must name every word of the company. A host that only contains a company word elsewhere is not opened. A page on an unknown site is not opened. A link is shown only when the opened page names every word of the company name.
 
 #### Application files
 
