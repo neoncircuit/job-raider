@@ -243,3 +243,32 @@ Rule R2 failed. The task rule says: report the numbers and stop; do not tune aft
 1. Fix the HTTP 500: catch a fetch or parse error per result and record it as "fetch failed". This is a defect, not tuning.
 2. Search coverage: the query gives few company hosts. A second query (for example the company name plus "careers") can give more candidates.
 3. Domain rule: decide if a main label that starts with the initials, such as `hcltech`, is safe. This needs new labelled traps first.
+
+## R2d page parse crash (2026-12-08)
+
+```mermaid
+flowchart TD
+    H[Search result] --> F[fetch_page]
+    F --> X[extract_main_content_text]
+    X --> D{Tag already removed?}
+    D -- yes --> S[Skip the tag]
+    D -- no --> K[Check class, id, role]
+    F -- unexpected error --> E[Finder records fetch failed and tries the next result]
+```
+
+Cause: `extract_main_content_text` listed all tags, then removed cookie parents. Child tags stayed in the list and had no attributes, so `node.get` raised `AttributeError`. `find_company_site` did not catch errors from `fetch`, so one bad page returned HTTP 500.
+
+Red tests failed first (2 failed). After the fix they pass.
+
+| Test | Before | After |
+|---|---|---|
+| Cookie banner with a child inside | AttributeError | Text contains `Hello world`, not banner text |
+| First fetch raises, second loads | AttributeError from finder | `none` with `apply.workable.com: fetch failed` in evidence; second page tried |
+
+### Rule results
+- R1: 40 fixture cases. 0 wrong links. Same level and URL as before this change.
+- R5: the two new tests pass. Existing company-mission and company-site tests pass with no expectation change.
+- R4: backend black (440 files unchanged after format), ruff, mypy gate (177 known errors, 0 new; `--update` was not run), pytest 2830 passed.
+- R2: not run. The reviewer runs it again after "Yes, apply it".
+
+Out of scope for this work: domain rules, search query, fixture labels. Search coverage and `hcltech`-style domains stay for a later decision.
