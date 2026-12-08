@@ -136,3 +136,43 @@ A host is fetched when it is a known ATS host, or when a host label relates to t
 - R2: not run. The brief says the user runs it after "Yes, apply it".
 
 The search provider was not changed. The earlier live check used Tavily. A search outside the app still saw DuckDuckGo HTTP 202. This session did not run a new live search.
+
+## R2b domain rule (2026-12-08, branch `task/company-site-r2`)
+
+```mermaid
+flowchart TD
+    H[Search result host] --> P{Portal?}
+    P -- yes --> X[Skip]
+    P -- no --> A{ATS host or full-name domain?}
+    A -- yes --> K[Checks as before]
+    A -- no --> N{Initials, first word, or hiring prefix?}
+    N -- no --> X
+    N -- yes --> T{Page title names every company word?}
+    T -- no --> X
+    T -- yes --> K
+```
+
+The previous domain rule treated a job board as a company site when the host contained the first company word. The new labels were written first. Before the finder change, cs-31 returned exact and cs-32 to cs-37 returned careers. That was 7 wrong links. 8 tests failed and 53 passed.
+
+The finder now keeps an ATS host and a host label equal to the full company name. The other matches are only:
+
+- the label equals the first company word, and that word has at least four letters;
+- the label is one hiring prefix plus that word (`lifeat`, `join`, `careersat`, `workat`, `jobsat`);
+- the label equals the initials of the company words, without of, and, and the, and the initials have at least three letters.
+
+Initials no longer take a letter from inside the first word. The acronym case cs-24 now uses `nit` for Northbridge Institute of Technology. Its level stays exact. A page found by one of the three matches above must name every company word in the page title. If it does not, the skip reason is "company not named in the page title".
+
+| Case | Why it stays none |
+|---|---|
+| cs-31 | `jobsinsingapore.com` contains a place word. It is not the company name. |
+| cs-32 | `mysingaporejobs.com` contains the same place word. |
+| cs-33 | `bigdatajobs.com` contains a common word. |
+| cs-34 | `international-careers.com` has the word "national" inside a longer word. |
+| cs-35 | `theglobaljobs.com` contains a common first word. |
+| cs-36 | `jobsasia.com` contains a region word. |
+| cs-37 | `has.com` is another company's initials. The title is "Has Studio". The page text names this company, so the title check is what rejects it. |
+
+### Rule results
+- R1: 37 fixture cases. 0 wrong links. cs-01 to cs-23 and cs-25 to cs-30 keep the same level and URL. cs-24 stays exact, and its host is now the real initials. cs-31 to cs-37 are none.
+- R4: backend black (440 files unchanged), ruff, mypy gate (177 known errors, 0 new; `--update` was not run), pytest 2820 passed. Frontend eslint (0 errors; one existing warning in `public/mockServiceWorker.js`), tsc, vitest 467 passed, prettier, and the Next.js build.
+- R2: not run. It still waits for the user after "Yes, apply it".
