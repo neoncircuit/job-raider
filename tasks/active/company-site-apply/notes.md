@@ -289,3 +289,33 @@ Same 15 jobs as the second run, same route, `refresh=true`. The backend reloaded
 - The company with the name domain (second run: careers link) got none. Its 8 search results had no company host this time. Tavily results change from run to run, so the link count changes by one or two jobs.
 
 Rule R2 failed again on the link count. The cause is search coverage: most jobs not posted by an agency get no company or ATS host in the 8 results. No code was changed after the run. The next work (a second search query, or a wider domain rule) needs a decision from the user.
+
+## R2e second search query (2026-12-08)
+
+```mermaid
+flowchart TD
+    Q1[Query 1: name + job title + careers] --> C1[Same checks as today]
+    C1 -- exact link --> R[Return the link]
+    C1 -- no exact link --> Q2[Query 2: name + careers]
+    Q2 --> D[Skip URLs already seen in query 1]
+    D --> C2[Same checks, up to max_fetch more pages]
+    C2 --> B[Exact from either beats careers; careers from Q1 beats Q2]
+    Q2 -- blocked or network error --> K[Keep Q1 result; evidence notes second search failed]
+```
+
+Red tests failed first (cs-41, cs-42, cs-44, and three behavioural tests). After the finder change they pass.
+
+| Case | Expected | Role |
+|---|---|---|
+| cs-41 | careers from company domain | Query 2 after job-board-only query 1 |
+| cs-42 | exact on Lever | Query 2 exact posting |
+| cs-43 | none | First-word trap on another company |
+| cs-44 | exact from query 2 | Careers from Q1, exact from Q2 wins |
+| cs-45 | none | Skipped hosts from both queries |
+
+### Rule results
+- R1: cs-01 to cs-40 unchanged (0 wrong links). cs-41 to cs-45 match labels (0 wrong links).
+- R5: query 1 exact skips query 2; blocked query 2 keeps query 1 with `second search failed`; duplicate URL fetched once; all 81 finder tests pass.
+- Review fix (2026-12-08): each query has its own `max_fetch` budget; `pages_attempted` stays the total across both queries. Red probe test added (5 Workable misses in query 1, exact Lever in query 2).
+- R4: black, ruff, mypy gate (0 new errors), pytest 2839 passed.
+- R2: not run. The reviewer runs it again after "Yes, apply it".

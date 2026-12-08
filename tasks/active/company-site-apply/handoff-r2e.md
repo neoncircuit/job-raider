@@ -68,3 +68,21 @@ Also add these tests:
 - R2 (live check) is run by the reviewer after "Yes, apply it", on the same 15 jobs. Its pass rule does not change: 0 wrong links, at least 8 links of 15, 0 failed requests.
 
 Record the results in `notes.md` and tick the R2e criterion in `task.md`. Commit only the files that this brief names and the new tests. Never `git add -A`.
+
+## Review finding (2026-12-08)
+
+The R2e work matches this brief except item 5. Black, ruff, the mypy gate (0 new), and 219 company-site and company-mission tests pass. Cases cs-01 to cs-40 are not changed. The labels of cs-41 to cs-45 match the table above.
+
+Defect: query 1 and query 2 share one fetch counter (`attempted >= max_fetch` in `_process_hits`). When query 1 fetches `max_fetch` pages, query 2 cannot fetch any page. The docstring says that each query may fetch up to `max_fetch` pages, so the docstring is also wrong for the code today. Probe (made-up company, working tree on `task/company-site-r2e`):
+
+| Query 1 results | Query 2 results | Result today | Expected |
+|---|---|---|---|
+| 5 Workable pages for the company with a different job title | 1 Lever page with the exact job title | none, evidence "jobs.lever.co: fetch limit" | exact, the Lever URL |
+
+Fix:
+
+1. Red test first: add the probe above as a unit test. Run it and see it fail.
+2. Give query 2 its own fetch count, so that each query can fetch up to `max_fetch` pages. Keep `pages_attempted` and `pages_loaded` on the result as the totals for both queries.
+3. Do not change anything else.
+
+The decision rule above does not change. Record the result in `notes.md`.
