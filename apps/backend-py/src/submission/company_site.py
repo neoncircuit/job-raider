@@ -22,7 +22,7 @@ from urllib.parse import urlparse
 
 import requests
 
-from ..generation.company_mission_search import fetch_page
+from ..generation.company_mission_search import SearchBlockedError, fetch_page
 from ..generation.web_search import web_search
 
 logger = logging.getLogger(__name__)
@@ -474,6 +474,15 @@ def find_company_site(
     posting always beats a careers page. A page on an unknown domain is not
     fetched. A result with no link lists each search host and why it was skipped.
 
+    Search uses two queries. Query 1 is the company name, the job title, and
+    the word careers. Query 2 is the company name and careers only. Query 2
+    runs only when query 1 does not find an exact posting. Each query may
+    fetch up to ``max_fetch`` pages. A URL from query 2 that already appeared
+    in query 1 is skipped. An exact link from either query beats a careers
+    page. A careers link from query 1 beats a careers link from query 2.
+    When query 2 fails with a network or blocked-search error, the query 1
+    result is kept and the evidence notes ``second search failed``.
+
     Args:
         company: Company name from the job listing.
         job_title: Job title from the job listing.
@@ -482,7 +491,7 @@ def find_company_site(
         fetch: Function that takes a URL and returns ``(title, text)``; both
             empty means the fetch failed.
         max_results: Maximum search results to consider.
-        max_fetch: Maximum pages to fetch.
+        max_fetch: Maximum pages to fetch for each search query.
 
     Returns:
         ``CompanySiteResult`` with level, URL, evidence, and time checked.
@@ -490,15 +499,22 @@ def find_company_site(
     checked_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
     name = clean_company_name(company)
     query = f"{name} {job_title} careers".strip()
+    second_query = f"{name} careers".strip()
     attempted = 0
+    attempted_q1 = 0
+    attempted_q2 = 0
     loaded = 0
 
-    def _none(evidence: List[str], search_failed: bool = False) -> CompanySiteResult:
+    def _none(
+        evidence: List[str],
+        search_failed: bool = False,
+        result_query: Optional[str] = None,
+    ) -> CompanySiteResult:
         return CompanySiteResult(
             level=LEVEL_NONE,
             evidence=evidence,
             checked_at=checked_at,
-            query=query,
+            query=result_query if result_query is not None else query,
             search_failed=search_failed,
             pages_attempted=attempted,
             pages_loaded=loaded,
@@ -508,12 +524,16 @@ def find_company_site(
         return _none(["company name is empty"])
 
     try:
-        hits: Sequence[Dict[str, str]] = search(query)[:max_results]
+        hits_q1: Sequence[Dict[str, str]] = search(query)[:max_results]
     except requests.RequestException as exc:
         return _none([f"search failed: {exc}"], search_failed=True)
 
+    first_query_urls = {hit.get("url", "") for hit in hits_q1 if hit.get("url")}
+    combined_query = f"{query} | {second_query}"
+
     name_words = set(_words(name))
-    careers: Optional[CompanySiteResult] = None
+    careers_q1: Optional[CompanySiteResult] = None
+    careers_q2: Optional[CompanySiteResult] = None
     skipped: List[str] = []
 
     def _skip(url: str, reason: str) -> None:
@@ -530,80 +550,142 @@ def find_company_site(
         host = _host(url) or "(missing host)"
         skipped.append(f"{host}: {reason}")
 
-    for hit in hits:
-        url = hit.get("url", "")
-        if not url:
-            _skip(url, "not an ATS or company domain")
-            continue
-        if is_portal_url(url):
-            _skip(url, "portal")
-            continue
-        ats = is_ats_url(url)
-        full_name = _is_full_name_domain(url, name)
-        narrow = (not ats) and (not full_name) and _is_narrow_company_domain(url, name)
-        own_domain = full_name or narrow
-        if not ats and not own_domain:
-            _skip(url, "not an ATS or company domain")
-            continue
-        if attempted >= max_fetch:
-            _skip(url, "fetch limit")
-            continue
-        attempted += 1
-        try:
-            page_title, text = fetch(url)
-        except Exception:
-            logger.warning(
-                "company site fetch failed for host %s",
-                _host(url) or "(missing host)",
-            )
-            _skip(url, "fetch failed")
-            continue
-        if not page_title and not text:
-            _skip(url, "fetch failed")
-            continue
-        loaded += 1
-        if narrow and not _title_names_company(name, page_title):
-            _skip(url, "company not named in the page title")
-            continue
-        if not name_words <= set(_words(f"{page_title} {text}")):
-            _skip(url, "company not named")
-            continue
-        if ats and not _names_company_in_title_or_url(name, url, page_title):
-            _skip(url, "company not named")
-            continue
+    def _process_hits(
+        hits: Sequence[Dict[str, str]],
+        active_query: str,
+        *,
+        skip_duplicates: bool,
+    ) -> Optional[CompanySiteResult]:
+        """
+        Walk search hits with the same verification rules as query 1.
 
-        host_note = f"host {_host(url)} is an ATS" if ats else "company domain"
-        if _title_matches(job_title, page_title):
-            return CompanySiteResult(
-                level=LEVEL_EXACT,
-                url=url,
-                page_title=page_title,
-                evidence=[
-                    host_note,
-                    "page names the company",
-                    "page title matches the job title",
-                ],
-                checked_at=checked_at,
-                query=query,
-                pages_attempted=attempted,
-                pages_loaded=loaded,
-            )
-        if own_domain and careers is None and _careers_marker(url, page_title):
-            careers = CompanySiteResult(
-                level=LEVEL_CAREERS,
-                url=url,
-                page_title=page_title,
-                evidence=[host_note, "page names the company", "careers page"],
-                checked_at=checked_at,
-                query=query,
-                pages_attempted=attempted,
-                pages_loaded=loaded,
-            )
-            continue
-        _skip(url, "title does not match")
+        Args:
+            hits: Search result dicts with a ``url`` key.
+            active_query: Query string stored on a returned result.
+            skip_duplicates: When true, skip URLs that appeared in query 1.
 
-    if careers is not None:
-        careers.pages_attempted = attempted
-        careers.pages_loaded = loaded
-        return careers
-    return _none(skipped)
+        Returns:
+            An exact-match result, or None when no exact posting was found.
+        """
+        nonlocal attempted, attempted_q1, attempted_q2, loaded, careers_q1, careers_q2
+        is_first_query = active_query == query
+        for hit in hits:
+            url = hit.get("url", "")
+            if skip_duplicates and url and url in first_query_urls:
+                _skip(url, "already seen in first search")
+                continue
+            if not url:
+                _skip(url, "not an ATS or company domain")
+                continue
+            if is_portal_url(url):
+                _skip(url, "portal")
+                continue
+            ats = is_ats_url(url)
+            full_name = _is_full_name_domain(url, name)
+            narrow = (
+                (not ats) and (not full_name) and _is_narrow_company_domain(url, name)
+            )
+            own_domain = full_name or narrow
+            if not ats and not own_domain:
+                _skip(url, "not an ATS or company domain")
+                continue
+            query_attempted = attempted_q1 if is_first_query else attempted_q2
+            if query_attempted >= max_fetch:
+                _skip(url, "fetch limit")
+                continue
+            if is_first_query:
+                attempted_q1 += 1
+            else:
+                attempted_q2 += 1
+            attempted += 1
+            try:
+                page_title, text = fetch(url)
+            except Exception:
+                logger.warning(
+                    "company site fetch failed for host %s",
+                    _host(url) or "(missing host)",
+                )
+                _skip(url, "fetch failed")
+                continue
+            if not page_title and not text:
+                _skip(url, "fetch failed")
+                continue
+            loaded += 1
+            if narrow and not _title_names_company(name, page_title):
+                _skip(url, "company not named in the page title")
+                continue
+            if not name_words <= set(_words(f"{page_title} {text}")):
+                _skip(url, "company not named")
+                continue
+            if ats and not _names_company_in_title_or_url(name, url, page_title):
+                _skip(url, "company not named")
+                continue
+
+            host_note = f"host {_host(url)} is an ATS" if ats else "company domain"
+            if _title_matches(job_title, page_title):
+                return CompanySiteResult(
+                    level=LEVEL_EXACT,
+                    url=url,
+                    page_title=page_title,
+                    evidence=[
+                        host_note,
+                        "page names the company",
+                        "page title matches the job title",
+                    ],
+                    checked_at=checked_at,
+                    query=active_query,
+                    pages_attempted=attempted,
+                    pages_loaded=loaded,
+                )
+            careers_slot = careers_q1 if active_query == query else careers_q2
+            if own_domain and careers_slot is None and _careers_marker(url, page_title):
+                candidate = CompanySiteResult(
+                    level=LEVEL_CAREERS,
+                    url=url,
+                    page_title=page_title,
+                    evidence=[host_note, "page names the company", "careers page"],
+                    checked_at=checked_at,
+                    query=active_query,
+                    pages_attempted=attempted,
+                    pages_loaded=loaded,
+                )
+                if active_query == query:
+                    careers_q1 = candidate
+                else:
+                    careers_q2 = candidate
+                continue
+            _skip(url, "title does not match")
+        return None
+
+    exact = _process_hits(hits_q1, query, skip_duplicates=False)
+    if exact is not None:
+        return exact
+
+    second_search_failed = False
+    try:
+        hits_q2: Sequence[Dict[str, str]] = search(second_query)[:max_results]
+    except (requests.RequestException, SearchBlockedError):
+        second_search_failed = True
+        hits_q2 = []
+
+    if not second_search_failed:
+        exact = _process_hits(hits_q2, second_query, skip_duplicates=True)
+        if exact is not None:
+            return exact
+
+    if careers_q1 is not None:
+        if second_search_failed:
+            careers_q1.evidence.append("second search failed")
+        careers_q1.pages_attempted = attempted
+        careers_q1.pages_loaded = loaded
+        return careers_q1
+
+    if careers_q2 is not None:
+        careers_q2.pages_attempted = attempted
+        careers_q2.pages_loaded = loaded
+        return careers_q2
+
+    evidence = list(skipped)
+    if second_search_failed:
+        evidence.append("second search failed")
+    return _none(evidence, result_query=combined_query)
