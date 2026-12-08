@@ -319,3 +319,41 @@ Red tests failed first (cs-41, cs-42, cs-44, and three behavioural tests). After
 - Review fix (2026-12-08): each query has its own `max_fetch` budget; `pages_attempted` stays the total across both queries. Red probe test added (5 Workable misses in query 1, exact Lever in query 2).
 - R4: black, ruff, mypy gate (0 new errors), pytest 2839 passed.
 - R2: not run. The reviewer runs it again after "Yes, apply it".
+
+## R2 live check, fourth run (2026-12-09, main at d42d566, after R2e)
+
+The browser state from the earlier runs was lost when the dev servers stopped. The same live search was run again (MyCareersFuture only, profile targets, fresh graduate on). The job IDs are stable, so the same 15 jobs were used. Two of them are now marked expired; "Show expired" was turned on to find them.
+
+```mermaid
+flowchart LR
+    J[Same 15 jobs] --> Q1[Query 1]
+    Q1 -- exact --> E[3 links]
+    Q1 -- careers --> C1[1 link]
+    Q1 -- no exact --> Q2[Query 2]
+    Q2 --> C2[4 more careers links]
+    Q2 --> N[8 none]
+```
+
+| Measure | Result | Rule R2 |
+|---|---:|---|
+| Wrong-company links | 0 of 15 | 0: passed |
+| Exact or careers-page links | 7 of 15 | at least 8: failed |
+| Requests that failed | 0 of 15 | none: passed |
+| Links for jobs not posted by an agency | 5 of 9 | reported only |
+
+Links (each page checked by hand):
+
+| Job owner | Level | Host | From | Check |
+|---|---|---|---|---|
+| Software company (initials domain) | careers | `activateinteractivecareers.activate.sg` | query 2 | page title names the full company |
+| Digital engineering company | exact | Greenhouse board | query 1 | title "AI Engineer at SimplifyNext"; a newer posting than in run three |
+| University | exact | `careers.nus.edu.sg` | query 1 | title names the job and the university |
+| IT services company | careers | `itcan.biz/career` | query 2 | title names the company |
+| UX research company | careers | `user.com.sg/careers` | query 1 | title names the company |
+| Recruitment agency (2 jobs) | careers | `legacy.jobster.io/find-jobs` | query 2 | title "Jobster"; the page does not name the Singapore company. Probably the agency's own job list, but not proven. |
+
+- Query 2 gave 4 of the 7 links.
+- The other 8 jobs: 4 recruitment agencies, and 4 companies with no company or ATS host in either query (the HCL careers host was again skipped by the domain rule).
+- If the two agency links are not counted, the count is 5 of 15.
+
+Rule R2 failed on the link count (7 of 15, rule at least 8). No code was changed after the run. The link count went from 3 to 7, with 0 wrong links in all four runs. The next step needs a decision from the user.
