@@ -78,7 +78,7 @@ flowchart LR
 - [ ] S4: live check by the user (R2) and docs; pushed after approval; CI passes; `tasks/todo.md` updated; folder archived. Docs on `main` (e7ca710). Live check 2026-12-08: failed (0 wrong links; 0 links of 15; see notes.md).
 - [ ] R2 fixes (`handoff-r2.md`): part 1, the result belongs to one job (P1); part 2, skipped-host evidence, new fixture cases and a wider candidate rule (R1 on all cases); checks (R4); live check again (R2). P1, R1, and R4 passed on `task/company-site-r2` (see notes.md). The live check is still open.
 - [x] R2b domain rule follow-up (`handoff-r2b.md`, review 2026-12-08: job-board hosts were accepted as company domains): new job-board fixture cases first; narrower first-word, brand and acronym matches with a page-title check; R1 on all cases; checks (R4). (2026-12-08: 37 cases, 0 wrong links; see notes.md.)
-- [ ] R2c main domain label (`handoff-r2c.md`, review 2026-12-08: a subdomain or the domain ending could match the first company word): new fixture cases first; narrow matches use the main label only; R1 on all cases; checks (R4).
+- [x] R2c main domain label (`handoff-r2c.md`, review 2026-12-08: a subdomain or the domain ending could match the first company word): new fixture cases first; narrow matches use the main label only; R1 on all cases; checks (R4). (2026-12-08: 40 cases, 0 wrong links; see notes.md.)
 
 ## Status
-`handed over` (2026-12-08, R2c main domain label to the coding agent; see `handoff-r2c.md`. The R2b domain rule on `task/company-site-r2` passed R1 and R4; the review found that a subdomain or the domain ending could still match. Rule R2 waits for the user after "Yes, apply it". First hand-over 2026-11-20: `handoff.md`)
+`ready for review` (2026-12-08, R2c main host label is on `task/company-site-r2`. R1 and R4 passed. Rule R2 waits for the user after "Yes, apply it". First hand-over 2026-11-20: `handoff.md`)

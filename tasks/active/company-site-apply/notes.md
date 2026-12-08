@@ -176,3 +176,30 @@ Initials no longer take a letter from inside the first word. The acronym case cs
 - R1: 37 fixture cases. 0 wrong links. cs-01 to cs-23 and cs-25 to cs-30 keep the same level and URL. cs-24 stays exact, and its host is now the real initials. cs-31 to cs-37 are none.
 - R4: backend black (440 files unchanged), ruff, mypy gate (177 known errors, 0 new; `--update` was not run), pytest 2820 passed. Frontend eslint (0 errors; one existing warning in `public/mockServiceWorker.js`), tsc, vitest 467 passed, prettier, and the Next.js build.
 - R2: not run. It still waits for the user after "Yes, apply it".
+
+## R2c main host label (2026-12-08, branch `task/company-site-r2`)
+
+```mermaid
+flowchart LR
+    U[Result URL] --> M[Main label before the public suffix]
+    M --> N{Initials, first word, or prefix plus first word?}
+    N -- yes --> T[Page-title check, as today]
+    N -- no --> X[Skip: not an ATS or company domain]
+```
+
+The narrow domain rule compared every host label. A city subdomain or a public suffix could match the first company word. Only the page-title check stopped the fetch. A job-board page with a matching title could still return a careers link.
+
+The three new labels were written first. Before the finder change, cs-38 and cs-39 returned careers. That was 2 wrong links. 3 tests failed and 63 passed. cs-40 already returned careers.
+
+The finder now uses `_main_host_label`: the label just before the public suffix, with a fixed set of two-level suffixes (`com.sg`, `edu.sg`, and the list in `company_site.py`). Narrow matches compare only that label. The full-name rule and the ATS rule are unchanged.
+
+| Case | Expected | Why |
+|---|---|---|
+| cs-38 | none | Main label `jobboard`, not `singapore`. |
+| cs-39 | none | Main label `hiring`, not `asia`. |
+| cs-40 | careers | Main label `harbourline` under `com.sg`. |
+
+### Rule results
+- R1: 40 fixture cases. 0 wrong links. cs-01 to cs-37 keep the same level and URL as on commit 7f1b947. cs-38 and cs-39 are none. cs-40 is careers.
+- R4: backend black (440 files unchanged), ruff, mypy gate (177 known errors, 0 new; `--update` was not run), pytest 2828 passed. No frontend file changed in the finder work; frontend checks were not rerun.
+- R2: not run. It still waits for the user after "Yes, apply it".
