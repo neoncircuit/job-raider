@@ -12,6 +12,7 @@
 - [ ] CV writer for smaller GPUs: `qwen2.5:3b` passed the CV checks with half the GPU memory and time (`tasks/archive/lighter-writer/`). The user decides on a default change; measure the model changes per CV first.
 
 ## Done
+- [x] Apply on the company site: job details find the job on the company site or its ATS, or the company careers page; skipped hosts listed with reasons; second search query; the result belongs to one job; closed by the user below the live-check target: 7 of 15 links (target 8), 0 wrong links in four live checks (`tasks/archive/company-site-apply/`; done 2026-12-09)
 - [x] LLM import cycle: the response cache moved from `src/utils` to `src/llm`, so `utils` no longer imports `llm`; the old code failed a fresh import of `src.utils` with a partial-initialization error; archify: the import-cycle error is gone (180 to 179 findings), no behaviour change (`tasks/archive/llm-import-cycle/`; done 2026-12-06)
 - [x] Letter overclaim: a capability claim that the CV does not support (deploy, production, launched forms) is a hard-fail issue and triggers the grounding rewrite; 12 of 65 first drafts had one, the rewrite cleared 6 of 6 with no new hard-fail issues; first task on a task branch (`tasks/archive/letter-overclaim/`; done 2026-12-04)
 - [x] Usability follow-ups: "Generate again" for a cover letter in job details, repeatable "Suggest from CV" (temperature 0), help line under "Use profile targets" (`tasks/archive/usability-follow-ups/`; done 2026-12-03)

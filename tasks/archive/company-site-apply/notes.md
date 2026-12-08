@@ -357,3 +357,23 @@ Links (each page checked by hand):
 - If the two agency links are not counted, the count is 5 of 15.
 
 Rule R2 failed on the link count (7 of 15, rule at least 8). No code was changed after the run. The link count went from 3 to 7, with 0 wrong links in all four runs. The next step needs a decision from the user.
+
+## Closure (2026-12-09)
+
+```mermaid
+flowchart LR
+    R[Fourth live check: 7 of 15 links, 0 wrong] --> U{User decision}
+    U -- close below the target --> A[Task archived]
+```
+
+Rule R2 was not met: 7 links of 15 against the target of at least 8. The user decided to close the task at this result (2026-12-09). This is a user decision below the target, not a pass.
+
+Reasons on record:
+
+- 0 wrong-company links in all four live checks, and in all 45 fixture cases.
+- The link count went from 0 (first check) to 7 with the R2 to R2e changes. 5 of the 9 jobs not posted by an agency get a link.
+- The remaining misses are mostly search coverage: no company or ATS host in the results of either query.
+
+Open ideas, not planned: accept a main label that starts with the company initials (for example `hcltech`), with labelled traps first; prove that an agency job-list host belongs to the listed agency.
+
+Lesson for future live checks: the search provider returns different results between runs, so one job can gain or lose a link with no code change. A pass rule near the measured count needs more than one run.
