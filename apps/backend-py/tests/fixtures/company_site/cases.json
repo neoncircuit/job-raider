@@ -480,6 +480,45 @@
         "https://www.has.com/careers": ["Careers | Has Studio", "Has Studio lists automotive work in Singapore. The page also names Harbourline Automotive Singapore."]
       },
       "expected": {"level": "none", "url": null}
+    },
+    {
+      "case_id": "cs-38",
+      "note": "trap: a city subdomain of a job board; only the main label may match the first company word",
+      "company": "Singapore Telecommunications Limited",
+      "title": "Data Engineer",
+      "results": [
+        {"url": "https://singapore.jobboard.example/careers", "title": "Singapore Telecommunications jobs"}
+      ],
+      "pages": {
+        "https://singapore.jobboard.example/careers": ["Singapore Telecommunications jobs", "Singapore Telecommunications jobs are listed on this board, including the Data Engineer role."]
+      },
+      "expected": {"level": "none", "url": null}
+    },
+    {
+      "case_id": "cs-39",
+      "note": "trap: the first company word appears only in the public suffix ending, not in the main label",
+      "company": "Asia Pacific Analytics Pte Ltd",
+      "title": "Data Analyst",
+      "results": [
+        {"url": "https://careers.hiring.asia/jobs", "title": "Asia Pacific Analytics careers"}
+      ],
+      "pages": {
+        "https://careers.hiring.asia/jobs": ["Asia Pacific Analytics careers", "Asia Pacific Analytics careers include a Data Analyst role on this board."]
+      },
+      "expected": {"level": "none", "url": null}
+    },
+    {
+      "case_id": "cs-40",
+      "note": "careers page when the main label is the company first word under a two-level suffix",
+      "company": "Harbourline Automotive Singapore",
+      "title": "Service Advisor",
+      "results": [
+        {"url": "https://jobs.harbourline.com.sg/careers", "title": "Careers | Harbourline Automotive Singapore"}
+      ],
+      "pages": {
+        "https://jobs.harbourline.com.sg/careers": ["Careers | Harbourline Automotive Singapore", "Harbourline Automotive Singapore careers. Open roles in the workshop and the showroom."]
+      },
+      "expected": {"level": "careers", "url": "https://jobs.harbourline.com.sg/careers"}
     }
   ]
 }
