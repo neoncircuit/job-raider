@@ -207,6 +207,13 @@ def is_ats_url(url: str) -> bool:
 
 
 _ACRONYM_STOPWORDS: Set[str] = {"of", "and", "the"}
+_BRAND_PREFIXES: Tuple[str, ...] = (
+    "lifeat",
+    "join",
+    "careersat",
+    "workat",
+    "jobsat",
+)
 
 
 def _host_labels(url: str) -> List[str]:
@@ -232,63 +239,86 @@ def _host_labels(url: str) -> List[str]:
 
 def _company_acronyms(name_words: Sequence[str]) -> Set[str]:
     """
-    Build short acronyms from the company words.
+    Build the initials of the company words.
 
-    The words of, and, and the are left out. A long first word can also
-    contribute the first letter of a later piece, so a compound such as
-    Northbridge can match ``nbit`` together with the later words.
+    The words of, and, and the are left out. Letters inside a word are not
+    used.
 
     Args:
         name_words: Cleaned company words, in order.
 
     Returns:
-        Acronyms of at least three letters.
+        The initials when they are at least three letters, otherwise an empty set.
     """
     significant = [word for word in name_words if word not in _ACRONYM_STOPWORDS]
     if len(significant) < 2:
         return set()
-    letters = [word[0] for word in significant]
-    found = {"".join(letters)}
-    first = significant[0]
-    tail = "".join(letters[1:])
-    if len(first) >= 8:
-        for index in range(4, len(first) - 3):
-            found.add(first[0] + first[index] + tail)
-    return {item for item in found if len(item) >= 3}
+    initials = "".join(word[0] for word in significant)
+    if len(initials) < 3:
+        return set()
+    return {initials}
 
 
-def _domain_relates_to_company(url: str, name: str) -> bool:
+def _is_full_name_domain(url: str, name: str) -> bool:
     """
-    Tell whether a host relates to the company name.
-
-    A host label matches when it equals the company name with spaces removed,
-    when it equals an acronym of the company words, or when it equals or
-    contains the first company word of at least four letters. A longer label
-    that only starts with that first word is not a match, so a different
-    company such as ``orionhealthcare`` stays apart from Orion.
+    Tell whether a host label is the company name with spaces removed.
 
     Args:
         url: Absolute URL.
         name: Cleaned company name.
 
     Returns:
-        True when the host relates to the company.
+        True when a host label equals that name.
+    """
+    slug = "".join(_words(name))
+    if not slug:
+        return False
+    return any(label == slug for label in _host_labels(url))
+
+
+def _is_narrow_company_domain(url: str, name: str) -> bool:
+    """
+    Tell whether a host label is an acronym, a first word, or a hiring brand.
+
+    A first word must have at least four letters, and the label must equal
+    that word. A brand label is one fixed hiring prefix plus that word, for
+    example ``lifeatlumen``. A label that only contains the word does not match.
+
+    Args:
+        url: Absolute URL.
+        name: Cleaned company name.
+
+    Returns:
+        True when a host label is one of those three forms.
     """
     words = _words(name)
-    labels = _host_labels(url)
-    if not words or not labels:
+    if not words:
         return False
-    slug = "".join(words)
-    acronyms = _company_acronyms(words)
+    allowed = set(_company_acronyms(words))
     first = words[0]
-    for label in labels:
-        if label == slug or label in acronyms:
-            return True
-        if len(first) < 4 or first not in label:
-            continue
-        if label == first or not label.startswith(first):
-            return True
-    return False
+    if len(first) >= 4:
+        allowed.add(first)
+        allowed.update(prefix + first for prefix in _BRAND_PREFIXES)
+    if not allowed:
+        return False
+    return any(label in allowed for label in _host_labels(url))
+
+
+def _title_names_company(name: str, page_title: str) -> bool:
+    """
+    Tell whether a page title names every word of the company.
+
+    Args:
+        name: Cleaned company name.
+        page_title: Title of the fetched page.
+
+    Returns:
+        True when every company word appears in the title.
+    """
+    name_words = _words(name)
+    if not name_words:
+        return False
+    return set(name_words) <= set(_words(page_title))
 
 
 def _title_matches(job_title: str, page_title: str) -> bool:
@@ -381,14 +411,15 @@ def find_company_site(
     """
     Find the job's posting or careers page on the company's own site or ATS.
 
-    Portal URLs are skipped before any fetch. A URL is fetched only when its
-    host is an ATS host or its domain relates to the company: the full name,
-    an acronym, the first word, or a brand label that contains that word.
-    A fetched page must name every word of the company. An exact posting also
-    needs a matching page title. A careers page needs a related domain and a
-    careers word in the URL or title. An exact posting always beats a careers
-    page. A page on an unknown domain is not fetched. A result with no link
-    lists each search host and why it was skipped.
+    Portal URLs are skipped before any fetch. A URL is fetched when its host
+    is an ATS host, or when a host label is the full company name. It is also
+    fetched when a label is the company initials, the first company word, or
+    a fixed hiring prefix plus that word. Those three also need a page title
+    that names every company word. A fetched page must name every word of the
+    company. An exact posting also needs a matching page title. A careers page
+    needs a company domain and a careers word in the URL or title. An exact
+    posting always beats a careers page. A page on an unknown domain is not
+    fetched. A result with no link lists each search host and why it was skipped.
 
     Args:
         company: Company name from the job listing.
@@ -455,7 +486,9 @@ def find_company_site(
             _skip(url, "portal")
             continue
         ats = is_ats_url(url)
-        own_domain = _domain_relates_to_company(url, name)
+        full_name = _is_full_name_domain(url, name)
+        narrow = (not ats) and (not full_name) and _is_narrow_company_domain(url, name)
+        own_domain = full_name or narrow
         if not ats and not own_domain:
             _skip(url, "not an ATS or company domain")
             continue
@@ -468,6 +501,9 @@ def find_company_site(
             _skip(url, "fetch failed")
             continue
         loaded += 1
+        if narrow and not _title_names_company(name, page_title):
+            _skip(url, "company not named in the page title")
+            continue
         if not name_words <= set(_words(f"{page_title} {text}")):
             _skip(url, "company not named")
             continue

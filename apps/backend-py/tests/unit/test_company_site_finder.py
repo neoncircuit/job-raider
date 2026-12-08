@@ -305,6 +305,22 @@ def test_is_portal_url(url: str, portal: bool) -> None:
     assert is_portal_url(url) is portal
 
 
+def test_job_board_host_is_not_a_company_domain() -> None:
+    """A job board that only contains a company word is not fetched."""
+    case = next(item for item in CASES if item["case_id"] == "cs-31")
+    result = _run_case(case)
+    assert result.level == "none"
+    assert result.evidence == ["www.jobsinsingapore.com: not an ATS or company domain"]
+
+
+def test_other_company_acronym_must_name_the_company_in_the_title() -> None:
+    """An acronym host whose title omits the company is not a company page."""
+    case = next(item for item in CASES if item["case_id"] == "cs-37")
+    result = _run_case(case)
+    assert result.level == "none"
+    assert result.evidence == ["www.has.com: company not named in the page title"]
+
+
 def test_none_result_lists_each_skipped_host() -> None:
     """A none result names each skipped host and the reason, with no page text.
 

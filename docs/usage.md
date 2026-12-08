@@ -894,7 +894,7 @@ Click **Find company site** in job detail. The button shows "Searching company s
 
 The app shows a link only after it verifies the page. The app does not guess a link. A page that fails the check is not shown.
 
-When nothing is verified, each skipped host is one line. The reason is one of these: portal, not an ATS or company domain, fetch failed, company not named, title does not match, or fetch limit. The line has the host name only. It has no page text.
+When nothing is verified, each skipped host is one line. The reason is one of these: portal, not an ATS or company domain, fetch failed, company not named, company not named in the page title, title does not match, or fetch limit. The line has the host name only. It has no page text.
 
 The app keeps the last result for that job. **Find company site** shows the kept result when one exists. Click **Search again** to run the search again. The new result replaces the kept result. Open another job and the previous result leaves the screen. No search runs for the new job until you click **Find company site**.
 
@@ -908,7 +908,7 @@ When the switch is off, **Find company site** does not search. Job detail shows 
 
 The search uses the company name from the job. It drops a trailing legal suffix, such as "Pte Ltd". It sends that name, the job title, and the word "careers" to DuckDuckGo. It does not send your profile, your CV, or other personal data.
 
-The app opens a result when the host is a known applicant tracking system, or when the host name relates to the company. A related host is the full company name, an acronym of the company words, the first word of the company, or a brand name that contains that first word. A page on an unknown site is not opened. A link is shown only when the opened page names every word of the company name.
+The app opens a result when the host is a known applicant tracking system, or when a host label is the full company name. It also opens a label that is the initials of the company words, the first word of the company, or one hiring prefix plus that word. The prefixes are lifeat, join, careersat, workat, and jobsat. For those three labels, the page title must name every word of the company. A host that only contains a company word is not opened. A page on an unknown site is not opened. A link is shown only when the opened page names every word of the company name.
 
 #### Application files
 
