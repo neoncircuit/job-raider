@@ -272,3 +272,20 @@ Red tests failed first (2 failed). After the fix they pass.
 - R2: not run. The reviewer runs it again after "Yes, apply it".
 
 Out of scope for this work: domain rules, search query, fixture labels. Search coverage and `hcltech`-style domains stay for a later decision.
+
+## R2 live check, third run (2026-12-08, main at ceaa90f, after R2d)
+
+Same 15 jobs as the second run, same route, `refresh=true`. The backend reloaded the R2d code before the run.
+
+| Measure | Result | Rule R2 |
+|---|---:|---|
+| Wrong-company links | 0 of 15 | 0: passed |
+| Exact or careers-page links | 3 of 15 | at least 8: failed |
+| Requests that failed | 0 of 15 | none: passed |
+| Links for jobs not posted by an agency | 3 of 9 | reported only |
+
+- The university job now returns HTTP 200 with an exact link on the university careers host (`careers.nus.edu.sg`, main label equals the initials). The page title names the job title and the university. The R2d fix removed the crash.
+- The Greenhouse link and the first-word careers link are the same as in the second run.
+- The company with the name domain (second run: careers link) got none. Its 8 search results had no company host this time. Tavily results change from run to run, so the link count changes by one or two jobs.
+
+Rule R2 failed again on the link count. The cause is search coverage: most jobs not posted by an agency get no company or ATS host in the 8 results. No code was changed after the run. The next work (a second search query, or a wider domain rule) needs a decision from the user.
