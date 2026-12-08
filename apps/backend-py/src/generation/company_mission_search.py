@@ -302,6 +302,8 @@ def extract_main_content_text(html: str, max_chars: int = MAX_TEXT_CHARS) -> str
         tag.decompose()
 
     for node in list(soup.find_all(True)):
+        if node.decomposed or node.attrs is None:
+            continue
         attrs = " ".join(
             [
                 " ".join(node.get("class") or []),

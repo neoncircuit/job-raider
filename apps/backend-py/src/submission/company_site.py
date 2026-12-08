@@ -13,6 +13,7 @@ Date: 2026-11-20
 
 from __future__ import annotations
 
+import logging
 import re
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
@@ -23,6 +24,8 @@ import requests
 
 from ..generation.company_mission_search import fetch_page
 from ..generation.web_search import web_search
+
+logger = logging.getLogger(__name__)
 
 MAX_RESULTS = 8
 MAX_FETCH = 5
@@ -546,7 +549,15 @@ def find_company_site(
             _skip(url, "fetch limit")
             continue
         attempted += 1
-        page_title, text = fetch(url)
+        try:
+            page_title, text = fetch(url)
+        except Exception:
+            logger.warning(
+                "company site fetch failed for host %s",
+                _host(url) or "(missing host)",
+            )
+            _skip(url, "fetch failed")
+            continue
         if not page_title and not text:
             _skip(url, "fetch failed")
             continue
