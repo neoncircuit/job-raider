@@ -203,3 +203,43 @@ The finder now uses `_main_host_label`: the label just before the public suffix,
 - R1: 40 fixture cases. 0 wrong links. cs-01 to cs-37 keep the same level and URL as on commit 7f1b947. cs-38 and cs-39 are none. cs-40 is careers.
 - R4: backend black (440 files unchanged), ruff, mypy gate (177 known errors, 0 new; `--update` was not run), pytest 2828 passed. No frontend file changed in the finder work; frontend checks were not rerun.
 - R2: not run. It still waits for the user after "Yes, apply it".
+
+## R2 live check, second run (2026-12-08, main at f99e93c)
+
+```mermaid
+flowchart LR
+    S[Live search: MyCareersFuture, profile targets, fresh graduate] --> T[Top 15 jobs]
+    T --> F[Finder with refresh=true]
+    F --> L[3 links, all correct]
+    F --> N[11 none]
+    F --> E[1 server error]
+```
+
+Run from the Jobs page on the dev servers. The search returned 35 results (3 expired results hidden). The finder ran on the top 15 jobs through `GET /api/proxy/jobs/{id}/company-site?refresh=true`. The search provider was Tavily in the app.
+
+| Measure | Result | Rule R2 |
+|---|---:|---|
+| Wrong-company links | 0 of 15 | 0: passed |
+| Exact or careers-page links | 3 of 15 | at least 8: failed |
+| Requests that failed | 1 of 15 (HTTP 500) | none: failed |
+| Links for jobs not posted by an agency | 3 of 9 | reported only |
+
+The three links were checked by hand. Each page names the listed company.
+
+- An ATS job page (Greenhouse) for the same job title: exact.
+- A careers page on a domain equal to the company name: careers.
+- A careers page on a domain equal to the company first word (`user.com.sg`): careers.
+
+6 of the 15 jobs are posted by recruitment agencies. For these, "none" is the correct result.
+
+### Misses for the other 6 jobs
+- A university job: HTTP 500. The finder fetched a page, and `extract_main_content_text` in `company_mission_search.py` (line 307) raised `AttributeError: 'NoneType' object has no attribute 'get'` on a tag with no attributes. `find_company_site` does not catch an error from `fetch`, so one bad page stops the whole request.
+- One company had its careers host in the results (`careers.hcltech.com`). It was skipped as "not an ATS or company domain". The main label `hcltech` is the company initials plus a common word. The current rule does not accept it.
+- Four companies had no company or ATS host in their 8 search results. All results were portals or job boards.
+
+### Decision
+Rule R2 failed. The task rule says: report the numbers and stop; do not tune after the run. No code change was made. Possible next work, for the user to decide:
+
+1. Fix the HTTP 500: catch a fetch or parse error per result and record it as "fetch failed". This is a defect, not tuning.
+2. Search coverage: the query gives few company hosts. A second query (for example the company name plus "careers") can give more candidates.
+3. Domain rule: decide if a main label that starts with the initials, such as `hcltech`, is safe. This needs new labelled traps first.
