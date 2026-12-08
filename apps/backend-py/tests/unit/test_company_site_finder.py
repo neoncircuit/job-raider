@@ -94,6 +94,41 @@ def _is_wrong(case: Dict[str, Any], result: CompanySiteResult) -> bool:
     return result.url is not None and result.url != expected_url
 
 
+def test_find_company_site_continues_after_fetch_raises() -> None:
+    """
+    A fetch error on one result is recorded; the finder tries the next result.
+    """
+    bad_url = "https://apply.workable.com/quillon-software/j/bad-fetch"
+    good_url = "https://apply.workable.com/quillon-software/j/good-fetch"
+    fetched: List[str] = []
+
+    def fake_search(query: str) -> List[Dict[str, str]]:
+        return [
+            {"url": bad_url, "title": "Software Engineer - Quillon Software"},
+            {"url": good_url, "title": "Senior Software Engineer - Quillon Software"},
+        ]
+
+    def fake_fetch(url: str) -> Tuple[str, str]:
+        fetched.append(url)
+        if url == bad_url:
+            raise AttributeError("parse failed")
+        return (
+            "Senior Software Engineer - Quillon Software",
+            "Quillon Software is looking for a Senior Software Engineer.",
+        )
+
+    result = find_company_site(
+        "Quillon Software Pte Ltd",
+        "Software Engineer",
+        search=fake_search,
+        fetch=fake_fetch,
+    )
+    assert result.level == "none"
+    assert result.url is None
+    assert fetched == [bad_url, good_url]
+    assert any(line == "apply.workable.com: fetch failed" for line in result.evidence)
+
+
 def test_fixture_has_forty_unique_cases() -> None:
     """The fixture file holds the 40 labelled cases, with unique IDs."""
     ids = [case["case_id"] for case in CASES]

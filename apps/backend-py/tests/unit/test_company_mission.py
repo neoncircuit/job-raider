@@ -196,6 +196,27 @@ def test_pick_excerpt_skips_footer_boilerplate() -> None:
     assert "we use cookies" not in excerpt.lower()
 
 
+def test_extract_main_content_when_cookie_banner_removes_children() -> None:
+    """
+    Removing a cookie parent must not crash on the child tags still in the list.
+
+    The child ``p`` is removed with the banner. ``extract_main_content_text``
+    must still return the main text.
+    """
+    from src.generation.company_mission_search import extract_main_content_text
+
+    html = """
+    <html><body>
+      <div class="cookie-banner"><p class="x">a</p></div>
+      <main><p>Hello world</p></main>
+    </body></html>
+    """
+    text = extract_main_content_text(html)
+    assert "Hello world" in text
+    assert " a " not in f" {text} "
+    assert text.strip() != "a"
+
+
 def test_extract_main_content_prefers_article() -> None:
     """
     Main-content extraction should keep article body and drop nav/footer.
