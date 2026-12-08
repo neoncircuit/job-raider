@@ -15,6 +15,7 @@ from typing import Any, Dict, List, Optional, Tuple
 import pytest
 import requests
 
+from src.generation.company_mission_search import SearchBlockedError
 from src.submission.company_site import (
     CompanySiteResult,
     clean_company_name,
@@ -60,10 +61,19 @@ def _run_case(
         url: (entry[0], entry[1]) for url, entry in case["pages"].items()
     }
 
+    clean_name = clean_company_name(case["company"])
+    query1 = f"{clean_name} {case['title']} careers".strip()
+    query2 = f"{clean_name} careers".strip()
+
     def fake_search(query: str) -> List[Dict[str, str]]:
+        if query == query1:
+            hits = case["results"]
+        elif query == query2:
+            hits = case.get("second_results", [])
+        else:
+            hits = []
         return [
-            {"url": hit["url"], "title": hit["title"], "snippet": ""}
-            for hit in case["results"]
+            {"url": hit["url"], "title": hit["title"], "snippet": ""} for hit in hits
         ]
 
     def fake_fetch(url: str) -> Tuple[str, str]:
@@ -129,11 +139,11 @@ def test_find_company_site_continues_after_fetch_raises() -> None:
     assert any(line == "apply.workable.com: fetch failed" for line in result.evidence)
 
 
-def test_fixture_has_forty_unique_cases() -> None:
-    """The fixture file holds the 40 labelled cases, with unique IDs."""
+def test_fixture_has_forty_five_unique_cases() -> None:
+    """The fixture file holds the 45 labelled cases, with unique IDs."""
     ids = [case["case_id"] for case in CASES]
-    assert len(CASES) == 40
-    assert len(set(ids)) == 40
+    assert len(CASES) == 45
+    assert len(set(ids)) == 45
     assert ids[:23] == [f"cs-{number:02d}" for number in range(1, 24)]
 
 
@@ -376,6 +386,169 @@ def test_other_company_acronym_must_name_the_company_in_the_title() -> None:
     result = _run_case(case)
     assert result.level == "none"
     assert result.evidence == ["www.has.com: company not named in the page title"]
+
+
+def test_second_query_not_run_when_first_query_finds_exact() -> None:
+    """Query 2 is skipped when query 1 already gives an exact posting."""
+    queries: List[str] = []
+    case = next(item for item in CASES if item["case_id"] == "cs-01")
+
+    clean_name = clean_company_name(case["company"])
+    query1 = f"{clean_name} {case['title']} careers".strip()
+    pages = {url: (entry[0], entry[1]) for url, entry in case["pages"].items()}
+
+    def fake_search(query: str) -> List[Dict[str, str]]:
+        queries.append(query)
+        if query == query1:
+            return [
+                {"url": hit["url"], "title": hit["title"], "snippet": ""}
+                for hit in case["results"]
+            ]
+        raise AssertionError(f"unexpected search query: {query}")
+
+    result = find_company_site(
+        case["company"],
+        case["title"],
+        search=fake_search,
+        fetch=lambda url: pages.get(url, ("", "")),
+    )
+    assert result.level == "exact"
+    assert queries == [query1]
+
+
+def test_second_search_blocked_keeps_first_query_result() -> None:
+    """A blocked second search keeps the first result and notes it in the evidence."""
+    careers_url = "https://www.marigoldhealth.sg/careers"
+    clean_name = clean_company_name("Marigold Health Pte Ltd")
+    query1 = f"{clean_name} Junior Data Engineer careers".strip()
+    query2 = f"{clean_name} careers".strip()
+
+    def fake_search(query: str) -> List[Dict[str, str]]:
+        if query == query1:
+            return [
+                {
+                    "url": careers_url,
+                    "title": "Careers at Marigold Health",
+                }
+            ]
+        if query == query2:
+            raise SearchBlockedError("blocked")
+        return []
+
+    def fake_fetch(url: str) -> Tuple[str, str]:
+        return (
+            "Careers at Marigold Health",
+            "Work with us. Marigold Health is growing.",
+        )
+
+    result = find_company_site(
+        "Marigold Health Pte Ltd",
+        "Junior Data Engineer",
+        search=fake_search,
+        fetch=fake_fetch,
+    )
+    assert result.level == "careers"
+    assert result.url == careers_url
+    assert result.search_failed is False
+    assert "second search failed" in result.evidence
+
+
+def test_second_query_fetches_after_first_query_uses_its_own_fetch_limit() -> None:
+    """
+    Each query may fetch up to max_fetch pages; query 2 is not blocked by query 1.
+    """
+    job_title = "Software Engineer"
+    company = "Probe Works Pte Ltd"
+    clean_name = clean_company_name(company)
+    query1 = f"{clean_name} {job_title} careers".strip()
+    query2 = f"{clean_name} careers".strip()
+    workable_urls = [
+        f"https://apply.workable.com/probe-works/j/other-{index}" for index in range(5)
+    ]
+    exact_url = "https://jobs.lever.co/probe-works/exact-role"
+
+    def fake_search(search_query: str) -> List[Dict[str, str]]:
+        if search_query == query1:
+            return [
+                {"url": url, "title": f"Other Role {index} - Probe Works"}
+                for index, url in enumerate(workable_urls)
+            ]
+        if search_query == query2:
+            return [
+                {
+                    "url": exact_url,
+                    "title": "Probe Works - Software Engineer",
+                }
+            ]
+        return []
+
+    def fake_fetch(url: str) -> Tuple[str, str]:
+        if url == exact_url:
+            return (
+                "Probe Works - Software Engineer",
+                "Probe Works is hiring a Software Engineer in Singapore.",
+            )
+        return (
+            "Other Role - Probe Works",
+            "Probe Works is hiring for another team.",
+        )
+
+    result = find_company_site(
+        company,
+        job_title,
+        search=fake_search,
+        fetch=fake_fetch,
+        max_fetch=5,
+    )
+    assert result.level == "exact"
+    assert result.url == exact_url
+    assert result.pages_attempted == 6
+
+
+def test_duplicate_url_between_queries_is_fetched_once() -> None:
+    """A URL that appears in both query lists is fetched only one time."""
+    shared = "https://apply.workable.com/duplicate-co/j/engineer"
+    fetched: List[str] = []
+    clean_name = clean_company_name("Duplicate Co Pte Ltd")
+    query1 = f"{clean_name} Software Engineer careers".strip()
+    query2 = f"{clean_name} careers".strip()
+
+    def fake_search(query: str) -> List[Dict[str, str]]:
+        if query == query1:
+            return [{"url": shared, "title": "Other Role - Duplicate Co"}]
+        if query == query2:
+            return [{"url": shared, "title": "Software Engineer - Duplicate Co"}]
+        return []
+
+    def fake_fetch(url: str) -> Tuple[str, str]:
+        fetched.append(url)
+        return (
+            "Other Role - Duplicate Co",
+            "Duplicate Co is hiring for another team.",
+        )
+
+    result = find_company_site(
+        "Duplicate Co Pte Ltd",
+        "Software Engineer",
+        search=fake_search,
+        fetch=fake_fetch,
+    )
+    assert result.level == "none"
+    assert fetched == [shared]
+    assert any("already seen" in line for line in result.evidence)
+
+
+def test_fenwick_data_none_lists_skipped_hosts_from_both_queries() -> None:
+    """cs-45 lists skipped hosts from query 1 before query 2."""
+    case = next(item for item in CASES if item["case_id"] == "cs-45")
+    result = _run_case(case)
+    assert result.level == "none"
+    assert result.evidence == [
+        "www.linkedin.com: portal",
+        "sg.indeed.com: portal",
+        "www.glassdoor.com: portal",
+        "www.jobsinsingapore.com: not an ATS or company domain",
+    ]
 
 
 def test_none_result_lists_each_skipped_host() -> None:

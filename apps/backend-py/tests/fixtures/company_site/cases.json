@@ -519,6 +519,92 @@
         "https://jobs.harbourline.com.sg/careers": ["Careers | Harbourline Automotive Singapore", "Harbourline Automotive Singapore careers. Open roles in the workshop and the showroom."]
       },
       "expected": {"level": "careers", "url": "https://jobs.harbourline.com.sg/careers"}
+    },
+    {
+      "case_id": "cs-41",
+      "note": "query 2 finds a careers page when query 1 has job boards only",
+      "company": "Corvane Robotics Pte Ltd",
+      "title": "Robotics Software Engineer",
+      "results": [
+        {"url": "https://www.linkedin.com/jobs/view/880001", "title": "Robotics Software Engineer - Corvane Robotics"},
+        {"url": "https://sg.indeed.com/viewjob?jk=corvane01", "title": "Robotics Software Engineer - Corvane Robotics - Singapore"},
+        {"url": "https://www.jobstreet.com.sg/job/corvane-01", "title": "Robotics Software Engineer | Corvane Robotics"}
+      ],
+      "second_results": [
+        {"url": "https://www.corvanerobotics.com/careers", "title": "Careers | Corvane Robotics"}
+      ],
+      "pages": {
+        "https://www.corvanerobotics.com/careers": ["Careers | Corvane Robotics", "Corvane Robotics builds autonomous systems in Singapore. See open engineering roles."]
+      },
+      "expected": {"level": "careers", "url": "https://www.corvanerobotics.com/careers"}
+    },
+    {
+      "case_id": "cs-42",
+      "note": "query 2 finds an exact ATS posting when query 1 has job boards only",
+      "company": "Tessaly Health Pte Ltd",
+      "title": "Clinical Data Analyst",
+      "results": [
+        {"url": "https://www.linkedin.com/jobs/view/880002", "title": "Clinical Data Analyst - Tessaly Health"},
+        {"url": "https://sg.indeed.com/viewjob?jk=tessaly01", "title": "Clinical Data Analyst - Tessaly Health"}
+      ],
+      "second_results": [
+        {"url": "https://jobs.lever.co/tessaly-health/a1b2c3d4", "title": "Tessaly Health - Clinical Data Analyst"}
+      ],
+      "pages": {
+        "https://jobs.lever.co/tessaly-health/a1b2c3d4": ["Tessaly Health - Clinical Data Analyst", "Clinical Data Analyst. Singapore. Tessaly Health analytics team. SQL and Python."]
+      },
+      "expected": {"level": "exact", "url": "https://jobs.lever.co/tessaly-health/a1b2c3d4"}
+    },
+    {
+      "case_id": "cs-43",
+      "note": "query 2 traps the same first word on another company domain",
+      "company": "Brightwell Logistics Pte Ltd",
+      "title": "Warehouse Coordinator",
+      "results": [
+        {"url": "https://www.jobstreet.com.sg/job/brightwell-log-01", "title": "Warehouse Coordinator | Brightwell Logistics"}
+      ],
+      "second_results": [
+        {"url": "https://www.brightwellcapital.com/careers", "title": "Careers | Brightwell Capital"}
+      ],
+      "pages": {
+        "https://www.brightwellcapital.com/careers": ["Careers | Brightwell Capital", "Brightwell Capital invests in logistics startups. Brightwell Logistics is named on this page for context only."]
+      },
+      "expected": {"level": "none", "url": null}
+    },
+    {
+      "case_id": "cs-44",
+      "note": "query 1 gives a careers page; query 2 gives the exact posting",
+      "company": "Ondra Systems Pte Ltd",
+      "title": "Platform Engineer",
+      "results": [
+        {"url": "https://www.ondrasystems.com/careers", "title": "Careers at Ondra Systems"}
+      ],
+      "second_results": [
+        {"url": "https://boards.greenhouse.io/ondrasystems/jobs/5500111", "title": "Job Application for Platform Engineer at Ondra Systems"}
+      ],
+      "pages": {
+        "https://www.ondrasystems.com/careers": ["Careers at Ondra Systems", "Ondra Systems builds developer tools. Platform Engineer roles open in Singapore."],
+        "https://boards.greenhouse.io/ondrasystems/jobs/5500111": ["Job Application for Platform Engineer at Ondra Systems", "Ondra Systems is hiring a Platform Engineer to run internal Kubernetes clusters."]
+      },
+      "expected": {"level": "exact", "url": "https://boards.greenhouse.io/ondrasystems/jobs/5500111"}
+    },
+    {
+      "case_id": "cs-45",
+      "note": "query 2 still finds only portals and job boards",
+      "company": "Fenwick Data Pte Ltd",
+      "title": "Data Engineer",
+      "results": [
+        {"url": "https://www.linkedin.com/jobs/view/880045", "title": "Data Engineer - Fenwick Data"},
+        {"url": "https://sg.indeed.com/viewjob?jk=fenwick01", "title": "Data Engineer - Fenwick Data"}
+      ],
+      "second_results": [
+        {"url": "https://www.glassdoor.com/job/fenwick-data", "title": "Fenwick Data Data Engineer"},
+        {"url": "https://www.jobsinsingapore.com/careers", "title": "Fenwick Data careers"}
+      ],
+      "pages": {
+        "https://www.jobsinsingapore.com/careers": ["Fenwick Data careers", "Fenwick Data careers are listed here, including the Data Engineer role."]
+      },
+      "expected": {"level": "none", "url": null}
     }
   ]
 }
