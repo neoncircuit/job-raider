@@ -64,7 +64,7 @@ flowchart LR
 | Final letters with a label line or `**` | 5, 4, 5 | 4.7 (4 to 5) | 0, 0, 0 | 0 (0 to 0) | (2) 0 in each arm B run | passed |
 | Drafts with another hard-fail issue | 86, 88, 95 | 89.7 (86 to 95) | 87, 84, 92 | 87.7 (84 to 92) | (3) arm B mean at most 94.7 | passed |
 | Final letters with any hard-fail issue (arm B validator) | 25, 28, 29 | 27.3 (25 to 29) | 13, 25, 23 | 20.3 (13 to 25) | (4) arm B mean at most 27.3 | passed |
-| Drafts in the third person (scratch rule) | 24, 24, 17 | 21.7 (17 to 24) | 4, 2, 0 | 2.0 (0 to 4) | none | |
+| Drafts in the third person (scratch rule) | 17, 24, 17 | 19.3 (17 to 24) | 4, 2, 0 | 2.0 (0 to 4) | none | |
 
 - Final hard-fail issues summed over 3 runs (arm B validator):
   - arm A: misattribution 34, third-person voice 27, unsupported overclaim 16, analogical claim 8, fabricated experience 4, unfilled placeholder 1;
