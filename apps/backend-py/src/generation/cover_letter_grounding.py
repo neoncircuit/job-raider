@@ -1503,6 +1503,60 @@ _SEPARATE_WORK_RE = re.compile(
     re.IGNORECASE,
 )
 
+# Longest prefixes first so "worked at" wins over bare "at".
+_WORKPLACE_PREFIX_PATTERNS: List[tuple[str, str]] = [
+    ("working at", r"working\s+at"),
+    ("worked at", r"worked\s+at"),
+    ("work at", r"work\s+at"),
+    ("while at", r"while\s+at"),
+    ("role at", r"role\s+at"),
+    ("position at", r"position\s+at"),
+    ("time at", r"time\s+at"),
+    ("joined", r"joined"),
+    ("at", r"at"),
+]
+
+_TARGET_ROLE_BEFORE_AT_FOR = re.compile(
+    r"\b(?:role|position|opening|opportunity|vacancy|job|manager|team)\s*$",
+    re.IGNORECASE,
+)
+
+
+def _workplace_phrase_before_project(sentence: str, project_name: str) -> Optional[str]:
+    """
+    Return a workplace phrase that immediately precedes a project name.
+
+    Args:
+        sentence: Cover-letter sentence text.
+        project_name: Resolved profile project name.
+
+    Returns:
+        The matched phrase label, such as ``at`` or ``role at``, or ``None``.
+    """
+    text = _normalize_proper_name(sentence)
+    proj = _normalize_proper_name(project_name)
+    if not proj:
+        return None
+    proj_re = rf"(?<![a-z0-9]){re.escape(proj)}(?![a-z0-9])"
+    for label, pattern in _WORKPLACE_PREFIX_PATTERNS:
+        match = re.search(
+            rf"(?<![a-z0-9]){pattern}\s+(?:the\s+)?{proj_re}",
+            text,
+            re.IGNORECASE,
+        )
+        if not match:
+            continue
+        if label == "at":
+            window_start = max(0, match.start() - 24)
+            if re.search(
+                r"\b(?:look|looks|looked|looking)\s+at\b",
+                text[window_start : match.start() + 2],
+                re.I,
+            ):
+                continue
+        return label
+    return None
+
 
 def flag_project_employer_misattribution(
     letter_text: str,
@@ -1513,8 +1567,12 @@ def flag_project_employer_misattribution(
     Find sentences that place profile project work at a profile employer.
 
     The check covers same-sentence employer names, employer context that
-    carries across sentences in the same paragraph, and the target company.
-    Project text that names the employer keeps the project attributed to it.
+    carries across sentences in the same paragraph, the target company, and
+    workplace wording that treats a project name like an employer (``at``,
+    ``role at``, and similar phrases before the project name). Project text
+    that names the employer keeps the project attributed to it. The target
+    company rule skips lines about the job applied for when a role word comes
+    directly before ``at`` or ``for``.
 
     Args:
         letter_text: Cover-letter body or sentence text.
@@ -1523,7 +1581,9 @@ def flag_project_employer_misattribution(
             work, except when it is also a profile employer.
 
     Returns:
-        A list of finding dicts. Each dict has ``sentence`` and ``reason``.
+        A list of finding dicts. Each dict has ``sentence``, ``project``,
+        ``employer``, ``kind`` (``employer`` or ``project_as_workplace``),
+        and ``reason``.
     """
     projects = list(getattr(profile, "projects", []) or [])
     experience = list(getattr(profile, "experience", []) or [])
@@ -1642,6 +1702,15 @@ def flag_project_employer_misattribution(
 
     findings: List[Dict[str, Any]] = []
 
+    def _project_is_also_employer_name(project_name: str) -> bool:
+        proj_norm = _normalize_proper_name(project_name)
+        if not proj_norm:
+            return False
+        for variant, _company in employer_terms:
+            if _normalize_proper_name(variant) == proj_norm:
+                return True
+        return False
+
     def _add(sentence: str, employer_name: str, project_name: str) -> None:
         if _SEPARATE_WORK_RE.search(sentence):
             return
@@ -1650,10 +1719,27 @@ def flag_project_employer_misattribution(
                 "sentence": sentence,
                 "project": project_name,
                 "employer": employer_name,
+                "kind": "employer",
                 "reason": (
                     f"Project {project_name} is placed with employer term "
                     f"{employer_name}, but that project text does not name "
                     "the employer."
+                ),
+            }
+        )
+
+    def _add_workplace(sentence: str, project_name: str, phrase: str) -> None:
+        if _SEPARATE_WORK_RE.search(sentence):
+            return
+        findings.append(
+            {
+                "sentence": sentence,
+                "project": project_name,
+                "employer": "",
+                "kind": "project_as_workplace",
+                "reason": (
+                    f'Project {project_name} is written as a workplace ("{phrase}"). '
+                    "A personal project is not an employer."
                 ),
             }
         )
@@ -1668,6 +1754,12 @@ def flag_project_employer_misattribution(
     }
 
     for sentence in all_sentences:
+        named_project = resolve_project_name(sentence, project_names)
+        if named_project and not _project_is_also_employer_name(named_project):
+            phrase = _workplace_phrase_before_project(sentence, named_project)
+            if phrase:
+                _add_workplace(sentence, named_project, phrase)
+
         resolved = _resolve(sentence)
         if not resolved:
             continue
@@ -1705,6 +1797,9 @@ def flag_project_employer_misattribution(
                     if placed_at_target and not _term_in(
                         normalized_project, target_variant
                     ):
+                        before = normalized_sentence[: placed_at_target.start()]
+                        if _TARGET_ROLE_BEFORE_AT_FOR.search(before):
+                            continue
                         _add(sentence, target_company, resolved)
 
     # Paragraph scope: employer context in one sentence carries to later project
