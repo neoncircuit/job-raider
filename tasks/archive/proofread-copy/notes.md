@@ -56,3 +56,13 @@ Checks:
 - Backend Ruff: passed.
 - Backend mypy gate: 177 baseline, 0 new.
 - Backend pytest: 2781 passed.
+
+## Live check (2026-12-11)
+The user generated one letter and clicked "Copy results". The pasted text had all report parts: status ("Ready to send"), the overall score and the structure, content and tone scores, word and paragraph counts, the issue list, the ungrounded sentence, the penalty line, and the checklist with the referenced projects. The user did not need screenshots. The letter text is not copied here.
+
+```mermaid
+flowchart LR
+    L[Live letter] --> C[Copy results]
+    C --> P[Plain-text report pasted in chat]
+    P --> R[Review without screenshots]
+```

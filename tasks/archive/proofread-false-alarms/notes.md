@@ -66,3 +66,19 @@ Sentence false positives on the main set fell from 242 to 232. The holdout sente
 
 ### Open item
 The user still generates one letter and pastes the "Copy results" output. That acceptance item stays open.
+
+## Live check (2026-12-11)
+The user generated one letter and pasted the "Copy results" output. The letter text is not copied here.
+
+```mermaid
+flowchart TD
+    L[Live letter] --> A{Sentence about the company?}
+    A -- yes --> A1[Not flagged: passed]
+    L --> B{Letter names the role?}
+    B -- no --> B1[Missing Job Title is correct; title variants not tested live]
+```
+
+- Company sentence: the letter starts with a sentence about the company and its work, with "you" and no first-person word. The report did not flag it as ungrounded or as weak overlap. Passed.
+- Role title: the letter does not name the role in any form. "Missing Job Title" is a correct flag, not a false alarm. The title-variant fix was not tested live. The unit tests in the acceptance criteria cover it.
+- The only ungrounded sentence in the report is about the applicant ("This showcased my ..."). That flag is expected.
+- The user closed the task with this result.

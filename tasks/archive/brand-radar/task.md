@@ -39,12 +39,12 @@ flowchart LR
 Out of scope: the theme colours, the tagline "Automated Pipeline", the unused Next.js starter SVGs in `public/`, the demo seed.
 
 ## Acceptance Criteria
-- [ ] The sidebar, the mobile nav and the dashboard header show the radar; no R mark remains (`grep -rn "Geometric J stem\|Raid chevron" apps/frontend-ts/src` finds nothing).
-- [ ] Cinematic mode nudges the sweep; reduced motion turns it off (check both by hand or in a component test).
-- [ ] The browser tab shows the radar in the dev server and in the demo build served under its base path (`/job-raider/`).
-- [ ] Rendered at 16, 32 and 256 px: the sweep and the large blip are visible at 16 px. Save the three PNGs in `~/scratch/brand-radar/` (outside the repo) and name their paths in the report.
-- [ ] README renders the centred logo on GitHub (check the file view after push, light and dark).
-- [ ] Frontend checks pass: eslint, tsc, prettier, vitest, build; demo build; Playwright demo suite in CI. Update any test or snapshot that asserts the old mark, and say which in the report.
+- [x] The sidebar, the mobile nav and the dashboard header show the radar; no R mark remains (`grep -rn "Geometric J stem\|Raid chevron" apps/frontend-ts/src` finds nothing). Result (2026-12-11): the grep finds nothing.
+- [x] Cinematic mode nudges the sweep; reduced motion turns it off (check both by hand or in a component test). Result: `brand-mark.test.tsx` checks the sweep marker for cinematic motion; `globals.css` turns the sweep off when reduced motion is on.
+- [ ] The browser tab shows the radar in the dev server and in the demo build served under its base path (`/job-raider/`). Not checked by hand.
+- [ ] Rendered at 16, 32 and 256 px: the sweep and the large blip are visible at 16 px. Save the three PNGs in `~/scratch/brand-radar/` (outside the repo) and name their paths in the report. Not done: no PNGs in `~/scratch/brand-radar/`.
+- [ ] README renders the centred logo on GitHub (check the file view after push, light and dark). Not checked by hand; `README.md` has the centred logo line.
+- [x] Frontend checks pass: eslint, tsc, prettier, vitest, build; demo build; Playwright demo suite in CI. Update any test or snapshot that asserts the old mark, and say which in the report. Result: CI passed on `main` (ae648ce), with the demo E2E suite and the frontend build.
 
 ## Status
-`ready`
+`done` (2026-12-11, closed by the user; three hand checks were not done: browser tab, size PNGs, README view on GitHub)

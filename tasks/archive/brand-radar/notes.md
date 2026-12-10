@@ -10,3 +10,17 @@
 
 ## Blockers / Questions
 - None.
+
+## Closure (2026-12-11)
+Commit d20cee3 on `main` replaced the R mark with the radar logo (dashboard mark, browser icons, README header). The user closed the task.
+
+```mermaid
+flowchart LR
+    C[d20cee3 on main] --> G[Grep: no R mark]
+    C --> T[Component test and reduced-motion CSS]
+    C --> CI[CI green on ae648ce]
+    C --> H[Hand checks not done]
+```
+
+- Checked: the grep for the old mark finds nothing; the component test covers the cinematic sweep marker; CI passed on `main` (ae648ce).
+- Not checked: the browser tab in the dev server and in the demo build, the 16, 32 and 256 px renders, and the README view on GitHub in light and dark.

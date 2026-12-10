@@ -39,7 +39,7 @@ flowchart TD
 - [x] Frontend checks pass: `npx tsc --noEmit`, `npx eslint .` (no new warnings), `npx prettier --check .`, `npx vitest run`.
 - [x] Backend checks pass: black, ruff, mypy gate (0 new errors; never `--update`), full pytest.
 - [x] The demo build still works (the copy button works in the demo; the PDF button may show the existing "not in demo" message).
-- [ ] The user generates one letter, clicks "Copy results", and pastes the result into the chat. (Requires the user to perform the live action.)
+- [x] The user generates one letter, clicks "Copy results", and pastes the result into the chat. (Requires the user to perform the live action.) Result (2026-12-11): passed. Details are in `notes.md`.
 
 ## Status
-`implemented; live copy/paste action waits for the user`
+`done` (2026-12-11, the user pasted the "Copy results" output of a live letter)

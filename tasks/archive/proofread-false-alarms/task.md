@@ -52,7 +52,7 @@ flowchart TD
 - [x] Run the new tests and see them fail before the change.
 - [x] Grounding suites (both datasets): report `micro.precision`, `micro.recall`, `clean_false_positive_rate` and `sentence.false_negatives` before and after. Fixed rule: `micro.recall` must not drop and `sentence.false_negatives` must not rise on either dataset; `clean_false_positive_rate` must not rise. If the rule fails, report the numbers and stop; do not tune after the run.
 - [x] Backend checks pass: black, ruff, mypy gate (0 new errors; never `--update`), full pytest.
-- [ ] The user generates one letter and pastes the "Copy results" output; the two false alarms do not appear when the letter has the same patterns.
+- [x] The user generates one letter and pastes the "Copy results" output; the two false alarms do not appear when the letter has the same patterns. Result (2026-12-11): the company-sentence pattern passed live. The letter did not name the role, so the title-variant pattern was not tested live; the unit tests above cover it. Details are in `notes.md`.
 
 ## Status
-`in-progress` (code checks are complete; the task waits for one live letter)
+`done` (2026-12-11, closed by the user after one live letter; the title-variant fix is covered by unit tests only)
