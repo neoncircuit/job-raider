@@ -105,6 +105,23 @@ Each try starts from the saved letter, runs the grounding rewrite with the branc
 - All 27 rewrites changed the letter. Most project sentences now read "in my <project> project" or "on my <project> project".
 - Observation, not a rule: in 7 of 27 tries the final letter does not name the project (all 6 tries on the two Campus Queue letters, and 1 Finch Classifier try). The letter is clean, but the project content is lost.
 
+## Live check (2026-12-11)
+
+```mermaid
+flowchart LR
+    G[User generates one letter on main] --> P[Proofread panel, Copy results]
+    P --> Q{Project written as a workplace?}
+    Q -- no --> OK[Pass: nothing to flag]
+    Q -- yes --> F[Must be flagged]
+```
+
+- Report: "Ready to send", score 91. No misattribution finding and no target-company finding.
+- The one referenced profile project is introduced as "My project, <project>", in its own paragraph with no employer. The letter has no "at <project>" wording.
+- A sentence names a project at the employer ("In my role as ... at <employer>, I led a project called ..."). The user confirmed that this project was assigned work at that employer, so it is correctly not flagged.
+- The application line ("I apply for the ... role") has no "role at <company>" wording, so the role-word fix was not seen live.
+- Out of scope, seen in the report: a scope-inflation flag for "led a project", 3 soft ungrounded sentences, and the company name in lower case.
+- Result: passed, because the letter has no project written as a workplace.
+
 ## Attempted Approaches
 - None before 2026-12-11.
 

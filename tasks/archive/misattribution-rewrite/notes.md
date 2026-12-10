@@ -36,3 +36,19 @@ Branch `task/misattribution-paragraph`. Scratch files: `~/scratch/misattribution
 - Other hard-fail issues in drafts, arm A then arm B: unsupported overclaim 27 and 27, analogical claim 17 and 24, fabricated experience 1 and 4, inflated duration 1 and 2. Average draft length 232 and 236 words, 5.9 paragraphs in both.
 - The share of misattributed drafts did not drop (73 and 71). So the writer rule (B1) had no measured effect on misattribution in drafts. B1 is the only part that changes the draft. The repair (B2 and B3) made the fix share rise.
 - The difference of 10 drafts is about 1.3 standard deviations for two runs of 130 drafts, so it can be noise. The rule was fixed before the run, so it counts as a failure. No tuning was done after the run.
+
+## Closure (2026-12-11)
+
+```mermaid
+flowchart LR
+    A1[Attempt 1: sentence repair, rule failed] --> M1[Merged as partial improvement]
+    A2[Attempt 2b: paragraph repair, rule passed] --> M2[On main]
+    L[Live failure 2026-12-05: at project] --> D[misattribution-detect flags it]
+    M2 --> C[Live letter 2026-12-11: no misattribution]
+    D --> C
+```
+
+- The user closed the task on 2026-12-11.
+- Attempt 2b (paragraph repair) is on main as cda8298 and 83a5ac7. Its fixed rule passed: 55 of 68 fixed (80.9%), 3 of 68 with a new hard-fail issue.
+- The live failure of 2026-12-05 was a project written as a workplace ("at <project>"). The detector did not flag that wording, so the repair could not fix it. `tasks/archive/misattribution-detect/` adds that flag. Its repair replay fixed 27 of 27 tries.
+- Live letter on 2026-12-11 (main at 7e76493): no misattribution finding. Details are in `tasks/archive/misattribution-detect/notes.md`, Live check.

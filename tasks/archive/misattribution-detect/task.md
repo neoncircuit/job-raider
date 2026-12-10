@@ -9,7 +9,7 @@ Make the project-employer misattribution check catch a project that the letter w
   - 9 final letters (1.2%) write a project as a workplace ("at <project>"). The check flags none of them.
   - 73 final letters still have a misattribution finding. Of their 96 findings: 47 name the employer in the same sentence, 40 carry the employer from earlier in the paragraph, 9 come from the target-company rule.
   - The target-company findings read include "applying for the Product Engineer role at Copperline Transit" and "the Platform Engineer position at Bramble Post". These are about the job applied for, not past work.
-- The paragraph repair (attempt 2b of `tasks/active/misattribution-rewrite/`) is on `main`. This task does not change the repair method. It changes the detector, the critique line and one line of the repair prompt.
+- The paragraph repair (attempt 2b of `tasks/archive/misattribution-rewrite/`) is on `main`. This task does not change the repair method. It changes the detector, the critique line and one line of the repair prompt.
 - Branch: `task/misattribution-detect` from `main` (7bc112a or later), in the main checkout. Do not make a clone or a worktree. Do not make a new `.venv` or `node_modules`.
 - Use made-up names only in tests and fixtures. Do not use the user's real CV text, names, employers or projects.
 - Docstrings with description, arguments and returns on all new functions. Documentation in ASD-STE100 Simplified Technical English, with a mermaid diagram and no emojis.
@@ -36,8 +36,8 @@ The steps are in `handoff.md` (D1 to D4).
 - [x] Backend checks pass: black, ruff, mypy gate (0 new errors), pytest 2874 passed (2026-12-11).
 - [x] Reviewer, rescore (no model calls) (2026-12-11: (a) 9 of 9, (b) 4 to 0, (c) 92 of 92 kept; see notes.md): score the 780 saved final letters of `~/scratch/voice/a3/out/` with the old and the new detector. Fixed rule: (a) the new detector flags all 9 "at <project>" sentences; (b) target-company findings where a role word comes before "at" or "for" fall to 0; (c) every other old finding is still found.
 - [x] Reviewer, repair replay (2026-12-11: 27 of 27 clean, 0 new hard fails; see notes.md): run the existing rewrite and paragraph repair (the attempt 3 script path) on the 9 letters of (a), 3 samples each (27 tries), with the branch code. Fixed rule: (1) at least 70% of the tries end with no misattribution finding; (2) no more than 10% of the tries get a new hard-fail issue.
-- [ ] The user generates one letter and pastes the "Copy results" output; a project written as a workplace is flagged, or the letter has none.
+- [x] The user generates one letter and pastes the "Copy results" output; a project written as a workplace is flagged, or the letter has none. (2026-12-11: the letter has none; no misattribution finding; see notes.md.)
 - If a rule fails, report the numbers and stop; do not tune after the run.
 
 ## Status
-`applied` (2026-12-11, merged to main; the user live paste remains open)
+`done` (2026-12-11, merged to main as 7e76493; the live letter had no workplace wording, so the new flag and the role-word fix were not seen live; the rescore and the replay cover them)

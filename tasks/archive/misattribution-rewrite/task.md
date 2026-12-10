@@ -44,7 +44,7 @@ Out of scope: the misattribution check itself (no change to what it flags), the 
 - [x] On the same drafts, measure the old path (current full rewrite) and the new path (A2 critique, then A3 repair when needed). Report for each path: misattributions fixed, still present, and letters with a new hard-fail issue. A new hard-fail issue is one that is in the after set and not in the before set of the same letter; check that the before set is computed with `HARD_FAIL_ISSUES` itself (the letter-overclaim measure had a defect here).
 - [ ] Rule fixed before the run: the new path fixes at least 70% of the misattributed drafts, and new hard-fail issues are in no more than 10% of them. If the rule fails, report the numbers and stop; do not tune after the run. Result: failed. The new path fixed 31 of 68 (45.6%); new hard-fail issues 3 of 68 (4.4%).
 - [x] Backend checks pass: black, ruff, mypy gate (0 new errors; never `--update`), full pytest.
-- [ ] The user generates one letter for a job after apply and checks the proofread panel.
+- [x] The user generates one letter for a job after apply and checks the proofread panel. (2026-12-11: no misattribution finding; see notes.md, Closure.)
 
 ## Attempt 2 (2026-12-07)
 
@@ -92,7 +92,7 @@ Out of scope: the detector itself (no change to what it flags), the overclaim ch
 - [x] Measure with a new scratch script, one run for each arm on the same 65 pairs, 2 samples (130 drafts): arm A is `main` (current rules and sentence repair), arm B is this branch. Report for each arm: drafts with a misattribution, misattributed drafts fixed by the end of the path, letters with a new hard-fail issue (computed with `HARD_FAIL_ISSUES` itself), and final letters with any misattribution out of 130. Result: arm A 73 misattributed, 39 fixed, 3 with a new hard-fail issue, 34 final letters misattributed; arm B 71 misattributed, 60 fixed, 3 with a new hard-fail issue, 11 final letters misattributed.
 - [ ] Rule fixed before the run, for arm B: (1) at least 70% of the misattributed drafts are fixed by the end of the path; (2) new hard-fail issues in no more than 10% of them; (3) drafts with any other hard-fail issue (not misattribution) are no more than arm A plus 5 percentage points, so the writer rule does not make drafts worse. If a rule fails, report the numbers and stop; do not tune after the run. Result: failed. (1) passed: 60 of 71 fixed (84.5%). (2) passed: 3 of 71 (4.2%). (3) failed: drafts with another hard-fail issue 50 of 130 (38.5%) against arm A 40 of 130 (30.8%); the limit was 35.8%.
 - [x] Backend checks pass: black, ruff, mypy gate (0 new errors; never `--update`), full pytest. Result: black, ruff, mypy gate (177 known, 0 new), pytest 2804 passed.
-- [ ] The user generates one letter for a job after apply and checks the proofread panel.
+- [x] The user generates one letter for a job after apply and checks the proofread panel. (2026-12-11: no misattribution finding; see notes.md, Closure.)
 
 ### Attempt 2b (2026-12-07, the user chose to drop B1)
 - Change: B1 is removed. The writer rules go back to the `main` text ("Describe internship work and project work in separate sentences"). B2, B3, B4 and B5 stay.
@@ -103,4 +103,4 @@ Out of scope: the detector itself (no change to what it flags), the overclaim ch
 - [x] Backend checks pass again after the B1 revert: black, ruff, mypy gate (0 new errors; never `--update`), full pytest. Result: black, ruff, mypy gate (177 known, 0 new), pytest 2803 passed.
 
 ## Status
-`review` (Attempt 2b passed the fixed rule on 2026-12-07; branch `task/misattribution-paragraph` waits for the user to apply it; the live letter check is still open)
+`done` (2026-12-11, closed by the user. Attempt 1 failed its 70% rule and was merged as a partial improvement. Attempt 2b passed its fixed rule and is on main (cda8298, 83a5ac7). The live failure of 2026-12-05 was a project written as a workplace; `tasks/archive/misattribution-detect/` now flags that wording. The live letter of 2026-12-11 had no misattribution; see notes.md, Closure.)
