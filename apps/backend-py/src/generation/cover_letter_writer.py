@@ -28,6 +28,7 @@ from .cover_letter_grounding import (
     normalize_tech_name,
     redact_unsupported_technologies,
 )
+from .letter_voice import remove_section_labels
 from .selector import SelectionOutput
 from .stock_phrase_polish import polish_stock_phrases, remove_em_dashes
 
@@ -100,7 +101,11 @@ _COVER_LETTER_RULES = (
     "was built, done, or used at, during, or for a job or internship listed "
     "under Work Experience, unless that project's own description names "
     "that employer. Describe internship work and project work in separate sentences\n"
-    "21. Do not use em dashes. Use a comma or a full stop instead"
+    "21. Do not use em dashes. Use a comma or a full stop instead\n"
+    "22. Write in the first person as the candidate: use I, me, and my. Never "
+    "write about the candidate by name or as he, she, or they. Do not write "
+    "section labels, headings, markdown such as ** or #, or bullet points. "
+    "Do not label the paragraphs"
 )
 
 _COVER_LETTER_SYSTEM = (
@@ -179,7 +184,11 @@ _CLASSIC_COVER_LETTER_RULES = (
     "was built, done, or used at, during, or for a job or internship listed "
     "under Work Experience, unless that project's own description names "
     "that employer. Describe internship work and project work in separate sentences\n"
-    "20. Do not use em dashes. Use a comma or a full stop instead"
+    "20. Do not use em dashes. Use a comma or a full stop instead\n"
+    "21. Write in the first person as the candidate: use I, me, and my. Never "
+    "write about the candidate by name or as he, she, or they. Do not write "
+    "section labels, headings, markdown such as ** or #, or bullet points. "
+    "Do not label the paragraphs"
 )
 
 _CLASSIC_COVER_LETTER_SYSTEM = (
@@ -408,7 +417,7 @@ class CoverLetterWriter:
             polish = polish_stock_phrases(
                 self.llm_router, content, style=style, model=model
             )
-            content = remove_em_dashes(polish.content)
+            content = remove_em_dashes(remove_section_labels(polish.content))
             word_count = len(content.split())
             model_used = (
                 response.model
@@ -550,7 +559,9 @@ class CoverLetterWriter:
                 think=False,
             )
             content = remove_em_dashes(
-                strip_invisible_characters(response.content).strip()
+                remove_section_labels(
+                    strip_invisible_characters(response.content).strip()
+                )
             )
             if not content:
                 raise ValueError("Why-interest model returned empty content")
@@ -751,7 +762,7 @@ class CoverLetterWriter:
                 )
                 content = outcome.content
                 edits = outcome.replaced
-            content = remove_em_dashes(content)
+            content = remove_em_dashes(remove_section_labels(content))
             word_count = len(content.split())
             model_used = (
                 response.model

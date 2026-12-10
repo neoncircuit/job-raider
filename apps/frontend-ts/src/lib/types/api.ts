@@ -328,6 +328,7 @@ export type CoverLetterIssue =
   | "inconsistent_metric"
   | "analogical_claim"
   | "unfilled_placeholder"
+  | "third_person_voice"
   | "poor_structure"
   | "tone_too_informal"
   | "tone_too_formal"

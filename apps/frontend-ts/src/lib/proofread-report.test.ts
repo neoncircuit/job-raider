@@ -134,6 +134,30 @@ describe("formatProofreadReport", () => {
     expect(report).not.toContain("Reviewer feedback");
   });
 
+  it("labels the third-person issue and lists its sentences", () => {
+    const report = formatProofreadReport({
+      ...validation,
+      issues: ["third_person_voice"],
+      details: {
+        ...validation.details,
+        third_person_sentences: ["Alex Example built three services."],
+      },
+    });
+
+    expect(report).toContain("- Letter not in first person");
+    expect(report).toContain("Third-person sentences:");
+    expect(report).toContain("- Alex Example built three services.");
+  });
+
+  it("omits the third-person group when it is empty", () => {
+    const report = formatProofreadReport({
+      ...validation,
+      details: { ...validation.details, third_person_sentences: [] },
+    });
+
+    expect(report).not.toContain("Third-person sentences");
+  });
+
   it("does not include the letter text", () => {
     const report = formatProofreadReport(validation);
     expect(report).not.toContain("Made-up letter body must stay private");
