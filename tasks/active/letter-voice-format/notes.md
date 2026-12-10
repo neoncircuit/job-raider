@@ -72,7 +72,7 @@ flowchart LR
 - Misattribution is the largest issue in both arms, at about the same level. It is not part of this task.
 - The first A3 run stalled on 2026-12-09: the host was low on memory, each Ollama request timed out after 120 s, and the script wrote the fallback letter. That output was set aside (`out/A3_bad_timeouts`). A3 and B3 ran again on 2026-12-10 with the same code and script, after a WSL restart.
 - No tuning was done after the run.
-\n
+
 ## User check (2026-12-11)
 The app ran with the branch backend (a `git archive` copy of this branch) and the `main` frontend. The user generated one letter and pasted the "Copy results" output. The letter text is not copied here.
 
