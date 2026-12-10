@@ -75,4 +75,4 @@ Out of scope: the misattribution check and repair, the stock-phrase polish, the 
 - [x] The user generates one letter and pastes the "Copy results" output; the letter is in the first person and has no labels. Result (2026-12-11): passed. Details are in `notes.md`.
 
 ## Status
-`in review` (2026-12-11, attempt 3 passed all four rules and the user check passed; next: review and merge)
+`done` (2026-12-11, attempt 3 passed all four rules, the user check passed, merged to `main`)
