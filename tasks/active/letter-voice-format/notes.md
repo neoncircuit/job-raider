@@ -72,3 +72,15 @@ flowchart LR
 - Misattribution is the largest issue in both arms, at about the same level. It is not part of this task.
 - The first A3 run stalled on 2026-12-09: the host was low on memory, each Ollama request timed out after 120 s, and the script wrote the fallback letter. That output was set aside (`out/A3_bad_timeouts`). A3 and B3 ran again on 2026-12-10 with the same code and script, after a WSL restart.
 - No tuning was done after the run.
+\n
+## User check (2026-12-11)
+The app ran with the branch backend (a `git archive` copy of this branch) and the `main` frontend. The user generated one letter and pasted the "Copy results" output. The letter text is not copied here.
+
+- Voice: all sentences about the applicant are in the first person. The letter does not use the applicant's name. Passed.
+- Labels: no label line and no `**`. Passed.
+- Proofread report: status "Ready to send", score 90 of 100, 279 words, 7 paragraphs. Issues: "Missing Job Title" and one soft ungrounded sentence.
+- Seen, but not part of this task:
+  - the letter does not name the role (the checklist shows "Role mentioned: No");
+  - the company name is in lower case;
+  - one sentence puts a project after "at", as if the project is an employer. The misattribution check did not flag it. This is the misattribution issue in the attempt 3 results.
+- The `main` frontend does not have the three frontend lines of this branch (the label for the new voice issue). The letter did not get that issue, so the report was not affected.

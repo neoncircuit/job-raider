@@ -72,7 +72,7 @@ Out of scope: the misattribution check and repair, the stock-phrase polish, the 
   - (3) Drafts with any other hard-fail issue (voice not counted): arm B mean no more than arm A mean + 5.
   - (4) Final letters with any hard-fail issue (arm B validator): arm B mean no more than arm A mean.
   - Report the mean and the lowest and highest run for each measure. If a rule fails, report the numbers and stop; do not tune after the run.
-- [ ] The user generates one letter and pastes the "Copy results" output; the letter is in the first person and has no labels.
+- [x] The user generates one letter and pastes the "Copy results" output; the letter is in the first person and has no labels. Result (2026-12-11): passed. Details are in `notes.md`.
 
 ## Status
-`in progress` (2026-12-10, attempt 3 passed all four rules; next: the user check with one letter, then review and merge)
+`in review` (2026-12-11, attempt 3 passed all four rules and the user check passed; next: review and merge)
