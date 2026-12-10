@@ -15,6 +15,7 @@ from src.generation.cover_letter_validator import (
 )
 from src.generation.misattribution_repair import (
     MisattributionRepairResult,
+    _build_messages,
     repair_misattributed_sentences,
 )
 from src.generation.selector import SelectionOutput
@@ -167,6 +168,69 @@ def test_findings_include_project_and_employer() -> None:
     assert findings
     assert findings[0]["project"] == "Project Atlas"
     assert findings[0]["employer"] == "Acme Securities"
+
+
+def test_workplace_critique_line_names_the_project() -> None:
+    """D3: project_as_workplace findings get the workplace critique line."""
+    validation = CoverLetterValidationResult(
+        is_valid=False,
+        score=50,
+        issues=[CoverLetterIssue.PROJECT_EMPLOYER_MISATTRIBUTION],
+        word_count=12,
+        structure_score=100,
+        content_score=100,
+        tone_score=100,
+        recommendation="reject",
+        details={
+            "project_employer_misattribution": [
+                {
+                    "sentence": (
+                        "At Finch Classifier, I applied supervised fine-tuning."
+                    ),
+                    "project": "Finch Classifier",
+                    "employer": "",
+                    "kind": "project_as_workplace",
+                }
+            ],
+        },
+    )
+    critique = build_grounding_rewrite_critique(validation)
+    assert (
+        "Finch Classifier is the candidate's own project, not a workplace." in critique
+    )
+    assert "in my Finch Classifier project" in critique
+
+
+def test_employer_critique_line_is_unchanged() -> None:
+    """D3: employer-kind findings keep the existing critique wording."""
+    validation = make_validation(
+        "During my internship at Acme Securities, I built Project Atlas."
+    )
+    critique = build_grounding_rewrite_critique(validation)
+    assert "It was not done at" in critique
+    assert "not a workplace" not in critique
+
+
+def test_repair_prompt_warns_against_writing_project_as_workplace() -> None:
+    """D4: the repair prompt names the project and forbids at-project wording."""
+    findings = [
+        {
+            "sentence": "At Project Atlas, I tested housing search rules.",
+            "project": "Project Atlas",
+            "employer": "",
+            "kind": "project_as_workplace",
+        }
+    ]
+    messages = _build_messages(
+        content=LETTER,
+        paragraph="At Project Atlas, I tested housing search rules.",
+        findings=findings,
+        employers=["Acme Securities"],
+    )
+    user = messages[1].content
+    assert "Do not write a project as a workplace" in user
+    assert 'example "at Project Atlas"' in user
+    assert "Project Atlas" in user
 
 
 def test_critique_names_project_and_employer() -> None:
