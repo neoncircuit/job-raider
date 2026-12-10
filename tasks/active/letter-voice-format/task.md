@@ -62,7 +62,7 @@ Out of scope: the misattribution check and repair, the stock-phrase polish, the 
   - "Alex looks forward to the interview." before such a closing still gives it.
 - [x] Attempt 2 measure, report only: score the saved arm B final letters again with the fixed check. Result: 22 to 18 final letters with a hard-fail issue; 1 voice flag is left (the real third-person letter).
 - [ ] Attempt 2 rule, fixed before the run: run arm B again (same script, 130 drafts). The same four rules apply against the arm A numbers above: (1) final letters in the third person: no more than 4; (2) final letters with a label line or `**`: 0; (3) drafts with any other hard-fail issue: no more than 76.5% (99 of 130); (4) final letters with any hard-fail issue: no more than 15. If a rule fails, report the numbers and stop; do not tune after the run. Result: failed. (1) failed: 5. (2) passed: 0. (3) passed: 76 of 130. (4) failed: 19.
-- [ ] Attempt 3 (2026-12-09, the user chose "measure again"): repeat measure, no code change. Rules fixed before the run:
+- [x] Attempt 3 (2026-12-09, the user chose "measure again"): repeat measure, no code change. Result (2026-12-10): all four rules passed. (1) arm B mean 3.3 (1 to 5). (2) 0 in each arm B run. (3) arm B mean 87.7, limit 94.7. (4) arm B mean 20.3, arm A mean 27.3. Details are in `notes.md`. Rules fixed before the run:
   - Arms: arm A is `main` (d0755d6); arm B is this branch (ab9393e). Each arm runs from a `git archive` copy in scratch, with the main `.venv`. Since the branch base (d8ee9e5), `main` changed only the company-site finder and a two-line page-parse fix; neither is on the letter path.
   - Runs: 3 runs per arm, 130 drafts each (390 per arm), in the order A, B, A, B, A, B. Same script as attempt 2 (write, grounding rewrite, misattribution repair).
   - Scratch third-person rule, fixed now: as before, but email addresses are removed first, and the closing block (a name line, contact lines with an email, phone, or link) at the end of the body is ignored. The self-check covers these cases.
@@ -75,4 +75,4 @@ Out of scope: the misattribution check and repair, the stock-phrase polish, the 
 - [ ] The user generates one letter and pastes the "Copy results" output; the letter is in the first person and has no labels.
 
 ## Status
-`in progress` (2026-12-09, attempt 3: repeat measure, 3 runs per arm; attempt 2 failed rules 1 and 4 on 2026-12-07)
+`in progress` (2026-12-10, attempt 3 passed all four rules; next: the user check with one letter, then review and merge)

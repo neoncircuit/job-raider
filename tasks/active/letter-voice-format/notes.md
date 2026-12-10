@@ -45,3 +45,30 @@ Commit fcede29. Output in `~/scratch/voice/out/armB2`. Backend checks: black, ru
 - The scratch third-person rule counted 5 final letters. The validator flags 1 of them. The scratch rule also matches the first name in an email address ("sofia.reyes@...") and in a closing name line with no sign-off. It is the rule that was fixed before the run, so the result stays "failed".
 - Drafts with another hard-fail issue went from 93 to 76 with the same writer prompt. One run of 130 drafts has a large spread, so the difference of 4 final letters to arm A can be noise.
 - No tuning was done after the run.
+
+## Attempt 3 results (2026-12-10)
+Arm A is `main` (d0755d6). Arm B is this branch (ab9393e code). 3 runs per arm, 130 drafts each, order A, B, A, B, A, B. Scratch files: `~/scratch/voice/a3/` (`measure4.py`, `rescore4.py`, `run_all.sh`), output in `~/scratch/voice/a3/out/`.
+
+```mermaid
+flowchart LR
+    A[git archive of each arm] --> R[3 runs per arm, 130 drafts each]
+    R --> S[Scratch third-person rule and labels]
+    R --> V[Final letters scored with the arm B validator]
+    S --> J[Rules 1 to 3]
+    V --> K[Rule 4]
+```
+
+| Measure (per run of 130) | Arm A runs | Arm A mean (min to max) | Arm B runs | Arm B mean (min to max) | Rule | Result |
+|---|---|---:|---|---:|---|---|
+| Final letters in the third person (scratch rule) | 17, 24, 18 | 19.7 (17 to 24) | 4, 5, 1 | 3.3 (1 to 5) | (1) arm B mean at most 4 | passed |
+| Final letters with a label line or `**` | 5, 4, 5 | 4.7 (4 to 5) | 0, 0, 0 | 0 (0 to 0) | (2) 0 in each arm B run | passed |
+| Drafts with another hard-fail issue | 86, 88, 95 | 89.7 (86 to 95) | 87, 84, 92 | 87.7 (84 to 92) | (3) arm B mean at most 94.7 | passed |
+| Final letters with any hard-fail issue (arm B validator) | 25, 28, 29 | 27.3 (25 to 29) | 13, 25, 23 | 20.3 (13 to 25) | (4) arm B mean at most 27.3 | passed |
+| Drafts in the third person (scratch rule) | 24, 24, 17 | 21.7 (17 to 24) | 4, 2, 0 | 2.0 (0 to 4) | none | |
+
+- Final hard-fail issues summed over 3 runs (arm B validator):
+  - arm A: misattribution 34, third-person voice 27, unsupported overclaim 16, analogical claim 8, fabricated experience 4, unfilled placeholder 1;
+  - arm B: misattribution 39, unsupported overclaim 10, analogical claim 7, third-person voice 6, fabricated experience 4, unfilled placeholder 2.
+- Misattribution is the largest issue in both arms, at about the same level. It is not part of this task.
+- The first A3 run stalled on 2026-12-09: the host was low on memory, each Ollama request timed out after 120 s, and the script wrote the fallback letter. That output was set aside (`out/A3_bad_timeouts`). A3 and B3 ran again on 2026-12-10 with the same code and script, after a WSL restart.
+- No tuning was done after the run.
