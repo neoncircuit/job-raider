@@ -157,6 +157,7 @@ def _build_messages(
     projects = sorted(
         {str(finding.get("project") or "").strip() for finding in findings} - {""}
     )
+    project_phrase = projects[0] if len(projects) == 1 else "<project>"
     system = (
         "You edit one cover-letter paragraph. Projects are the candidate's own "
         "personal or academic work, not work done at a job. Never add facts, "
@@ -174,7 +175,8 @@ def _build_messages(
         "removed. Write NONE if nothing is left.\n"
         "PROJECT: the project sentences, written as the candidate's own personal "
         "or academic work. Do not name an employer from the list. Do not use the "
-        "words intern or internship. Keep only facts that the paragraph already "
+        "words intern or internship. Do not write a project as a workplace, for "
+        f'example "at {project_phrase}". Keep only facts that the paragraph already '
         "states.\n"
         "Answer in exactly this form and write nothing else:\n"
         "WORK: ...\n"

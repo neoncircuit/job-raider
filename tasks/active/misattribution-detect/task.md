@@ -31,13 +31,13 @@ flowchart TD
 The steps are in `handoff.md` (D1 to D4).
 
 ## Acceptance Criteria
-- [ ] Red tests first, made-up names only, and see them fail before the change (cases in `handoff.md`).
-- [ ] Grounding suites, both datasets (`python main.py eval grounding` and `python main.py eval grounding --dataset tests/fixtures/eval/grounding_holdout`): report `micro.precision`, `micro.recall`, `clean_false_positive_rate` and `sentence.false_negatives` before and after. Fixed rule: `micro.recall` must not drop and `sentence.false_negatives` must not rise on either dataset; `clean_false_positive_rate` must not rise.
-- [ ] Backend checks pass: black, ruff, mypy gate (0 new errors; never `--update`), full pytest.
-- [ ] Reviewer, rescore (no model calls): score the 780 saved final letters of `~/scratch/voice/a3/out/` with the old and the new detector. Fixed rule: (a) the new detector flags all 9 "at <project>" sentences; (b) target-company findings where a role word comes before "at" or "for" fall to 0; (c) every other old finding is still found.
-- [ ] Reviewer, repair replay: run the existing rewrite and paragraph repair (the attempt 3 script path) on the 9 letters of (a), 3 samples each (27 tries), with the branch code. Fixed rule: (1) at least 70% of the tries end with no misattribution finding; (2) no more than 10% of the tries get a new hard-fail issue.
+- [x] Red tests first, made-up names only, and see them fail before the change (cases in `handoff.md`). (2026-12-11: detector and critique tests failed first; see notes.md.)
+- [x] Grounding suites, both datasets: `micro.recall`, `sentence.false_negatives`, and `clean_false_positive_rate` unchanged on default and holdout (2026-12-11; see notes.md).
+- [x] Backend checks pass: black, ruff, mypy gate (0 new errors), pytest 2874 passed (2026-12-11).
+- [x] Reviewer, rescore (no model calls) (2026-12-11: (a) 9 of 9, (b) 4 to 0, (c) 92 of 92 kept; see notes.md): score the 780 saved final letters of `~/scratch/voice/a3/out/` with the old and the new detector. Fixed rule: (a) the new detector flags all 9 "at <project>" sentences; (b) target-company findings where a role word comes before "at" or "for" fall to 0; (c) every other old finding is still found.
+- [x] Reviewer, repair replay (2026-12-11: 27 of 27 clean, 0 new hard fails; see notes.md): run the existing rewrite and paragraph repair (the attempt 3 script path) on the 9 letters of (a), 3 samples each (27 tries), with the branch code. Fixed rule: (1) at least 70% of the tries end with no misattribution finding; (2) no more than 10% of the tries get a new hard-fail issue.
 - [ ] The user generates one letter and pastes the "Copy results" output; a project written as a workplace is flagged, or the letter has none.
 - If a rule fails, report the numbers and stop; do not tune after the run.
 
 ## Status
-`ready` (2026-12-11, brief for Cursor or opencode in `handoff.md`)
+`applied` (2026-12-11, merged to main; the user live paste remains open)

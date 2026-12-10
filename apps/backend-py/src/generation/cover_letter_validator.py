@@ -201,7 +201,14 @@ def build_grounding_rewrite_critique(
         sentence = item.get("sentence") if isinstance(item, dict) else None
         project = item.get("project") if isinstance(item, dict) else None
         employer = item.get("employer") if isinstance(item, dict) else None
-        if project and employer:
+        kind = item.get("kind") if isinstance(item, dict) else None
+        if kind == "project_as_workplace" and project:
+            lines.append(
+                f"{project} is the candidate's own project, not a workplace. "
+                f'Do not write "at {project}". Write "in my {project} project" '
+                f'or "on my {project} project".'
+            )
+        elif project and employer:
             lines.append(
                 f"{project} is the candidate's own project. It was not done at, "
                 f"during, or for {employer}. Move {project} to its own "

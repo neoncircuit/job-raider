@@ -9,6 +9,8 @@ from __future__ import annotations
 from datetime import datetime
 from unittest.mock import Mock
 
+import pytest
+
 from src.generation.cover_letter_grounding import (
     flag_project_employer_misattribution,
 )
@@ -451,6 +453,159 @@ def test_unnamed_project_without_an_employer_is_not_flagged() -> None:
         )
         == []
     )
+
+
+def _finch_classifier_profile() -> UserProfile:
+    """
+    Profile for workplace-wording and target-role tests (handoff names).
+
+    Returns:
+        Harbor Finch employer, Finch Classifier and Campus Queue projects.
+    """
+    return UserProfile(
+        name="Alex Example",
+        contact=ContactInfo(email="alex@example.com", location="Singapore"),
+        experience=[
+            WorkExperience(
+                title="Software Intern",
+                company="Harbor Finch",
+                start_date=datetime(2024, 1, 1),
+                end_date=datetime(2024, 6, 1),
+                highlights=["Added queue tests"],
+            )
+        ],
+        projects=[
+            Project(
+                name="Finch Classifier",
+                description="Supervised fine-tuning for classification.",
+                highlights=["Improved precision on a held-out set."],
+            ),
+            Project(
+                name="Campus Queue",
+                description="A Java application for queue rules.",
+                highlights=["Added tests for queue rules."],
+            ),
+        ],
+    )
+
+
+def _copperline_job() -> JobListing:
+    """Target job at Copperline Transit for target-company rule tests."""
+    return JobListing(
+        title="Product Engineer",
+        company="Copperline Transit",
+        job_id="copperline-1",
+        source=JobSource.MANUAL,
+    )
+
+
+def _finding_kinds(findings: list[dict[str, object]]) -> list[str]:
+    """Return the kind field of each finding, defaulting to employer."""
+    return [str(item.get("kind") or "employer") for item in findings]
+
+
+@pytest.mark.parametrize(
+    ("sentence", "expected_kind"),
+    [
+        (
+            "At Finch Classifier, I applied supervised fine-tuning to improve precision.",
+            "project_as_workplace",
+        ),
+        (
+            "In my role at Campus Queue, a Java application, I added tests for queue rules.",
+            "project_as_workplace",
+        ),
+        (
+            "Similarly, at the Finch Classifier, I used fine-tuning.",
+            "project_as_workplace",
+        ),
+    ],
+)
+def test_project_written_as_workplace_is_flagged(
+    sentence: str, expected_kind: str
+) -> None:
+    """D1: workplace wording before the project name is a misattribution."""
+    findings = flag_project_employer_misattribution(
+        sentence, _finch_classifier_profile()
+    )
+    assert len(findings) == 1
+    assert findings[0]["kind"] == expected_kind
+    assert findings[0]["employer"] == ""
+    assert findings[0]["project"] in {"Finch Classifier", "Campus Queue"}
+
+
+@pytest.mark.parametrize(
+    "sentence",
+    [
+        "While looking at Finch Classifier errors, I found a labeling bug.",
+        "In my Finch Classifier project, I applied fine-tuning.",
+        "Outside my internship, at Finch Classifier I applied fine-tuning.",
+    ],
+)
+def test_project_workplace_exclusions_are_not_flagged(sentence: str) -> None:
+    """D1: looking-at, in-my-project, and separate-work sentences stay clean."""
+    assert (
+        flag_project_employer_misattribution(sentence, _finch_classifier_profile())
+        == []
+    )
+
+
+def test_employer_sentence_stays_employer_kind() -> None:
+    """Harbor Finch with Campus Queue in the same sentence uses the employer rule."""
+    findings = flag_project_employer_misattribution(
+        "At Harbor Finch, I added tests for queue rules in Campus Queue.",
+        _finch_classifier_profile(),
+    )
+    assert findings
+    assert _finding_kinds(findings) == ["employer"]
+    assert findings[0]["employer"] == "Harbor Finch"
+
+
+@pytest.mark.parametrize(
+    "sentence",
+    [
+        (
+            "I am applying for the Product Engineer role at Copperline Transit, "
+            "using my experience with Campus Queue."
+        ),
+        (
+            "Dear Hiring Manager at Copperline Transit, Campus Queue taught me "
+            "to test queue rules."
+        ),
+    ],
+)
+def test_target_role_application_lines_are_not_flagged(sentence: str) -> None:
+    """D2: the job applied for must not read as past work at the target company."""
+    assert (
+        flag_project_employer_misattribution(
+            sentence, _finch_classifier_profile(), job=_copperline_job()
+        )
+        == []
+    )
+
+
+def test_target_for_company_past_work_is_still_flagged() -> None:
+    """D2: a real for-target claim is unchanged."""
+    findings = flag_project_employer_misattribution(
+        "I built Campus Queue for Copperline Transit.",
+        _finch_classifier_profile(),
+        job=_copperline_job(),
+    )
+    assert findings
+    assert findings[0]["employer"] == "Copperline Transit"
+
+
+def test_project_name_equal_employer_name_skips_workplace_kind() -> None:
+    """When the project name is also an employer name, only the employer finding applies."""
+    profile = _finch_classifier_profile()
+    profile.projects = [
+        Project(name="Harbor Finch", description="A personal scheduling tool."),
+    ]
+    findings = flag_project_employer_misattribution(
+        "At Harbor Finch, I extended the Harbor Finch dashboard.",
+        profile,
+    )
+    assert "project_as_workplace" not in _finding_kinds(findings)
 
 
 def test_misattribution_triggers_the_grounding_rewrite() -> None:
