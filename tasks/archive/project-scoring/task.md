@@ -131,9 +131,9 @@ Decision rule for D (fixed before the code change):
 - [x] G1 to G5 checked and recorded in `notes.md` (with the revision, if any).
 - [x] CI checks pass on the clone: black, ruff, mypy gate (0 new), full backend pytest; frontend checks for the demo seed.
 - [x] Applied to `main` after "Yes, apply it"; the same checks pass on `main` (2026-11-16).
-- [ ] Live run by the user; distribution and filter counts recorded in `notes.md`; the user's judgement of the shortlist recorded.
-- [ ] Pushed after approval; the CI run passes.
-- [ ] `tasks/todo.md` updated; folder moved to `tasks/archive/`.
+- [x] Live run by the user; distribution and filter counts recorded in `notes.md`; the user's judgement of the shortlist recorded. (Runs of 2026-11-16 and 2026-12-02; the user judged the fit good enough on 2026-12-11.)
+- [x] Pushed after approval; the CI run passes. (The code is on `origin/main`; later CI runs on `main` pass.)
+- [x] `tasks/todo.md` updated; folder moved to `tasks/archive/` (2026-12-11).
 
 ## Status
-`review`
+`done` (2026-12-11, closed by the user. `config/scoring_config.yaml` is still not loaded; it stays open in `tasks/todo.md`.)

@@ -4,7 +4,7 @@
 Show on each job card, before the user opens the listing, how many years of experience the job asks for, and a "Fresh grad friendly" label when the posting says that fresh graduates are welcome. A fresh-grad-friendly posting must not be hidden by the required-years cap of change D.
 
 ## Context (2026-11-16)
-- User idea during the project-scoring task (`tasks/active/project-scoring/`), after a full-stack job that asks for 4 years scored 84. Change D of that task (built on the scratch clone, not applied) keeps the MyCareersFuture minimum years as a `JobRequirement` with `years_of_experience`, and caps fresh graduate jobs that ask for 3 or more years.
+- User idea during the project-scoring task (`tasks/archive/project-scoring/`), after a full-stack job that asks for 4 years scored 84. Change D of that task (built on the scratch clone, not applied) keeps the MyCareersFuture minimum years as a `JobRequirement` with `years_of_experience`, and caps fresh graduate jobs that ask for 3 or more years.
 - The job card is `apps/frontend-ts/src/components/jobs/job-list-item.tsx` (badges: source, Remote, Applied Elsewhere, Expired, Scraped today, Applied, score). It is used on the Jobs page (latest shortlist and search results) and in the demo.
 - The card data comes from `serialize_listing` in `apps/backend-py/src/pipeline/shortlist.py`. It sends `description` (cut to 5000 characters) and no `requirements` or `metadata`. So the backend must compute the two values and send them.
 - No code reads years or "fresh graduates welcome" from job text today. `cover_letter_grounding.py` has a duration pattern for letter claims; it is a reference, not a dependency.

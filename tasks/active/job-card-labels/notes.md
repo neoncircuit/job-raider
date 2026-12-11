@@ -42,7 +42,7 @@ flowchart LR
 
 ## Applied to main with change D (2026-11-16, after "Yes, apply it")
 
-- Patch from the clone applied with `git apply` (no mode lines); the 11 files on `main` are byte-for-byte the same as on the clone (change D of `tasks/active/project-scoring/` and this task, choice C2a).
+- Patch from the clone applied with `git apply` (no mode lines); the 11 files on `main` are byte-for-byte the same as on the clone (change D of `tasks/archive/project-scoring/` and this task, choice C2a).
 - Checks on `main`: black, ruff, mypy gate (0 new), full backend pytest 2484 passed, vitest 394 passed, eslint, tsc, prettier. The builds ran on the clone only, so they do not replace the production build that `make app` uses.
 - Commit "feat(scoring): cap fresh graduate jobs that ask for 3 or more years, and label required years and fresh-grad-friendly postings". Not pushed.
 

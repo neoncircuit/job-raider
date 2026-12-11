@@ -17,7 +17,7 @@ flowchart LR
 ## Constraints & Context
 - The demo was last published on 2026-11-07 (Publish Demo run 42364191748, commit 92a99f1). The seed shortlist was rebuilt on 2026-11-16 (c1c74d9).
 - What the live demo shows now (checked 2026-12-03): every job source is "other"; no years labels, "Open N days" or "Reposted" labels, and no "Fresh grad friendly" label; "Senior Machine Learning Engineer" scores 68; none of the work since then (company career sites, Settings cards, Suggest from CV, Generate again, the letter fixes).
-- Known bug: `scripts/build_demo_data.py` continues when the embedding step fails, with heuristic scores only and no error (`tasks/active/project-scoring/notes.md`). It must stop.
+- Known bug: `scripts/build_demo_data.py` continues when the embedding step fails, with heuristic scores only and no error (`tasks/archive/project-scoring/notes.md`). It must stop.
 - The demo is public. It must keep the made-up candidate and `Example` company names. No real CV text, name, or email. Nothing leaves the browser.
 - The ranking set fixtures feed the evaluation suites. Do not change them; change the demo copy in the seed script.
 - Publishing changes a public site: only the user starts the Publish Demo workflow.

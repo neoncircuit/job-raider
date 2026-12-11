@@ -13,7 +13,7 @@ flowchart LR
 ```
 
 ## Constraints & Context
-- Seen in both demo seed runs (2026-11-16, `tasks/active/project-scoring/notes.md`). The user plans to send real letters, so this error would reach employers.
+- Seen in both demo seed runs (2026-11-16, `tasks/archive/project-scoring/notes.md`). The user plans to send real letters, so this error would reach employers.
 - Cause (code reading, 2026-12-02): `_prepare_profile_context` in `cover_letter_writer.py` lists "Work Experience" and "Projects" with no statement that projects are separate from jobs. `_COVER_LETTER_RULES` and `_CLASSIC_COVER_LETTER_RULES` have no attribution rule. No validator check covers a real project placed at a real employer (the employer check only flags employers that the profile lacks).
 - Do not read saved letters in any `data/` folder. Tests use made-up profiles and letters.
 - Keep dry run as the default. Do not make LinkedIn auto-submit reachable.

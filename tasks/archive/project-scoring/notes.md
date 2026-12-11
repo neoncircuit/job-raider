@@ -158,3 +158,18 @@ Settings: Discover, source `company_site` only, keywords from the saved profile 
 - Top 4: "Full Stack AI Engineer" (CSIT, 84), "Full Stack Software Engineer" (CSIT, 84), "AI Engineer" (AvePoint, 84), "Software Engineer" (CSIT, 83).
 - Note: part of the change comes from the new source and keywords, not only from the project points.
 - Open: the user's judgement of the shortlist. The code is on `origin/main`, so only the archive remains after that.
+
+## Closure (2026-12-11)
+
+```mermaid
+flowchart LR
+    C[Project relevance change on main] --> L1[Live run 2026-11-16: project mean 5.9 to 16.1]
+    C --> L2[Live run 2026-12-02: passed scores 50 to 84]
+    L1 --> U[User judgement 2026-12-11: fit good enough]
+    L2 --> U
+    U --> A[Task closed and archived]
+```
+
+- The user judged the fit of the recent fresh graduate shortlists good enough and closed the task on 2026-12-11.
+- The code (`c1c74d9` and change D) has been on `origin/main` since 2026-11-16, and later CI runs on `main` pass.
+- Still open, outside this task: `config/scoring_config.yaml` is not loaded by any code, but `DOCKER.md` (Configuration list) says that it holds the scoring weights and thresholds. The weights are in `src/scoring/matcher.py`. The item stays in `tasks/todo.md`.
