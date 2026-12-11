@@ -3,6 +3,7 @@
 ## Active Focus
 - [ ] Laptop as the workstation until the desktop upgrades; start each laptop session from `tasks/active/laptop-workstation/task.md`.
 - [ ] Refresh the public demo so it shows the current app, then publish it; the user wants to send the link to a contact (`tasks/active/demo-refresh/`; published 2026-12-04, waits on the user's check on another device).
+- [ ] Target-company rule flags only claims of past work: the rule fires on 44 sentences in 780 letters and none is a claim of past work at the target company; 20 drafts got a full rewrite only for this false alarm (`tasks/active/target-claim-detect/`; brief ready for Cursor or opencode 2026-12-11).
 
 ## Next Up
 - [ ] Scoring config file: `config/scoring_config.yaml` is not loaded by any code, but `DOCKER.md` says that it holds the scoring weights and thresholds. The weights are in `src/scoring/matcher.py`. Load the file or remove it, and correct `DOCKER.md` (`tasks/archive/project-scoring/notes.md`, Closure).

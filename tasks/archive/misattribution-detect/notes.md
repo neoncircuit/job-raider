@@ -103,7 +103,7 @@ Each try starts from the saved letter, runs the grounding rewrite with the branc
 
 - Every input letter was flagged with `project_as_workplace` by the branch validator. The repair step ran in 3 tries; the rewrite alone fixed the other 24.
 - All 27 rewrites changed the letter. Most project sentences now read "in my <project> project" or "on my <project> project".
-- Observation, not a rule: in 7 of 27 tries the final letter does not name the project (all 6 tries on the two Campus Queue letters, and 1 Finch Classifier try). The letter is clean, but the project content is lost.
+- Observation, not a rule: in 1 of 27 tries the final letter does not name the flagged project (one Finch Classifier try). The letter is clean, but the project content is lost. (Corrected 2026-12-11: the first count said 7 of 27, because the scratch check chose the project by a name search, and the two Campus Queue letters also name Finch Classifier. The recount uses the project of each finding.)
 
 ## Live check (2026-12-11)
 
