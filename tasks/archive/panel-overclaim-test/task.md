@@ -18,3 +18,6 @@ flowchart LR
   P --> L[Plain issue label]
   P --> N[No false no-issues message]
 ```
+
+## Status
+`done` (2026-12-11, closed by the user; commit 76e9e96 is on `origin/main`, and the agent report in notes.md lists the checks that passed)

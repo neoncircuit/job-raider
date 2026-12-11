@@ -18,3 +18,6 @@ flowchart LR
   F --> C[Add scripts to CI and targets]
   C --> V[Black, Ruff, pytest pass]
 ```
+
+## Status
+`done` (2026-12-11, closed by the user; commit 116f088 is on `origin/main`, and the agent report in notes.md lists the checks that passed)

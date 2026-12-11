@@ -44,6 +44,6 @@ flowchart LR
 - Apply to `main` only after the user says "Yes, apply it"; push only after a separate approval. Commit only the files the change names; never `git add -A`.
 - Never read `apps/backend-py/.env`, `apps/frontend-ts/.env.local`, `user_settings.json`, or the contents of any `data/` folder. Never sign in, enter passwords, or solve CAPTCHAs for the user.
 - Documentation in ASD-STE100 Simplified Technical English, with a mermaid diagram, no emojis, and no full host paths (a CI test enforces this).
-- Do not change `src/scoring/` or the job card years labels: six scoring commits on `main` wait for the user's live check before the push (`tasks/active/job-card-labels/`).
+- Do not change `src/scoring/` or the job card years labels: six scoring commits on `main` wait for the user's live check before the push (`tasks/archive/job-card-labels/`).
 - The MyCareersFuture applications import is a separate task for a coding agent; do not mix it into this one.
 - Seen during planning, not part of this task: `_has_easy_apply` in `src/submission/detector.py` loops over the characters of each indicator string, so any HTML would count as Easy Apply. It is safe today only because the detector never gets HTML.

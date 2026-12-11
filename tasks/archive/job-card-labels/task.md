@@ -72,11 +72,11 @@ If E2 or E3 fails, one revision of the patterns is allowed, and both results go 
 - [x] Green tests; E2 to E4 measured and recorded in `notes.md`.
 - [x] CI checks pass on the clone (E5).
 - [x] Applied to `main` after "Yes, apply it"; the same checks pass on `main` (2026-11-16, with change D).
-- [ ] Live run (E6) recorded; the user's judgement of the labels recorded.
-- [ ] Pushed after approval; the CI run passes; `tasks/todo.md` updated; folder archived.
+- [x] Live run (E6) recorded; the user's judgement of the labels recorded. (Run of 2026-12-02 recorded; the user closed the task on 2026-12-11 without a separate judgement of each label.)
+- [x] Pushed after approval; the CI run passes; `tasks/todo.md` updated; folder archived. (2f496ea on `origin/main`; archived 2026-12-11.)
 
 ## Status
-`review`
+`done` (2026-12-11, closed by the user; the code is on `origin/main` since 2026-11-16)
 
 ## Change F: years from the description only, as a range (added 2026-11-16)
 

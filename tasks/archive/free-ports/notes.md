@@ -22,3 +22,15 @@ flowchart LR
 ## Pushed (2026-11-28)
 
 Pushed after the user's approval, together with the CI fix (`e7ca710..f89b101`); CI run 46109055913 passed. Open: the user's live check with port 3000 taken.
+
+## Closure (2026-12-11)
+
+```mermaid
+flowchart LR
+    C[Change on origin/main] --> R[Folder review 2026-12-11]
+    R --> U[User: close all five]
+    U --> A[Archived]
+```
+
+- The user closed this task on 2026-12-11 during a review of active folders that were not listed in `tasks/todo.md`.
+- Not done: the live check with port 3000 taken (the frontend moves to the next port, and the pipeline progress still updates). The unit tests in `tests/unit/test_dev_ports.py` cover the port search.

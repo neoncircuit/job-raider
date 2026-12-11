@@ -137,7 +137,7 @@ flowchart LR
 - D3 `distribution.py`: `required_years_at_or_above_3`.
 - Tests `test_fresh_grad_required_years.py` (11): red 6 failed (MCF keeps years with a level; `required_years`; 3 and 4 years capped; Entry Level with 3 years capped; distribution count), 5 guards passed (0 or missing MCF years add nothing; Mid Level with no years or 2 years keeps its score; standard mode ignores years). 11 of 11 ran. Green: 11 passed.
 - D-G1: ranking metrics unchanged (`fresh_ml` 0.9455 / 0.875, `mid_backend` 0.8685 / 0.6364, BM25 unchanged); the fixture distribution is unchanged (the fixture jobs have no structured years). D-G2, D-G3: pass (tests). D-G4: black, ruff, mypy gate (0 new), full backend pytest 2474 passed.
-- Applied to `main` together with the job card labels (`tasks/active/job-card-labels/`, choice C2a) after "Yes, apply it" (2026-11-16); in `job-card-labels` the cap is lifted for fresh-grad-friendly postings. Checks on `main` in that task's notes.
+- Applied to `main` together with the job card labels (`tasks/archive/job-card-labels/`, choice C2a) after "Yes, apply it" (2026-11-16); in `job-card-labels` the cap is lifted for fresh-grad-friendly postings. Checks on `main` in that task's notes.
 
 User idea during change D (2026-11-16): show the required years as a label on each job card, and a "fresh grad friendly" label when the posting says fresh graduates are welcome even with many years asked. Such a sign should also lift the change D cap.
 

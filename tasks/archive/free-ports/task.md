@@ -65,8 +65,8 @@ Not changed: the loopback-only binds, the proxy guard, the Docker setup (`docker
 - [x] Plan checked by the user, with C1 and C2 chosen (2026-11-28: "Approve, recommended": both ports move; 10 ports above each default).
 - [x] Red tests fail first; green after the change.
 - [x] Checks pass on a scratch clone; applied after "Yes, apply it" (2026-11-28).
-- [ ] Live check by the user with port 3000 taken.
-- [ ] Pushed with CI passing; folder archived.
+- [ ] Live check by the user with port 3000 taken. (Not done; the user closed the task without it on 2026-12-11.)
+- [x] Pushed with CI passing; folder archived. (CI run 46109055913 passed; archived 2026-12-11.)
 
 ## Status
-`review`
+`done` (2026-12-11, closed by the user without the live check; the code is on `origin/main` since 2026-11-28)

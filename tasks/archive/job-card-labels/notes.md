@@ -133,3 +133,16 @@ Settings: Discover, source `company_site` only, keywords from the saved profile 
 - Scoring distribution: 15 of 64 scored jobs ask for 5 or more years in the text.
 - Jobs that ask for 3 or 4 years are not capped (the cap is for 5 or more), for example "Full Stack Developer" (AppLovin, 3 years) scored 73 and ".NET Full Stack Developer" (AvePoint, 4 years) scored 71.
 - Open: the user's judgement of the labels (E6). Then push is already done (commit 2f496ea is on `origin/main`), so only the archive remains.
+
+## Closure (2026-12-11)
+
+```mermaid
+flowchart LR
+    C[Change on origin/main] --> R[Folder review 2026-12-11]
+    R --> U[User: close all five]
+    U --> A[Archived]
+```
+
+- The user closed this task on 2026-12-11 during a review of active folders that were not listed in `tasks/todo.md`.
+- Not done: a separate user judgement of each years label. The labelled set (46 of 46 exact) and the 2026-12-02 run (14 of 33 shortlisted jobs with a label) are the evidence.
+- Known behaviour, by the user's decision: the years cap starts at 5 years, so jobs that ask for 3 or 4 years are not capped.

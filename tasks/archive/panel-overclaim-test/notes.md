@@ -13,3 +13,15 @@
 - TypeScript passed.
 - Vitest passed: 454 tests.
 - Prettier passed.
+
+## Closure (2026-12-11)
+
+```mermaid
+flowchart LR
+    C[Change on origin/main] --> R[Folder review 2026-12-11]
+    R --> U[User: close all five]
+    U --> A[Archived]
+```
+
+- The user closed this task on 2026-12-11 during a review of active folders that were not listed in `tasks/todo.md`.
+- The change was complete and on `origin/main`; nothing was open.

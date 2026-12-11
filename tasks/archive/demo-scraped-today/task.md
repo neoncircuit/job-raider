@@ -20,3 +20,6 @@ flowchart LR
   D --> J[Jobs page badges and switch]
   J --> E[Honest empty state]
 ```
+
+## Status
+`done` (2026-12-11, closed by the user; commit 253761a is on `origin/main`, and the agent report in notes.md lists the checks that passed)
