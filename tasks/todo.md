@@ -3,7 +3,6 @@
 ## Active Focus
 - [ ] Laptop as the workstation until the desktop upgrades; start each laptop session from `tasks/active/laptop-workstation/task.md`.
 - [ ] Refresh the public demo so it shows the current app, then publish it; the user wants to send the link to a contact (`tasks/active/demo-refresh/`; published 2026-12-04, waits on the user's check on another device).
-- [ ] Target-company rule flags only claims of past work: the rule fires on 44 sentences in 780 letters and none is a claim of past work at the target company; 20 drafts got a full rewrite only for this false alarm (`tasks/active/target-claim-detect/`; brief ready for Cursor or opencode 2026-12-11).
 - [ ] n8n morning shortlist digest: a local n8n in Docker starts a discover run each working morning and sends the best new jobs to Telegram; the user still applies to every job (`tasks/active/n8n-digest/`; brief ready for opencode 2026-12-13).
 
 ## Next Up
@@ -11,6 +10,7 @@
 - [ ] CV writer for smaller GPUs: `qwen2.5:3b` passed the CV checks with half the GPU memory and time (`tasks/archive/lighter-writer/`). The user decides on a default change; measure the model changes per CV first.
 
 ## Done
+- [x] Target-company rule flags only claims of past work: rescore of 780 letters: 0 of 44 false alarms left, 0 of 698 other findings lost, 0 new target findings; the live letter had no project sentence tied to the target company (`tasks/archive/target-claim-detect/`; done 2026-12-13)
 - [x] Folder review (2026-12-11): five active folders that this list did not show are closed and archived. Complete: demo scraped-today dates follow the visitor (`tasks/archive/demo-scraped-today/`), proofread panel overclaim tests (`tasks/archive/panel-overclaim-test/`), backend scripts in black and ruff CI (`tasks/archive/scripts-lint/`). Closed without a live check: free ports for `make app` and `make dev` (`tasks/archive/free-ports/`), job card years and fresh-grad-friendly labels (`tasks/archive/job-card-labels/`) (done 2026-12-11)
 - [x] Project scoring in fresh graduate mode: project points come from the relevance of each project to the whole job text, and jobs that ask for 3 or more years are capped; fixtures: NDCG@10 0.8621 to 0.9455, not-relevant jobs at 50 or more 7 to 0 of 43; live: project mean 5.9 to 16.1, passed scores 50 to 89 (was 50 to 63); the user judged the fit good enough (`tasks/archive/project-scoring/`; done 2026-12-11)
 - [x] Misattribution detection gaps: a project written as a workplace ("At <project>, I ...") is flagged, and the target job line ("the ... role at <company>") is no longer a false alarm; rescore of 780 letters: 9 of 9 flagged, role-word false alarms 4 to 0, 92 of 92 other findings kept; repair replay 27 of 27 clean; the live letter had no workplace wording (`tasks/archive/misattribution-detect/`; done 2026-12-11)

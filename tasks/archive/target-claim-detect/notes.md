@@ -103,5 +103,28 @@ The reviewer ran the backend checks again on the branch: black and ruff pass, my
 - 9 findings are new, and none is a target finding. Each is on a draft sentence that had a target finding before. The sentence is now flagged by the paragraph rule: a profile employer is named earlier in the same paragraph (for example Northstar Ledger). The detector keeps one finding for each sentence, so the target finding hid these before. The fixture review of misattribution-rewrite (attempt 2) judged this paragraph pattern real.
 
 
+## Live check (2026-12-13)
+
+The user generated one letter with the merged code and pasted the "Copy results" output.
+
+- No misattribution finding of any kind.
+- No sentence links a profile project to the target company with "at" or "for". The acceptance criterion allows this ("or the letter has no such sentence").
+- The new rule was not seen to fire on a real letter. The reviewer rescore of 780 letters covers the rule.
+- Writer issues seen in the letter, not in scope: the opening line starts with "At <company>, I am excited", the job title is not named, and the selected project is not named.
+
+## Closure (2026-12-13)
+
+```mermaid
+flowchart LR
+    B[Brief e7af79f] --> C[Cursor build]
+    C --> R[Reviewer rescore: 0 of 44, 0 of 698 lost, 0 new]
+    R --> M[Merge fb42de0]
+    M --> P[Push 55a1a42, CI green]
+    P --> L[Live check passed]
+    L --> A[Archived]
+```
+
+All acceptance criteria are met. The task folder moves to `tasks/archive/target-claim-detect/`.
+
 ## Blockers / Questions
 - None.
