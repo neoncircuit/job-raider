@@ -1521,6 +1521,66 @@ _TARGET_ROLE_BEFORE_AT_FOR = re.compile(
     re.IGNORECASE,
 )
 
+_CLAUSE_BREAK_TOKEN = "clausebreak"
+
+_CLAUSE_BREAK_RE = re.compile(
+    r"\b(?:clausebreak|which|that|where|who)\b",
+    re.IGNORECASE,
+)
+
+_TARGET_CUE_WORDS: Set[str] = {
+    "will",
+    "would",
+    "could",
+    "can",
+    "need",
+    "needs",
+    "needed",
+    "require",
+    "requires",
+    "required",
+    "valuable",
+    "relevant",
+    "crucial",
+    "critical",
+    "key",
+    "essential",
+    "align",
+    "aligns",
+    "mirror",
+    "mirrors",
+    "mirroring",
+    "like",
+    "similar",
+    "analogous",
+    "help",
+    "contribute",
+    "bring",
+    "continue",
+    "your",
+}
+
+_IRREGULAR_PAST_VERBS: Set[str] = {
+    "built",
+    "made",
+    "wrote",
+    "led",
+    "ran",
+    "did",
+    "took",
+    "drove",
+    "set",
+    "kept",
+    "put",
+    "brought",
+    "began",
+    "grew",
+    "won",
+    "taught",
+    "found",
+    "held",
+}
+
 
 def _workplace_phrase_before_project(sentence: str, project_name: str) -> Optional[str]:
     """
@@ -1558,6 +1618,142 @@ def _workplace_phrase_before_project(sentence: str, project_name: str) -> Option
     return None
 
 
+def _mark_clause_breaks(sentence: str) -> str:
+    """
+    Replace comma, semicolon, and colon with a clause-break token.
+
+    Args:
+        sentence: Cover-letter sentence text.
+
+    Returns:
+        The same sentence with each of those marks written as ``clausebreak``.
+    """
+    return re.sub(r"[,;:]", f" {_CLAUSE_BREAK_TOKEN} ", sentence or "")
+
+
+def _clause_before_index(text: str, index: int) -> str:
+    """
+    Return the clause that ends at a match index.
+
+    A clause starts after the last comma, semicolon, colon, or clause word
+    (which, that, where, who).
+
+    Args:
+        text: Normalized sentence that may contain the clause-break token.
+        index: Start index of ``at`` or ``for`` in ``text``.
+
+    Returns:
+        The clause text before ``index``, without the break token.
+    """
+    prefix = text[:index]
+    last_end = 0
+    for match in _CLAUSE_BREAK_RE.finditer(prefix):
+        last_end = match.end()
+    return prefix[last_end:].strip()
+
+
+def _clause_has_target_cue(clause: str) -> bool:
+    """
+    Tell whether a clause uses a relevance or future cue word.
+
+    Args:
+        clause: Clause text before ``at`` or ``for``.
+
+    Returns:
+        True when the clause contains a cue word as a whole word.
+    """
+    words = set(re.findall(r"[a-z0-9]+", (clause or "").lower()))
+    return bool(words & _TARGET_CUE_WORDS)
+
+
+def _word_is_past_verb(word: str) -> bool:
+    """
+    Tell whether a word is a past-tense verb in the fixed list.
+
+    Args:
+        word: One lowercase word.
+
+    Returns:
+        True for an irregular past form, or a word that ends in ``ed``.
+    """
+    token = (word or "").lower()
+    if token in _IRREGULAR_PAST_VERBS:
+        return True
+    return token.endswith("ed")
+
+
+def _clause_has_first_person_past(clause: str) -> bool:
+    """
+    Tell whether I or we is followed later by a past-tense verb.
+
+    Args:
+        clause: Clause or sentence tail to scan.
+
+    Returns:
+        True when a first-person word comes before a past-tense verb.
+    """
+    seen_subject = False
+    for word in re.findall(r"[a-z0-9]+", (clause or "").lower()):
+        if word in {"i", "we"}:
+            seen_subject = True
+            continue
+        if seen_subject and _word_is_past_verb(word):
+            return True
+    return False
+
+
+def _sentence_opens_as_target_workplace(
+    normalized_sentence: str, target_variant: str
+) -> bool:
+    """
+    Tell whether the sentence opens as past work at the target company.
+
+    The opener is ``At``, ``While at``, or ``During my time at``, then the
+    target name, a comma, and ``I`` or ``we`` plus a past-tense verb.
+
+    Args:
+        normalized_sentence: Lowercase sentence with clause-break tokens.
+        target_variant: Normalized target company name.
+
+    Returns:
+        True when that opener states past work.
+    """
+    if not target_variant:
+        return False
+    text = normalized_sentence.strip()
+    match = re.match(
+        rf"^(?:while\s+at|during\s+my\s+time\s+at|at)\s+(?:the\s+)?"
+        rf"{re.escape(target_variant)}\s+{_CLAUSE_BREAK_TOKEN}\b\s+(.*)$",
+        text,
+        re.IGNORECASE,
+    )
+    if not match:
+        return False
+    return _clause_has_first_person_past(match.group(1))
+
+
+def _target_match_states_past_work(
+    normalized_sentence: str, match_start: int, target_variant: str
+) -> bool:
+    """
+    Tell whether an at/for target match is a claim of past work.
+
+    Args:
+        normalized_sentence: Lowercase sentence with clause-break tokens.
+        match_start: Start index of ``at`` or ``for`` in that sentence.
+        target_variant: Normalized target company name.
+
+    Returns:
+        True when the clause has no cue word and states past work.
+    """
+    clause = _clause_before_index(normalized_sentence, match_start)
+    if _clause_has_target_cue(clause):
+        return False
+    if _clause_has_first_person_past(clause):
+        return True
+    return _sentence_opens_as_target_workplace(normalized_sentence, target_variant)
+
+
 def flag_project_employer_misattribution(
     letter_text: str,
     profile: Any,
@@ -1572,7 +1768,11 @@ def flag_project_employer_misattribution(
     ``role at``, and similar phrases before the project name). Project text
     that names the employer keeps the project attributed to it. The target
     company rule skips lines about the job applied for when a role word comes
-    directly before ``at`` or ``for``.
+    directly before ``at`` or ``for``. It also keeps a target finding only
+    when the clause before ``at`` or ``for`` states past work: ``I`` or ``we``
+    followed by a past-tense verb, or a workplace opener such as ``At
+    <company>, I built``. A cue word in that clause, such as ``will``,
+    ``relevant``, or ``like``, drops the finding.
 
     Args:
         letter_text: Cover-letter body or sentence text.
@@ -1787,7 +1987,9 @@ def flag_project_employer_misattribution(
                 # Past work is "at <company>" or "for <company>". A possessive
                 # ("for Target Corp's mission") or a link to the company's needs
                 # ("aligns with Target Corp") is not a claim of past work.
-                normalized_sentence = f" {_normalize_proper_name(sentence)} "
+                normalized_sentence = (
+                    f" {_normalize_proper_name(_mark_clause_breaks(sentence))} "
+                )
                 for target_variant in _employer_variants(target_company):
                     placed_at_target = re.search(
                         rf"\b(?:at|for)\s+(?:the\s+)?{re.escape(target_variant)}"
@@ -1799,6 +2001,12 @@ def flag_project_employer_misattribution(
                     ):
                         before = normalized_sentence[: placed_at_target.start()]
                         if _TARGET_ROLE_BEFORE_AT_FOR.search(before):
+                            continue
+                        if not _target_match_states_past_work(
+                            normalized_sentence,
+                            placed_at_target.start(),
+                            target_variant,
+                        ):
                             continue
                         _add(sentence, target_company, resolved)
 

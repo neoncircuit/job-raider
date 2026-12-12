@@ -30,12 +30,12 @@ The steps are in `handoff.md` (D1 to D3).
 - Never run `scripts/mypy_gate.py --update`.
 
 ## Acceptance Criteria
-- [ ] Red tests first, made-up names only (cases in `handoff.md`); see the new negative cases fail before the change.
-- [ ] Grounding suites, both datasets: `micro.recall` does not drop, `sentence.false_negatives` does not rise, `clean_false_positive_rate` does not rise.
-- [ ] Backend checks pass: black, ruff, mypy gate (0 new errors), full pytest.
-- [ ] Reviewer, rescore (no model calls) of the 780 saved letters, drafts and final letters, old detector against new. Fixed rule: (a) at most 2 of the 44 listed sentences (`~/scratch/misdetect/target_alarms.jsonl`) still give a target finding; (b) every finding that is not a target finding is still found, with the same kind; (c) no new target finding appears.
+- [x] Red tests first, made-up names only (cases in `handoff.md`); see the new negative cases fail before the change. (2026-12-13: 7 relevance lines flagged before the change; see notes.md.)
+- [x] Grounding suites, both datasets: `micro.recall` does not drop, `sentence.false_negatives` does not rise, `clean_false_positive_rate` does not rise. (2026-12-13: unchanged on default and holdout.)
+- [x] Backend checks pass: black, ruff, mypy gate (0 new errors), full pytest. (2026-12-13: 2885 passed.)
+- [x] Reviewer, rescore (2026-12-13: (a) 0 of 44, (b) 0 of 698 lost, (c) 0 new; see notes.md) (no model calls) of the 780 saved letters, drafts and final letters, old detector against new. Fixed rule: (a) at most 2 of the 44 listed sentences (`~/scratch/misdetect/target_alarms.jsonl`) still give a target finding; (b) every finding that is not a target finding is still found, with the same kind; (c) no new target finding appears.
 - [ ] The user generates one letter and pastes the "Copy results" output; no target-company finding on a sentence that links a project to the company's needs, or the letter has no such sentence.
 - If a rule fails, report the numbers and stop; do not tune after the run.
 
 ## Status
-`ready` (2026-12-11, brief for Cursor or opencode)
+`applied` (2026-12-13, merged to main; the user live paste remains open)

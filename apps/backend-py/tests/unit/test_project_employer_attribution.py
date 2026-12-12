@@ -595,6 +595,64 @@ def test_target_for_company_past_work_is_still_flagged() -> None:
     assert findings[0]["employer"] == "Copperline Transit"
 
 
+@pytest.mark.parametrize(
+    "sentence",
+    [
+        (
+            "My work on Campus Queue is directly relevant to the work you will "
+            "be doing at Copperline Transit."
+        ),
+        (
+            "I added tests in Campus Queue, which would help ensure reliable "
+            "results at Copperline Transit."
+        ),
+        "Campus Queue gave me skills that are valuable at Copperline Transit.",
+        (
+            "I wrote Campus Queue with Python, much like the systems used at "
+            "Copperline Transit."
+        ),
+        (
+            "Campus Queue shows my care for data quality, a key need for "
+            "Copperline Transit."
+        ),
+        (
+            "I am eager to continue building queue tools like Campus Queue at "
+            "Copperline Transit."
+        ),
+        (
+            "Campus Queue positions me well for the role of Platform Engineer "
+            "at Copperline Transit."
+        ),
+    ],
+)
+def test_target_relevance_lines_are_not_past_work(sentence: str) -> None:
+    """A project linked to the target company's needs is not past work there."""
+    assert (
+        flag_project_employer_misattribution(
+            sentence, _finch_classifier_profile(), job=_copperline_job()
+        )
+        == []
+    )
+
+
+@pytest.mark.parametrize(
+    "sentence",
+    [
+        "I developed a queue tool at Copperline Transit through Campus Queue.",
+        "At Copperline Transit, I built Campus Queue.",
+        "While at Copperline Transit, I extended Campus Queue.",
+        "During my time at Copperline Transit, I tested Campus Queue.",
+    ],
+)
+def test_target_past_work_lines_stay_flagged(sentence: str) -> None:
+    """A clause that states past work at the target company stays flagged."""
+    findings = flag_project_employer_misattribution(
+        sentence, _finch_classifier_profile(), job=_copperline_job()
+    )
+    assert findings
+    assert findings[0]["employer"] == "Copperline Transit"
+
+
 def test_project_name_equal_employer_name_skips_workplace_kind() -> None:
     """When the project name is also an employer name, only the employer finding applies."""
     profile = _finch_classifier_profile()
