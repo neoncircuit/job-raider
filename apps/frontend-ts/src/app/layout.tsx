@@ -73,7 +73,8 @@ export default function RootLayout({
       className={`${ibmPlexSans.variable} ${ibmPlexMono.variable} h-full antialiased`}
       suppressHydrationWarning
     >
-      <body className="h-full font-sans">
+      {/* Browser extensions (for example Grammarly) add attributes to <body> before hydration. */}
+      <body className="h-full font-sans" suppressHydrationWarning>
         <Providers>
           <AppShell>{children}</AppShell>
         </Providers>
