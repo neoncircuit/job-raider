@@ -6,7 +6,8 @@ A local n8n workflow starts a discover run every morning and sends the best new 
 ## Context
 - Idea from the user (2026-12-13). The user runs the app natively with `make app`: the backend listens on `127.0.0.1:8000` in WSL, and Ollama runs in WSL systemd. The app's `docker-compose.yml` is not used on this laptop.
 - User decisions (2026-12-13):
-  - n8n runs in Docker with host networking, from its own compose file, and calls the native backend at `127.0.0.1:8000`.
+  - Attempt 1 (Docker with host networking) failed reviewer checks R3 and R5: the `docker` command in WSL is Docker Desktop, so host networking is the Docker Desktop VM, not Ubuntu. See notes.md.
+  - Attempt 2 (user decision, 2026-12-13): n8n runs natively in WSL as a systemd user service, from npm, and calls the native backend at `127.0.0.1:8000`. No Docker.
   - The channel is Telegram. The message holds job titles, companies, scores and links, and no CV or profile data.
 - The API routes and the n8n facts are checked in `notes.md`.
 
@@ -27,13 +28,13 @@ flowchart LR
     D --> M[Data table: record the sent job_ids]
 ```
 
-## Plan (fixed before any code change)
+## Plan, attempt 2 (fixed before any code change)
 | Part | Change |
 |---|---|
-| N1 | `automation/n8n/compose.yml`: one `n8n` service, image `n8nio/n8n:3.5.6` (pinned), `network_mode: host`, UI on `127.0.0.1:5678` only, time zone `Asia/Singapore`, a named volume for the n8n data folder in the container, diagnostics and version notifications off. No other services (no assistant sandbox runner). |
+| N1 | `automation/n8n/package.json` with `n8n` pinned to exactly `2.50.9` (the newest version on npm on 2026-12-13; npm has no 3.x), and its `package-lock.json`. `automation/n8n/n8n.sh` with `install`, `up`, `down` and `status`: `install` runs `npm ci` in that folder with the nvm Node (24); `up` writes a systemd user unit `job-raider-n8n.service` (not tracked) and starts it; `down` stops it. The unit sets the UI to `127.0.0.1:5678`, time zone `Asia/Singapore`, and diagnostics, version notifications and templates off. Remove the attempt 1 file `automation/n8n/compose.yml`. |
 | N2 | `automation/n8n/morning-digest.json`: the workflow of the diagram, importable. A "Settings" node at the start holds the backend URL, sources, minimum score, maximum jobs, the number of jobs in the message, and the Telegram chat id placeholder. Credentials are referenced by name only. |
-| N3 | Makefile targets `n8n-up` and `n8n-down`. |
-| N4 | Guard test `apps/backend-py/tests/unit/test_n8n_workflow.py`: the committed workflow and compose files hold no secrets and cannot start an application submission. |
+| N3 | Makefile targets `n8n-install`, `n8n-up` and `n8n-down`, which call `automation/n8n/n8n.sh`. |
+| N4 | Guard test `apps/backend-py/tests/unit/test_n8n_workflow.py`: the committed workflow file holds no secrets and cannot start an application submission. |
 | N5 | `docs/usage.md`: a section "Morning digest with n8n" (create the bot, start n8n, add the two credentials, import, set the chat id and the schedule, activate), with a mermaid diagram. CHANGELOG line. |
 
 Out of scope: the follow-up reminder workflow (a later task), any change to scoring or to the pipeline, any cloud LLM, any automatic submission.
@@ -41,18 +42,18 @@ Out of scope: the follow-up reminder workflow (a later task), any change to scor
 ## Decision rules (fixed before the change)
 - R1. Red tests first: the guard test fails before the files exist, and each safety case fails on a bad sample.
 - R2. Backend checks pass: black, ruff, mypy gate (0 new errors), full pytest, including `test_no_host_paths.py`.
-- R3. Reviewer: `docker compose -f automation/n8n/compose.yml config` is valid; the image tag is not `latest`; after `make n8n-up`, `ss -ltn` shows `127.0.0.1:5678` and no `0.0.0.0:5678` or `*:5678`.
-- R4. Reviewer: the workflow imports into the running container with the n8n command line with no error.
-- R5. Reviewer: idle memory of the n8n container (`docker stats --no-stream`) is 500 MB or less. If it is more, report the number and stop.
+- R3. Reviewer: `package.json` pins `n8n` to an exact version (no `^`, `~` or `latest`); after `make n8n-up`, `ss -ltn` in Ubuntu shows `127.0.0.1:5678` and no `0.0.0.0:5678` or `*:5678`; a request from Ubuntu to `http://127.0.0.1:5678/healthz` gives 200.
+- R4. Reviewer: the workflow imports into the native n8n with the n8n command line with no error.
+- R5. Reviewer: 2 minutes after `make n8n-up`, with no workflow running, `systemctl --user show job-raider-n8n -p MemoryCurrent` is 700 MB or less (limit set by the user before the measurement; attempt 1 measured 541.6 MiB in Docker). If it is more, report the number and stop.
 - If a rule fails, report the numbers and stop; do not tune after the run.
 
 ## Acceptance Criteria
-- [ ] R1 and R2 by the coding agent, recorded in `notes.md`.
-- [ ] R3, R4 and R5 by the reviewer.
+- [x] R1 and R2 by the coding agent for attempt 2, recorded in `notes.md`. (Attempt 1: red tests failed first; pytest 2894 passed. Attempt 2: 2 new cases failed first; pytest 2895 passed.)
+- [x] R3, R4 and R5 by the reviewer, attempt 2. (2026-12-13: loopback only, healthz 200, import ok, 597.5 MB; see notes.md. Attempt 1 failed R3 and R5.)
 - [ ] L1. The user runs the workflow once by hand: one Telegram message arrives with at most 10 jobs, and no job in it has `already_applied`.
 - [ ] L2. The user runs it a second time: the message has only jobs that the first message did not have, or says that there are no new jobs.
 - [ ] L3. With the backend stopped, a run sends the "backend not running" message within 2 minutes and stops.
 - [ ] L4. The schedule fires once at the chosen time on a working day, and the message arrives.
 
 ## Status
-`ready` (2026-12-13, brief for opencode)
+`applied` (2026-12-13, merged to main; live checks L1 to L4 wait for the user)

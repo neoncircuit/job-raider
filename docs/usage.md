@@ -733,6 +733,98 @@ curl -s -X POST http://localhost:8000/api/agents/shutdown | jq .
 
 See [Architecture - Multi-Agent Layer](architecture.md#multi-agent-layer) for the component design and request flow.
 
+## Morning digest with n8n
+
+n8n runs in WSL as a user service. At 08:00 on Monday to Friday it starts a discover run and sends the best new jobs to Telegram. You still read each job and apply yourself. The workflow cannot submit an application.
+
+```mermaid
+flowchart LR
+    S[Schedule 08:00 Mon to Fri] --> H{Backend health}
+    H -- down --> M1[Telegram: start make app]
+    H -- up --> P[Read saved targets]
+    P --> R[Start discover, dry run]
+    R --> W[Wait and read run status]
+    W --> D[Drop applied and already sent jobs]
+    D --> T[Telegram: up to 10 jobs]
+```
+
+The service stops when WSL stops. The schedule fires only while WSL runs and `make app` runs.
+
+### Create the Telegram bot
+
+1. Open Telegram and talk to BotFather.
+2. Create a bot. Copy the bot token into n8n only. Do not put the token in a file in this repository.
+3. Send any message to your new bot.
+4. Read the chat id from Telegram. You will paste that id into the workflow Settings node as `telegram_chat_id`.
+
+### Install and start n8n
+
+The laptop must be on. Start the app first, then n8n. Install n8n once.
+
+Install n8n:
+
+```bash
+make n8n-install
+```
+
+Start the app:
+
+```bash
+make app
+```
+
+Start n8n:
+
+```bash
+make n8n-up
+```
+
+Open the n8n page:
+
+```text
+http://127.0.0.1:5678
+```
+
+Create the owner account on that page. n8n stores that account in its own data folder on this machine.
+
+### Add the two credentials
+
+In n8n, create these credentials. The names must match the workflow.
+
+- Header Auth, name `Job Raider API key`. The header name is `X-API-Key`. The value is the `API_KEY` that `make app` uses. Copy it from your own env file. This guide does not print it.
+- Telegram API, name `Job Raider Telegram`. Paste the bot token from BotFather.
+
+### Import the workflow
+
+In n8n, import this file:
+
+```text
+automation/n8n/morning-digest.json
+```
+
+Then do these steps:
+
+1. Open the Settings node. Set `telegram_chat_id` to your chat id. Leave `sources` empty to use the backend default. `min_score` is 50, `max_jobs` is 20, and `top_n` is 10.
+2. Create a data table named `job_raider_sent_jobs` with two text columns, `job_id` and `sent_on`. The workflow records each job it sends so the next morning skips it.
+3. Check the schedule: 08:00, Monday to Friday, time zone Asia/Singapore.
+4. Save the workflow and activate it.
+
+`make app` must be running at 08:00. If `make app` moved the backend off port 8000, change `backend_url` in the Settings node.
+
+### Stop n8n and read the log
+
+Stop n8n:
+
+```bash
+make n8n-down
+```
+
+Read the service log:
+
+```bash
+journalctl --user -u job-raider-n8n
+```
+
 ## Docker Usage
 
 ### Starting Services with Docker
