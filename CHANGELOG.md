@@ -16,6 +16,7 @@ board work. We do not invent earlier `v0.0.x` tags for that history.
 
 ## [Unreleased]
 
+- The target-company proofread rule flags a project only when the sentence states past work at the company that receives the letter. A link to that company's needs is not a finding.
 - Cover-letter proofread flags a project written as a workplace (for example "at Finch Classifier") and no longer flags the target job line ("the Product Engineer role at Copperline Transit").
 - Find company site clears its result when you open another job. When no page is verified, the message lists each skipped host and the reason.
 - Find company site opens an acronym domain, a first-word domain, or a hiring brand such as lifeat plus the company word on the main host label only. A city subdomain or a public suffix that contains a company word is not opened. The page title must name the full company.
