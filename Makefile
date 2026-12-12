@@ -2,7 +2,8 @@
 # Convenient commands for development
 
 .PHONY: help dev dev-api dev-frontend dev-deps app install install-frontend test lint format clean \
-        docker-build docker-up docker-down docker-logs docker-restart type-check
+        docker-build docker-up docker-down docker-logs docker-restart type-check \
+        n8n-install n8n-up n8n-down
 
 # Default target
 help:
@@ -24,6 +25,9 @@ help:
 	@echo "  make docker-build     - Build Docker images"
 	@echo "  make docker-down      - Stop Docker containers"
 	@echo "  make docker-logs      - View container logs"
+	@echo "  make n8n-install      - Install the pinned n8n package for the morning digest"
+	@echo "  make n8n-up           - Start the local n8n service on 127.0.0.1:5678"
+	@echo "  make n8n-down         - Stop the local n8n service"
 	@echo ""
 	@echo "Backend:"
 	@echo "  make install          - Install / update Python dependencies"
@@ -111,5 +115,14 @@ docker-down:
 
 docker-logs:
 	@docker compose logs -f
+
+n8n-install:
+	bash automation/n8n/n8n.sh install
+
+n8n-up:
+	bash automation/n8n/n8n.sh up
+
+n8n-down:
+	bash automation/n8n/n8n.sh down
 
 docker-restart: docker-down docker-up
