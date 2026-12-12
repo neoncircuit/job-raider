@@ -27,7 +27,81 @@ flowchart LR
 The misattribution-detect notes said that 7 of 27 replay tries dropped the project. A recount with the project of each finding gives 1 of 27 (one Finch Classifier try). The first count chose the project by a name search, and the two Campus Queue letters also name Finch Classifier. The archived note is corrected. So the repair does not need a change for this.
 
 ## Attempted Approaches
-- None before 2026-12-11.
+- None before 2026-12-13.
+
+## Review (2026-12-13)
+
+Branch `task/target-claim-detect`. Not merged and not pushed.
+
+```mermaid
+flowchart TD
+    S[Sentence names a profile project] --> M{"at/for + target company, no role word before it?"}
+    M -- no --> Z[No target finding]
+    M -- yes --> K[Clause up to at/for]
+    K --> Q{Cue word in the clause?}
+    Q -- yes --> Z
+    Q -- no --> P{"I or we plus a past verb, or a workplace opener?"}
+    P -- no --> Z
+    P -- yes --> F[Target finding]
+```
+
+Changed files:
+
+- `apps/backend-py/src/generation/cover_letter_grounding.py`
+- `apps/backend-py/tests/unit/test_project_employer_attribution.py`
+- `CHANGELOG.md`
+
+The target-company rule now keeps a finding only when the clause states past work. The employer rules, the intern rule, the paragraph carry, the workplace rule, the critique, the repair, and the frontend are unchanged.
+
+### Tests
+
+Red first: the 7 relevance sentences each returned a target finding. The run stopped after 5 failures. Each failure was that finding.
+
+Green after the change: those 7 sentences return no finding. The 4 past-work sentences stay flagged, with employer Copperline Transit. `test_project_employer_attribution.py`: 49 passed. The existing target tests pass with no change to their expectations.
+
+### Grounding
+
+| Dataset | Tree | micro.precision | micro.recall | clean_false_positive_rate | sentence.false_negatives |
+|---|---|---:|---:|---:|---:|
+| default | main | 0.6535 | 0.9706 | 1.0 | 25.0 |
+| default | branch | 0.6535 | 0.9706 | 1.0 | 25.0 |
+| holdout | main | 0.6111 | 1.0 | 0.9091 | 3.0 |
+| holdout | branch | 0.6111 | 1.0 | 0.9091 | 3.0 |
+
+Recall did not drop. False negatives did not rise. The clean false-positive rate did not rise.
+
+### Checks
+
+| Check | Result |
+|---|---|
+| black --check | pass |
+| ruff | pass |
+| mypy gate | 0 new errors |
+| pytest | 2885 passed |
+
+Reviewer work still open: rescore of the 780 letters (`~/scratch/misdetect/target_alarms.jsonl`) and one live paste.
+
+## Reviewer results (2026-12-13)
+
+```mermaid
+flowchart LR
+    L[780 letters, drafts and finals] --> O[Old detector, main 86b2b9c]
+    L --> N[New detector, branch]
+    O --> C[Compare findings]
+    N --> C
+```
+
+The reviewer ran the backend checks again on the branch: black and ruff pass, mypy gate 177 known and 0 new, pytest 2885 passed.
+
+| Rule | Result | Pass |
+|---|---|---|
+| (a) listed target alarms that still give a target finding | 0 of 44 (limit 2) | yes |
+| (b) non-target findings lost | 0 of 698 | yes |
+| (c) new target findings | 0 | yes |
+
+- Old: 743 findings over drafts and final letters. New: 707.
+- 9 findings are new, and none is a target finding. Each is on a draft sentence that had a target finding before. The sentence is now flagged by the paragraph rule: a profile employer is named earlier in the same paragraph (for example Northstar Ledger). The detector keeps one finding for each sentence, so the target finding hid these before. The fixture review of misattribution-rewrite (attempt 2) judged this paragraph pattern real.
+
 
 ## Blockers / Questions
 - None.
