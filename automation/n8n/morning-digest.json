@@ -3,7 +3,7 @@
   "nodes": [
     {
       "id": "11111111-1111-4111-8111-111111111111",
-      "name": "Weekday 08:00",
+      "name": "Weekday 10:00",
       "type": "n8n-nodes-base.scheduleTrigger",
       "typeVersion": 1.2,
       "position": [
@@ -15,7 +15,7 @@
           "interval": [
             {
               "field": "cronExpression",
-              "expression": "0 8 * * 1-5"
+              "expression": "0 10 * * 1-5"
             }
           ]
         }
@@ -120,6 +120,7 @@
         "chatId": "={{ $('Settings').first().json.telegram_chat_id }}",
         "text": "Job Raider digest: the backend is not running. Start it with make app.",
         "additionalFields": {
+          "appendAttribution": false,
           "parse_mode": "HTML"
         }
       },
@@ -196,6 +197,7 @@
         "chatId": "={{ $('Settings').first().json.telegram_chat_id }}",
         "text": "Job Raider digest: no saved target job titles or locations.",
         "additionalFields": {
+          "appendAttribution": false,
           "parse_mode": "HTML"
         }
       },
@@ -380,6 +382,7 @@
         "chatId": "={{ $('Settings').first().json.telegram_chat_id }}",
         "text": "={{ $json.text }}",
         "additionalFields": {
+          "appendAttribution": false,
           "parse_mode": "HTML"
         }
       },
@@ -456,6 +459,7 @@
         "chatId": "={{ $('Settings').first().json.telegram_chat_id }}",
         "text": "Job Raider digest: run failed: the latest shortlist is from another run",
         "additionalFields": {
+          "appendAttribution": false,
           "parse_mode": "HTML"
         }
       },
@@ -608,6 +612,7 @@
         "chatId": "={{ $('Settings').first().json.telegram_chat_id }}",
         "text": "={{ $('Format digest').first().json.text }}",
         "additionalFields": {
+          "appendAttribution": false,
           "parse_mode": "HTML"
         }
       },
@@ -620,7 +625,7 @@
     }
   ],
   "connections": {
-    "Weekday 08:00": {
+    "Weekday 10:00": {
       "main": [
         [
           {
