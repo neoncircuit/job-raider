@@ -163,5 +163,9 @@ The user carries the laptop in a bag during a commute. A wake on battery can mak
 - The guard test checks `DisallowStartIfOnBatteries` true. It failed before the change (red) and passes after it.
 - The user imports the task again after `make wake-task`.
 
+## Live checks (2026-12-13)
+- W1: the task is imported again with `DisallowStartIfOnBatteries` true (read back with `schtasks /Query /XML`). Wake timers: On battery Disable, Plugged in Enable (read with `powercfg /q`). The first value for Plugged in was "Important Wake Timers Only", which does not wake for this task; the user changed it to Enable. The n8n workflow is at 10:00, footer off in the 5 Telegram nodes, previews off in `Send digest`, the new layout code (same as the repo file), published as version 254300bd.
+- W1b: Run by hand at 15:53. Task Scheduler Last Result 0. Log: backend not running, so the script started `job-raider-api` (health 200 after 18 s); n8n already active; end time 10:50 had passed, so no wait; the script stopped `job-raider-api`. The user saw a console window for a moment, and it closed by itself. The `-WindowStyle Hidden` method hides the window after PowerShell starts. Result: no window stays open, so the user cannot close it by mistake. The criterion text says "no console window appears"; the short flash is recorded here, and the user accepted it.
+
 ## Blockers / Questions
 - None.

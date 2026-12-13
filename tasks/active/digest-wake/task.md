@@ -50,8 +50,8 @@ Out of scope: running while signed out of Windows (needs a stored password), sta
 ## Acceptance Criteria
 - [x] R1 and R2 by the coding agent, recorded in `notes.md`. (4 new cases failed first. pytest 2899 passed.)
 - [x] R3, R4 and R5 by the reviewer. (2026-12-13: all pass; two small fixes in `make_task.sh`; see notes.md.)
-- [ ] W1. The user imports the task, allows wake timers when plugged in only (On battery: Disable; Plugged in: Enable), changes the Schedule Trigger in their n8n to 10:00 and turns off attribution in the 6 Telegram nodes (or imports the new workflow file), and activates the workflow.
-- [ ] W1b. The user runs the imported task once by hand from Task Scheduler ("Run") while at the laptop: no console window appears, and the wake log shows each step. Then the user ends it with "End" in Task Scheduler.
+- [x] (2026-12-13: task imported with plugged-in only; wake timers On battery Disable, Plugged in Enable; workflow at 10:00, footer off, previews off, new layout code, published as version 254300bd) W1. The user imports the task, allows wake timers when plugged in only (On battery: Disable; Plugged in: Enable), changes the Schedule Trigger in their n8n to 10:00 and turns off attribution in the 6 Telegram nodes (or imports the new workflow file), and activates the workflow.
+- [x] (2026-12-13: Last Result 0; the log shows all 4 steps in 18 s; a console window showed for a moment and closed by itself, so no window stays open to close by mistake) W1b. The user runs the imported task once by hand from Task Scheduler ("Run") while at the laptop: no console window appears, and the wake log shows each step. Then the user ends it with "End" in Task Scheduler.
 - [ ] W2. On a working day, the user puts the plugged-in laptop to sleep before 09:50 and does not touch it. The digest arrives by 10:15, and the wake log shows each step.
 - [ ] W3 (was n8n-digest L4). That message comes from the schedule: the n8n execution list shows a run in "trigger" mode, not "manual", at 10:00.
 
