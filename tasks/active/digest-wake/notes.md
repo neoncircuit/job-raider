@@ -30,5 +30,8 @@ The user moved the digest from 08:00 to 10:00.
 ## Attempted Approaches
 - None before 2026-12-13.
 
+## Laptop already on (2026-12-13)
+The user asked what happens if the laptop is on at 09:50. The task runs the same way. A task with `InteractiveToken` that runs `wsl.exe` opens a console window, which would stay open until 10:50; if the user closes it, the script stops. The brief now requires no visible window (D2, R5, W1b).
+
 ## Blockers / Questions
 - None.

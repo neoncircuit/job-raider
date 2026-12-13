@@ -34,6 +34,7 @@ flowchart TD
 
 ### D2. `automation/wake/make_task.sh`
 - Write `automation/wake/out/job-raider-digest.xml`, UTF-16 with a BOM if `schtasks` needs it (read Microsoft's Task Scheduler schema page and write the URL in `notes.md`).
+- No visible window: the action must not open a console window while the user is signed in. Use a documented method, for example `conhost.exe --headless wsl.exe ...`. Confirm it in Microsoft's documentation, write the URL in `notes.md`, and say in the report how you tested it. If you find no documented method, stop and report.
 - Values: `CalendarTrigger` with `ScheduleByWeek`, days Monday to Friday, start time 09:50; `Settings`: `WakeToRun` true, `StartWhenAvailable` false, `DisallowStartIfOnBatteries` false, `StopIfGoingOnBatteries` false, `ExecutionTimeLimit` `PT2H`, `MultipleInstancesPolicy` `IgnoreNew`; `Principal`: `LogonType` `InteractiveToken`, `RunLevel` `LeastPrivilege`, the current Windows user (from `cmd.exe /c echo %USERNAME%` or `whoami.exe` when the script runs); `Actions`: `wsl.exe` with arguments `-d <distro> -- bash -lc "<repo>/automation/wake/morning.sh"`.
 - The distro is `$WSL_DISTRO_NAME`. The repo path is found when the script runs. Neither is in a tracked file.
 - Print the import command for the user, in its own line:
