@@ -33,10 +33,10 @@ The steps are in `handoff.md` (D1 to D3).
 - Never run `scripts/mypy_gate.py --update`. Keep dry run as the default.
 
 ## Acceptance Criteria
-- [ ] Red tests first (cases in `handoff.md`); the new Entry Level cases fail before the change, the guards pass.
-- [ ] Backend checks pass: black, ruff, mypy gate (0 new errors), full pytest.
-- [ ] Ranking suite, heuristic (`python main.py eval ranking`): NDCG@10 and recall@10 of every profile are not lower than before the change.
-- [ ] Reviewer, rescore (no model calls, no scraping) of the saved jobs, fresh graduate mode, old `is_senior_role` against new. Fixed rules:
+- [x] Red tests first (cases in `handoff.md`); the new Entry Level cases fail before the change, the guards pass. (4 failed, 4 passed in the new cases.)
+- [x] Backend checks pass: black, ruff, mypy gate (0 new errors), full pytest. (2912 passed.)
+- [x] Ranking suite, heuristic (`python main.py eval ranking`): NDCG@10 and recall@10 of every profile are not lower than before the change. (Unchanged on fresh_ml and mid_backend.)
+- [x] (2026-12-14, reviewer rerun: 520 jobs, passed 133 to 131, only the two digest jobs changed, both Entry Level, 91 and 78 to 35; Mid Level plain-title passed 69 to 69) Reviewer, rescore (no model calls, no scraping) of the saved jobs, fresh graduate mode, old `is_senior_role` against new. Fixed rules:
   - (a) "Staff/Principal Full-Stack AI Engineer" and "Senior/Staff Staff AI Engineer, SMAI Enablement" are capped and do not pass, if they are in the saved jobs.
   - (b) Every job whose score or pass state changes states Entry Level and has a strong senior word in its title. No other job changes.
   - (c) The number of passed jobs with a stated Mid Level and no senior title word does not change.
@@ -45,4 +45,4 @@ The steps are in `handoff.md` (D1 to D3).
 - If a rule fails, report the numbers and stop; do not tune after the run.
 
 ## Status
-`ready` (brief written 2026-12-13, for Cursor or opencode)
+`live check` (2026-12-14: applied to main after the user approved; the live digest check is open.)

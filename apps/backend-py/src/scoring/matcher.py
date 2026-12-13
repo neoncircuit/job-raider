@@ -48,10 +48,32 @@ SENIOR_LEVELS = frozenset(
         ExperienceLevel.EXECUTIVE,
     }
 )
-# Title words that mark a senior job when the listing states no level.
+# Title words that mark a senior job when the listing states no level
+# or Mid Level. "Lead" stays in this list for those levels only.
 SENIOR_TITLE_RE = re.compile(
     r"\b(senior|sr|principal|staff|lead|head|director)\b", re.IGNORECASE
 )
+# Strong senior words. "Lead" is not one of them: an Entry Level
+# "Lead Generation Analyst" is a sales job, not a lead role.
+STRONG_SENIOR_TITLE_RE = re.compile(
+    r"\b(senior|sr|staff|principal|head|director)\b", re.IGNORECASE
+)
+
+
+def title_has_strong_senior_word(title: str) -> bool:
+    """
+    Return True when a title contains a strong senior word.
+
+    The words are senior, sr, staff, principal, head, and director. The match
+    is a whole word and ignores case. "Lead" is not a strong word.
+
+    Args:
+        title: The job title.
+
+    Returns:
+        Whether the title has a strong senior word.
+    """
+    return bool(STRONG_SENIOR_TITLE_RE.search(title or ""))
 
 
 def is_senior_role(job: JobListing) -> bool:
@@ -62,7 +84,9 @@ def is_senior_role(job: JobListing) -> bool:
     Level, a senior title word (for example "Senior" or "Principal") decides:
     MyCareersFuture gives "Senior Software Engineer" jobs the level
     "Executive" or "Professional", which maps to Mid Level. A stated Entry
-    Level wins over a title word (for example "Lead Generation Analyst").
+    Level is a senior role when the title has a strong senior word (senior,
+    sr, staff, principal, head, or director). "Lead" alone does not cap an
+    Entry Level job (for example "Lead Generation Analyst").
 
     Args:
         job: The job listing.
@@ -75,6 +99,8 @@ def is_senior_role(job: JobListing) -> bool:
         return True
     if level in (None, ExperienceLevel.NOT_SPECIFIED, ExperienceLevel.MID):
         return bool(SENIOR_TITLE_RE.search(job.title or ""))
+    if level == ExperienceLevel.ENTRY:
+        return title_has_strong_senior_word(job.title or "")
     return False
 
 

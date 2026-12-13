@@ -241,3 +241,57 @@ def test_entry_level_job_with_a_lead_word_is_not_capped(
     score = matcher.score_job(job, sample_user_profile)
 
     assert score.total_score == sum(score.breakdown.values())
+
+
+@pytest.mark.parametrize(
+    ("title", "level", "fresh_grad", "capped"),
+    [
+        ("Staff/Principal Full-Stack AI Engineer", ExperienceLevel.ENTRY, True, True),
+        (
+            "Senior/Staff Staff AI Engineer, SMAI Enablement",
+            ExperienceLevel.ENTRY,
+            True,
+            True,
+        ),
+        ("Sr. Backend Developer", ExperienceLevel.ENTRY, True, True),
+        ("Head of Data", ExperienceLevel.ENTRY, True, True),
+        ("Lead Generation Analyst", ExperienceLevel.ENTRY, True, False),
+        ("Software Engineer (Fresh Graduate)", ExperienceLevel.ENTRY, True, False),
+        (
+            "Software Engineer (Backend Development)",
+            ExperienceLevel.MID,
+            True,
+            False,
+        ),
+        (
+            "Staff/Principal Full-Stack AI Engineer",
+            ExperienceLevel.ENTRY,
+            False,
+            False,
+        ),
+    ],
+)
+def test_strong_senior_title_on_entry_level(
+    sample_job_listing,
+    sample_user_profile,
+    title: str,
+    level: ExperienceLevel,
+    fresh_grad: bool,
+    capped: bool,
+) -> None:
+    """A strong senior word caps an Entry Level job in fresh graduate mode."""
+    matcher = JobMatcher(fresh_grad_mode=fresh_grad)
+    job = job_with(
+        sample_job_listing,
+        title=title,
+        experience_level=level,
+        requirements=[],
+    )
+
+    score = matcher.score_job(job, sample_user_profile)
+
+    if capped:
+        assert score.total_score <= matcher.threshold - 15
+        assert score.passed_threshold is False
+    else:
+        assert score.total_score == sum(score.breakdown.values())

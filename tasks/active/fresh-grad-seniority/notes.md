@@ -15,5 +15,62 @@ flowchart LR
 - Earlier decisions to keep: "Lead Generation Analyst" at Entry Level is not capped; Mid Level jobs stay in fresh graduate results (2026-11-16).
 - Known edge, not in scope: "Staff Accountant" is an entry title in some countries; with this change, an Entry Level "Staff Accountant" is capped. The rescore title list shows if this occurs in the saved jobs.
 
+## Attempt (2026-12-14)
+
+Branch `task/fresh-grad-seniority`. Not committed or pushed unless the user asks.
+
+### Code
+
+- `apps/backend-py/src/scoring/matcher.py`: `STRONG_SENIOR_TITLE_RE`, `title_has_strong_senior_word()`, and `is_senior_role()` caps Entry Level jobs when the title has senior, sr, staff, principal, head, or director. Lead is not a strong word.
+- `apps/backend-py/tests/unit/test_fresh_grad_seniority.py`: eight parametrized cases in `test_strong_senior_title_on_entry_level`.
+- `CHANGELOG.md`: Unreleased bullet.
+- Rescore script: `~/scratch/seniority/rescore.py` (not in the repository).
+
+No change in `docs/`: no page described the old Entry Level senior-title exception.
+
+### Tests
+
+Red first: 4 failed, 4 passed in the new parametrized cases (Entry Level staff/senior titles scored 88 and passed).
+
+Green: `test_fresh_grad_seniority.py` 36 passed.
+
+### Checks
+
+| Check | Result |
+|---|---|
+| black --check | pass |
+| ruff | pass |
+| mypy gate | 0 new errors |
+| pytest | 2912 passed |
+
+### Ranking (`python main.py eval ranking`, heuristic)
+
+| Profile | Metric | Before | After |
+|---|---|---:|---:|
+| fresh_ml | NDCG@10 | 0.9455 | 0.9455 |
+| fresh_ml | recall@10 | 0.875 | 0.875 |
+| mid_backend | NDCG@10 | 0.8685 | 0.8685 |
+| mid_backend | recall@10 | 0.6364 | 0.6364 |
+
+BM25 metrics are unchanged as well. Dataset SHA-256 unchanged.
+
+### Rescore (520 saved jobs, active profile, fresh graduate mode)
+
+| Measure | Value |
+|---|---:|
+| Passed before | 133 |
+| Passed after | 131 |
+| Mid Level, plain title, passed before | 69 |
+| Mid Level, plain title, passed after | 69 |
+
+Jobs that changed (score and pass state):
+
+| Title | Level | Old score | New score | Old pass | New pass |
+|---|---|---:|---:|---|---|
+| Staff/Principal Full-Stack AI Engineer | Entry Level | 91 | 35 | yes | no |
+| Senior/Staff Staff AI Engineer, SMAI Enablement | Entry Level | 78 | 35 | yes | no |
+
+Rule (a): both digest jobs are in the catalog; capped and do not pass. Rule (b): only these two jobs changed; both are Entry Level with a strong senior word. Rule (c): Mid Level plain-title pass count unchanged.
+
 ## Blockers / Questions
 - None.
