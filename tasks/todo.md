@@ -7,6 +7,7 @@
 - [ ] Wake the laptop for the digest: a Windows scheduled task wakes the laptop at 09:50 on working days and starts the backend and n8n, so the digest arrives at 10:00 without the user (`tasks/active/digest-wake/`; brief ready for Cursor or opencode 2026-12-13).
 
 ## Next Up
+- [ ] Digest schedule setting in the app: the user sets the digest time and days in the app. Start after digest-wake check W2 passes. Planned design: the Windows wake task is the only schedule; the n8n workflow loses its Schedule Trigger and the wake script calls it; saving the setting changes the task time with `schtasks`. Reason: two schedules (Windows task and n8n) can drift apart (user idea 2026-12-13).
 - [ ] Scoring config file: `config/scoring_config.yaml` is not loaded by any code, but `DOCKER.md` says that it holds the scoring weights and thresholds. The weights are in `src/scoring/matcher.py`. Load the file or remove it, and correct `DOCKER.md` (`tasks/archive/project-scoring/notes.md`, Closure).
 - [ ] CV writer for smaller GPUs: `qwen2.5:3b` passed the CV checks with half the GPU memory and time (`tasks/archive/lighter-writer/`). The user decides on a default change; measure the model changes per CV first.
 
