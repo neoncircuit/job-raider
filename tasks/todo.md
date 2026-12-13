@@ -3,7 +3,8 @@
 ## Active Focus
 - [ ] Laptop as the workstation until the desktop upgrades; start each laptop session from `tasks/active/laptop-workstation/task.md`.
 - [ ] Refresh the public demo so it shows the current app, then publish it; the user wants to send the link to a contact (`tasks/active/demo-refresh/`; published 2026-12-04, waits on the user's check on another device).
-- [ ] n8n morning shortlist digest: a local n8n in Docker starts a discover run each working morning and sends the best new jobs to Telegram; the user still applies to every job (`tasks/active/n8n-digest/`; brief ready for opencode 2026-12-13).
+- [ ] n8n morning shortlist digest: native n8n 2.50.9 in WSL starts a discover run each working morning and sends the best new jobs to Telegram; live checks L1 to L3 passed 2026-12-13; the scheduled run (L4) moved to digest-wake (`tasks/active/n8n-digest/`).
+- [ ] Wake the laptop for the digest: a Windows scheduled task wakes the laptop at 09:50 on working days and starts the backend and n8n, so the digest arrives at 10:00 without the user (`tasks/active/digest-wake/`; brief ready for Cursor or opencode 2026-12-13).
 
 ## Next Up
 - [ ] Scoring config file: `config/scoring_config.yaml` is not loaded by any code, but `DOCKER.md` says that it holds the scoring weights and thresholds. The weights are in `src/scoring/matcher.py`. Load the file or remove it, and correct `DOCKER.md` (`tasks/archive/project-scoring/notes.md`, Closure).
