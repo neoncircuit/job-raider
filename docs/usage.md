@@ -735,11 +735,11 @@ See [Architecture - Multi-Agent Layer](architecture.md#multi-agent-layer) for th
 
 ## Morning digest with n8n
 
-n8n runs in WSL as a user service. At 08:00 on Monday to Friday it starts a discover run and sends the best new jobs to Telegram. You still read each job and apply yourself. The workflow cannot submit an application.
+n8n runs in WSL as a user service. At 10:00 on Monday to Friday it starts a discover run and sends the best new jobs to Telegram. You still read each job and apply yourself. The workflow cannot submit an application.
 
 ```mermaid
 flowchart LR
-    S[Schedule 08:00 Mon to Fri] --> H{Backend health}
+    S[Schedule 10:00 Mon to Fri] --> H{Backend health}
     H -- down --> M1[Telegram: start make app]
     H -- up --> P[Read saved targets]
     P --> R[Start discover, dry run]
@@ -806,10 +806,10 @@ Then do these steps:
 
 1. Open the Settings node. Set `telegram_chat_id` to your chat id. Leave `sources` empty to use the backend default. `min_score` is 50, `max_jobs` is 20, and `top_n` is 10.
 2. Create a data table named `job_raider_sent_jobs` with two text columns, `job_id` and `sent_on`. The workflow records each job it sends so the next morning skips it.
-3. Check the schedule: 08:00, Monday to Friday, time zone Asia/Singapore.
+3. Check the schedule: 10:00, Monday to Friday, time zone Asia/Singapore.
 4. Save the workflow and activate it.
 
-`make app` must be running at 08:00. If `make app` moved the backend off port 8000, change `backend_url` in the Settings node.
+At 10:00 the backend must answer on port 8000. The wake script in the next section starts it when it is not already running. If `make app` moved the backend off port 8000, change `backend_url` in the Settings node.
 
 ### Stop n8n and read the log
 
@@ -823,6 +823,45 @@ Read the service log:
 
 ```bash
 journalctl --user -u job-raider-n8n
+```
+
+### Wake the laptop for the digest
+
+A Windows task wakes the laptop at 09:50 on Monday to Friday. It starts the backend and n8n, and it keeps WSL open until 10:50. The digest then runs at 10:00. You import the task yourself. This repository does not create the task and does not change Windows power settings.
+
+```mermaid
+flowchart LR
+    T[Windows task 09:50 Mon to Fri] --> W[morning.sh]
+    W --> B[Backend on port 8000]
+    W --> N[n8n service]
+    N --> D[Digest at 10:00]
+    W --> S[Stop the backend at 10:50 if this script started it]
+```
+
+Write the task file:
+
+```bash
+make wake-task
+```
+
+The command prints an import line. Run that line in Windows. The line has this shape:
+
+```text
+schtasks /Create /TN "Job Raider morning digest" /XML "<path to the XML>"
+```
+
+Allow wake timers for the plan you use while the laptop is plugged in. In Windows, open Settings, then System, then Power, and allow wake timers. The task can wake the laptop from sleep only. It does not start a laptop that is shut down or in hibernate. The laptop must be plugged in, and you must be signed in to Windows.
+
+Read the wake log for today:
+
+```text
+automation/wake/logs/morning-YYYY-MM-DD.log
+```
+
+Remove the task:
+
+```text
+schtasks /Delete /TN "Job Raider morning digest"
 ```
 
 ## Docker Usage
