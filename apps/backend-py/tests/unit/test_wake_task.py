@@ -128,6 +128,8 @@ def test_generated_xml_wakes_on_weekdays_without_a_password(tmp_path: Path) -> N
     env = os.environ.copy()
     env["PATH"] = "/usr/bin:/bin"
     env["WAKE_OUT_DIR"] = str(tmp_path)
+    # CI runs outside WSL, where WSL_DISTRO_NAME is not set.
+    env["WSL_DISTRO_NAME"] = "TestDistro"
     result = subprocess.run(
         ["bash", str(TASK_SCRIPT_PATH), "--out", str(tmp_path)],
         cwd=REPO_ROOT,
