@@ -35,6 +35,8 @@ flowchart LR
 
 If the laptop is already on at 09:50, the task runs the same way: it uses a running `make app` backend, or starts its own (D1).
 
+Plugged in only (user decision, 2026-12-13): the laptop must not wake or start the digest on battery, for example in a bag during a commute, where it can overheat. The task file sets `DisallowStartIfOnBatteries` to true, and the user disables wake timers on battery. On battery days there is no digest.
+
 Out of scope: running while signed out of Windows (needs a stored password), starting from shut down or hibernate, a "missed digest" message, any change to the workflow logic other than D3, any change to scoring.
 
 ## Decision rules (fixed before the change)
@@ -48,7 +50,7 @@ Out of scope: running while signed out of Windows (needs a stored password), sta
 ## Acceptance Criteria
 - [x] R1 and R2 by the coding agent, recorded in `notes.md`. (4 new cases failed first. pytest 2899 passed.)
 - [x] R3, R4 and R5 by the reviewer. (2026-12-13: all pass; two small fixes in `make_task.sh`; see notes.md.)
-- [ ] W1. The user imports the task, allows wake timers, changes the Schedule Trigger in their n8n to 10:00 and turns off attribution in the 6 Telegram nodes (or imports the new workflow file), and activates the workflow.
+- [ ] W1. The user imports the task, allows wake timers when plugged in only (On battery: Disable; Plugged in: Enable), changes the Schedule Trigger in their n8n to 10:00 and turns off attribution in the 6 Telegram nodes (or imports the new workflow file), and activates the workflow.
 - [ ] W1b. The user runs the imported task once by hand from Task Scheduler ("Run") while at the laptop: no console window appears, and the wake log shows each step. Then the user ends it with "End" in Task Scheduler.
 - [ ] W2. On a working day, the user puts the plugged-in laptop to sleep before 09:50 and does not touch it. The digest arrives by 10:15, and the wake log shows each step.
 - [ ] W3 (was n8n-digest L4). That message comes from the schedule: the n8n execution list shows a run in "trigger" mode, not "manual", at 10:00.

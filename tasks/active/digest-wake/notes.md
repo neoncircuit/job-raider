@@ -156,5 +156,12 @@ Other points:
 - `-WindowStyle Hidden` can show a console window for a very short time before PowerShell hides it. Check W1b shows what the user sees.
 - The reviewer started a stand-in backend for R4 and stopped it after the check. n8n is active, as it was before the checks.
 
+## Plugged in only (2026-12-13)
+The user carries the laptop in a bag during a commute. A wake on battery can make it overheat. Decision: the digest runs only when plugged in.
+- `make_task.sh`: `DisallowStartIfOnBatteries` is now true. `StopIfGoingOnBatteries` stays false: if the user unplugs an awake laptop during a run, the run ends normally, and `morning.sh` still stops the backend that it started.
+- Windows power setting "Allow wake timers": On battery Disable, Plugged in Enable. The user sets this in W1.
+- The guard test checks `DisallowStartIfOnBatteries` true. It failed before the change (red) and passes after it.
+- The user imports the task again after `make wake-task`.
+
 ## Blockers / Questions
 - None.

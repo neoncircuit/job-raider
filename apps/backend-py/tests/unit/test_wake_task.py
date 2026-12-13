@@ -178,6 +178,14 @@ def test_generated_xml_wakes_on_weekdays_without_a_password(tmp_path: Path) -> N
         }
     }
     assert days == {"Monday", "Tuesday", "Wednesday", "Thursday", "Friday"}
+    # Plugged in only: the laptop must not start the digest on battery (in a bag).
+    on_battery = [
+        element
+        for element in root.iter()
+        if _local_name(element.tag) == "DisallowStartIfOnBatteries"
+    ]
+    assert len(on_battery) == 1
+    assert (on_battery[0].text or "").strip().lower() == "true"
     arguments = [
         element for element in root.iter() if _local_name(element.tag) == "Arguments"
     ]

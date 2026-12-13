@@ -850,7 +850,19 @@ The command prints an import line. Run that line in Windows. The line has this s
 schtasks /Create /TN "Job Raider morning digest" /XML "<path to the XML>"
 ```
 
-Allow wake timers for the plan you use while the laptop is plugged in. In Windows, open Settings, then System, then Power, and allow wake timers. The task can wake the laptop from sleep only. It does not start a laptop that is shut down or in hibernate. The laptop must be plugged in, and you must be signed in to Windows.
+The digest runs only when the laptop is plugged in. This stops the laptop from waking on battery, for example in a bag, where it can get too hot. Two settings do this:
+
+- The task does not start on battery. `make wake-task` writes this setting into the task file.
+- Windows allows wake timers only when plugged in. Open Control Panel, then Power Options, then "Change plan settings", then "Change advanced power settings". Under Sleep, "Allow wake timers", set "On battery" to Disable and "Plugged in" to Enable.
+
+```mermaid
+flowchart LR
+    T[09:50 wake timer] --> P{Plugged in?}
+    P -- no --> N[Laptop stays asleep, no digest]
+    P -- yes --> W[Laptop wakes, task starts morning.sh]
+```
+
+The task can wake the laptop from sleep only. It does not start a laptop that is shut down or in hibernate. You must be signed in to Windows.
 
 Read the wake log for today:
 
