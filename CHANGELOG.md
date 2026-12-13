@@ -16,6 +16,7 @@ board work. We do not invent earlier `v0.0.x` tags for that history.
 
 ## [Unreleased]
 
+- The Telegram digest is easier to read: a header with the date and job count, then one block per job (bold title, company, score and age, and a "View job" link), with no link preview.
 - The digest wake task runs only when the laptop is plugged in: it does not start on battery, so the laptop does not wake in a bag.
 - A Windows task file can wake the laptop at 09:50 on working days so the morning digest can run at 10:00. The digest schedule is 10:00, and the Telegram messages do not add the n8n attribution line.
 - A local n8n service in WSL can send the morning shortlist to Telegram. It starts a discover run only, and it does not submit an application.

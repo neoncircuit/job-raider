@@ -1,0 +1,201 @@
+"""
+Layout of the Telegram digest message.
+
+The "Format digest" Code node in ``automation/n8n/morning-digest.json`` builds
+the message text. These tests run that JavaScript with Node and sample jobs,
+then check the layout: a header line, one block of three lines for each job, a
+blank line between blocks, and a "View job" link in place of the full address.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import shutil
+import subprocess
+from pathlib import Path
+from typing import Any, Dict, List, Optional
+
+import pytest
+
+# apps/backend-py/tests/unit/test_digest_format.py -> the project root is parents[4]
+REPO_ROOT = Path(__file__).resolve().parents[4]
+WORKFLOW_PATH = REPO_ROOT / "automation" / "n8n" / "morning-digest.json"
+
+MIN_NODE_MAJOR = 18  # n8n Code nodes use modern syntax such as ``??``
+
+
+def _node_major(binary: str) -> int:
+    """
+    Return the major version of a Node binary.
+
+    Args:
+        binary: Path to a ``node`` executable.
+
+    Returns:
+        The major version number, or 0 when the binary does not run.
+    """
+    try:
+        out = subprocess.run(
+            [binary, "-v"], capture_output=True, text=True, timeout=10, check=True
+        ).stdout
+    except (OSError, subprocess.SubprocessError):
+        return 0
+    return int(out.strip().lstrip("v").split(".")[0] or 0)
+
+
+def _find_node() -> Optional[str]:
+    """
+    Find a Node binary new enough to run the n8n Code node.
+
+    The PATH Node comes first (CI). On a developer machine the system Node can
+    be old, so the newest nvm Node is the fallback.
+
+    Returns:
+        The path to a usable ``node``, or None when there is none.
+    """
+    candidates = [shutil.which("node") or ""]
+    nvm_nodes = sorted(
+        (Path.home() / ".nvm" / "versions" / "node").glob("v*/bin/node"),
+        key=lambda path: [int(part) for part in path.parts[-3].lstrip("v").split(".")],
+        reverse=True,
+    )
+    candidates += [str(path) for path in nvm_nodes]
+    for binary in candidates:
+        if binary and _node_major(binary) >= MIN_NODE_MAJOR:
+            return binary
+    return None
+
+
+NODE = _find_node()
+pytestmark = pytest.mark.skipif(
+    NODE is None, reason=f"Node {MIN_NODE_MAJOR} or later is not installed"
+)
+
+HARNESS = """
+const DATA = JSON.parse(process.argv[1]);
+const $ = (name) => ({ first: () => ({ json: DATA[name] }) });
+const $input = { all: () => DATA.sent.map((job) => ({ json: job })) };
+const run = new Function("$", "$input", DATA.code);
+process.stdout.write(JSON.stringify(run($, $input)));
+"""
+
+
+def _node(name: str) -> Dict[str, Any]:
+    """
+    Return one node of the committed workflow by name.
+
+    Args:
+        name: The node name, for example ``Format digest``.
+
+    Returns:
+        The node object from the workflow file.
+    """
+    workflow = json.loads(WORKFLOW_PATH.read_text(encoding="utf-8"))
+    return next(node for node in workflow["nodes"] if node["name"] == name)
+
+
+def _format(jobs: List[Dict[str, Any]], sent: List[str]) -> Dict[str, Any]:
+    """
+    Run the "Format digest" code with sample jobs.
+
+    Args:
+        jobs: The shortlist jobs that the "Read shortlist" node returns.
+        sent: The job ids already in the sent-jobs data table.
+
+    Returns:
+        The ``json`` of the first item that the code returns.
+    """
+    data = {
+        "code": _node("Format digest")["parameters"]["jsCode"],
+        "Settings": {"top_n": 10},
+        "Read shortlist": {"jobs": jobs},
+        "sent": [{"job_id": job_id} for job_id in sent],
+    }
+    result = subprocess.run(
+        [str(NODE), "-e", HARNESS, json.dumps(data)],
+        capture_output=True,
+        text=True,
+        check=True,
+        timeout=30,
+    )
+    items = json.loads(result.stdout)
+    return items[0]["json"]
+
+
+SAMPLE_JOBS: List[Dict[str, Any]] = [
+    {
+        "job_id": "a1",
+        "title": "Software Engineer",
+        "company": "Kopi & Co",
+        "relevance_score": 83,
+        "open_days": 3,
+        "url": "https://example.test/job/a1?x=1&y=2",
+    },
+    {
+        "job_id": "b2",
+        "title": "Full Stack Developer <AI>",
+        "company": "Basil Technologies",
+        "relevance_score": 85,
+        "open_days": 19,
+        "repost_count": 1,
+        "url": "https://example.test/job/b2",
+    },
+    {
+        "job_id": "c3",
+        "title": "Data Engineer",
+        "company": "Applied Co",
+        "relevance_score": 90,
+        "already_applied": True,
+        "url": "https://example.test/job/c3",
+    },
+]
+
+
+def test_digest_has_a_header_and_one_block_per_job() -> None:
+    """A header line names the job count; each job is a numbered block."""
+    text = _format(SAMPLE_JOBS, sent=[])["text"]
+    blocks = text.split("\n\n")
+    assert blocks[0].startswith("<b>Job Raider digest")
+    assert "2 new jobs" in blocks[0]
+    assert len(blocks) == 3
+    first = blocks[1].split("\n")
+    assert first[0] == "<b>1. Full Stack Developer &lt;AI&gt;</b>"
+    assert first[1] == "Basil Technologies"
+    assert first[2].startswith("Score 85 · Open 19 days · Reposted 1x · ")
+    second = blocks[2].split("\n")
+    assert second[0] == "<b>2. Software Engineer</b>"
+    assert second[1] == "Kopi &amp; Co"
+    assert second[2].startswith("Score 83 · Open 3 days · ")
+
+
+def test_digest_links_say_view_job_and_hide_the_address() -> None:
+    """Each block ends in a "View job" link; the address is not shown as text."""
+    text = _format(SAMPLE_JOBS, sent=[])["text"]
+    assert '<a href="https://example.test/job/b2">View job</a>' in text
+    assert '<a href="https://example.test/job/a1?x=1&amp;y=2">View job</a>' in text
+    visible = re.sub(r'<a href="[^"]*">View job</a>', "View job", text)
+    assert "example.test" not in visible
+    assert " | " not in text
+
+
+def test_digest_drops_applied_and_sent_jobs() -> None:
+    """Applied jobs and jobs sent before are not in the message or the table rows."""
+    result = _format(SAMPLE_JOBS, sent=["a1"])
+    assert "Software Engineer" not in result["text"]
+    assert "Data Engineer" not in result["text"]
+    assert "1 new job" in result["text"]
+    assert [row["job_id"] for row in result["jobs"]] == ["b2"]
+
+
+def test_digest_with_no_new_jobs_keeps_the_short_message() -> None:
+    """With nothing new, the message is the one-line 'no new jobs' text."""
+    result = _format(SAMPLE_JOBS, sent=["a1", "b2"])
+    assert result["text"] == "Job Raider digest: no new jobs today (3 scored)."
+    assert result["jobs"] == []
+
+
+def test_send_digest_turns_off_link_previews() -> None:
+    """Telegram shows no preview card for the first link."""
+    fields = _node("Send digest")["parameters"].get("additionalFields", {})
+    assert fields.get("disable_web_page_preview") is True
