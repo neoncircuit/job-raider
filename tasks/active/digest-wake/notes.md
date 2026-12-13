@@ -33,5 +33,128 @@ The user moved the digest from 08:00 to 10:00.
 ## Laptop already on (2026-12-13)
 The user asked what happens if the laptop is on at 09:50. The task runs the same way. A task with `InteractiveToken` that runs `wsl.exe` opens a console window, which would stay open until 10:50; if the user closes it, the script stops. The brief now requires no visible window (D2, R5, W1b).
 
+## Review (2026-12-13)
+
+Branch `task/digest-wake`, from `main`. Not committed, not merged, and not pushed. n8n was active at the start and is active at the end. The backend unit `job-raider-api` is not running.
+
+```mermaid
+flowchart LR
+    T[make wake-task] --> X[UTF-16 task file, not tracked]
+    S[morning.sh] --> A[Start backend if port 8000 is down]
+    A --> N[Start n8n if the unit is stopped]
+    N --> W[Wait until WAKE_UNTIL]
+    W --> Z[Stop the backend only if this script started it]
+```
+
+### Changed files
+
+- `automation/wake/morning.sh`
+- `automation/wake/make_task.sh`
+- `automation/n8n/morning-digest.json`
+- `apps/backend-py/tests/unit/test_wake_task.py`
+- `Makefile`
+- `.gitignore`
+- `docs/usage.md`
+- `CHANGELOG.md`
+
+`automation/wake/out/` and `automation/wake/logs/` are ignored. The task file and the short-run log are not tracked.
+
+### Tests
+
+Red first: 4 failed. The schedule was still 08:00, attribution was unset, and the wake scripts did not exist.
+
+Green after the change: `test_wake_task.py` 4 passed.
+
+### Checks
+
+| Check | Result |
+|---|---|
+| black --check | pass |
+| ruff | pass |
+| mypy gate | 0 new errors (177 known; baseline not updated) |
+| pytest | 2899 passed |
+| short run | exit 0. See the log below |
+| make wake-task | wrote the XML, UTF-16 with a BOM |
+
+Short run, with the backend and n8n stopped first. `WAKE_UNTIL` was 3 minutes ahead.
+
+| Step | Log |
+|---|---|
+| Backend at start | health 000 |
+| `job-raider-api` | started, health 200 at 15 s |
+| n8n | was inactive, health 200 at 8 s |
+| Wait | until the end time, then finished |
+| After | `job-raider-api` stopped, `job-raider-n8n` active |
+
+The n8n unit is `static` (not enabled). Linger is off. The API unit is a transient unit and is gone after the stop.
+
+### Import
+
+`n8n import:workflow` on n8n 2.50.9 imported 1 workflow with no error. That copy was deleted. The two workflows that were already on this machine are still there. Their ids did not change. Credentials and the data table were not changed.
+
+### Documentation used
+
+Task Scheduler schema, including `WakeToRun`, `CalendarTrigger`, and `ScheduleByWeek`:
+
+```text
+https://learn.microsoft.com/en-us/windows/win32/taskschd/task-scheduler-schema
+```
+
+`WakeToRun` element:
+
+```text
+https://learn.microsoft.com/en-us/windows/win32/taskschd/taskschedulerschema-waketorun-settingstype-element
+```
+
+The task file is UTF-16 little-endian with a BOM. `schtasks /Create /XML` reads that encoding. The schema page defines the elements. It does not state the file encoding.
+
+No visible window: `conhost.exe --headless` is not a documented command. The Windows Terminal maintainers say those `conhost` arguments are an unsupported implementation detail:
+
+```text
+https://github.com/microsoft/terminal/issues/2010
+```
+
+The action uses `powershell.exe` with `-WindowStyle Hidden`. That switch is documented here:
+
+```text
+https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_powershell_exe
+```
+
+Test of that switch: a new `powershell.exe` process was started with `-NoProfile -NonInteractive -WindowStyle Hidden`. After 1 second its main window handle was 0. An earlier start from this console also had no visible window for that process. This does not register a Windows task. Check W1b is the test while the user is signed in.
+
+n8n 2.50.9 Telegram node, additional field display name `Append n8n Attribution`, property `appendAttribution`. The installed node defaults it to true when the property is absent and the node version is 1.1 or later, so the workflow sets it to false. The workflow file has 5 Telegram nodes, not 6. Attribution is off on all 5.
+
+### D1 to D6
+
+D1 to D6 are done. R3, R4, and R5 are for the reviewer.
+
+## Reviewer results (2026-12-13)
+
+```mermaid
+flowchart LR
+    R3[R3: nothing running] --> A[backend 200 in 10 s, n8n 200 in 8 s, backend stopped at end, n8n active]
+    R4[R4: backend already on 8000] --> B[no second backend, backend left running]
+    R5[R5: make wake-task] --> C[XML well-formed, hidden window, not tracked]
+```
+
+The reviewer ran the backend checks again on the branch: black and ruff pass, mypy gate 177 known and 0 new, pytest 2899 passed.
+
+| Rule | Result | Pass |
+|---|---|---|
+| R3 nothing running | backend health 200 10 s after start; n8n health 200 8 s after its start; the script ended at the end time (135 s run, exit 0); after the end, `job-raider-api` inactive and `job-raider-n8n` active; the log has every step | yes |
+| R4 backend already on port 8000 | log "backend already running"; no `job-raider-api` unit; nothing on 8001; the running backend still answered 200 after the script ended | yes |
+| R5 task file | UTF-16 with a BOM; well-formed; `WakeToRun` true; `InteractiveToken`; no `Password` element; Monday to Friday at 09:50; `powershell.exe -WindowStyle Hidden` runs `wsl.exe -d <distro>` with the repo path; the file is ignored by git | yes |
+
+Fixes made by the reviewer (small, found in review):
+- `make_task.sh` printed the import command with a Linux path. `schtasks.exe` is a Windows program and cannot open that path. The script now prints the Windows path from `wslpath -w`.
+- `make_task.sh` ran `whoami.exe` with the caller's input. `whoami.exe` read that input. When the reviewer fed a check script to bash on standard input, the rest of the script was lost. `whoami.exe` now gets no input (`</dev/null`).
+- `.gitignore` had Windows line ends (CRLF) after the edit. It is LF again, as on `main`.
+- After the fixes: the wake, workflow and path-guard tests passed (35).
+
+Other points:
+- The workflow has 5 Telegram nodes, not 6 as the brief said. All 5 have attribution off.
+- `-WindowStyle Hidden` can show a console window for a very short time before PowerShell hides it. Check W1b shows what the user sees.
+- The reviewer started a stand-in backend for R4 and stopped it after the check. n8n is active, as it was before the checks.
+
 ## Blockers / Questions
 - None.

@@ -46,12 +46,12 @@ Out of scope: running while signed out of Windows (needs a stored password), sta
 - If a rule fails, report the numbers and stop; do not tune after the run.
 
 ## Acceptance Criteria
-- [ ] R1 and R2 by the coding agent, recorded in `notes.md`.
-- [ ] R3, R4 and R5 by the reviewer.
+- [x] R1 and R2 by the coding agent, recorded in `notes.md`. (4 new cases failed first. pytest 2899 passed.)
+- [x] R3, R4 and R5 by the reviewer. (2026-12-13: all pass; two small fixes in `make_task.sh`; see notes.md.)
 - [ ] W1. The user imports the task, allows wake timers, changes the Schedule Trigger in their n8n to 10:00 and turns off attribution in the 6 Telegram nodes (or imports the new workflow file), and activates the workflow.
 - [ ] W1b. The user runs the imported task once by hand from Task Scheduler ("Run") while at the laptop: no console window appears, and the wake log shows each step. Then the user ends it with "End" in Task Scheduler.
 - [ ] W2. On a working day, the user puts the plugged-in laptop to sleep before 09:50 and does not touch it. The digest arrives by 10:15, and the wake log shows each step.
 - [ ] W3 (was n8n-digest L4). That message comes from the schedule: the n8n execution list shows a run in "trigger" mode, not "manual", at 10:00.
 
 ## Status
-`planned` (2026-12-13, brief in `handoff.md`)
+`applied` (2026-12-13, merged to main; live checks W1, W1b, W2 and W3 wait for the user)
