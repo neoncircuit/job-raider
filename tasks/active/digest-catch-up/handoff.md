@@ -19,7 +19,7 @@ flowchart LR
    - Connect it to "Settings" as the old trigger was. Do not change other nodes.
    - Update `test_n8n_workflow.py`: no Schedule Trigger, one Webhook trigger with the path and Header Auth, and the existing secret checks still pass.
 3. C2, key file:
-   - `make digest-key` (or a step of `make wake-task`) makes a random key in `~/.config/job-raider/digest-webhook-key`, mode 600, when the file does not exist. It never replaces an existing key.
+   - `make digest-key` (or a step of `make wake-task`) makes a random key in the file `digest-webhook-key` in `${XDG_CONFIG_HOME:-$HOME/.config}/job-raider/`, mode 600, when the file does not exist. It never replaces an existing key.
    - It prints the key once to the terminal with the header name, so the user can put it in the n8n Header Auth credential. It writes the key to no other file.
 4. C3, `automation/wake/morning.sh` (keep the current step style, the log, and exit 0):
    - Lock with `flock` on a file in a state folder (`automation/wake/state/`, add it to `.gitignore`). A second copy exits at once.
