@@ -41,8 +41,8 @@ The steps are in `handoff.md` (D1 to D3).
   - (b) Every job whose score or pass state changes states Entry Level and has a strong senior word in its title. No other job changes.
   - (c) The number of passed jobs with a stated Mid Level and no senior title word does not change.
   - (d) The report lists the title of every changed job, so the user can judge each one.
-- [ ] Live check by the user: the next digest (scheduled or a manual run) has no title with "Senior", "Sr", "Staff", "Principal", "Head", or "Director".
+- [x] (2026-12-14: manual digest run, 10 jobs, scores 72 to 86, no title with Senior, Sr, Staff, Principal, Head, or Director; see notes.md) Live check by the user: the next digest (scheduled or a manual run) has no title with "Senior", "Sr", "Staff", "Principal", "Head", or "Director".
 - If a rule fails, report the numbers and stop; do not tune after the run.
 
 ## Status
-`live check` (2026-12-14: applied to main after the user approved; the live digest check is open.)
+`done` (2026-12-14: merged to main as d6de10e, CI green; live digest check passed)

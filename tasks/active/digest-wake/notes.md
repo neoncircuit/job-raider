@@ -167,5 +167,11 @@ The user carries the laptop in a bag during a commute. A wake on battery can mak
 - W1: the task is imported again with `DisallowStartIfOnBatteries` true (read back with `schtasks /Query /XML`). Wake timers: On battery Disable, Plugged in Enable (read with `powercfg /q`). The first value for Plugged in was "Important Wake Timers Only", which does not wake for this task; the user changed it to Enable. The n8n workflow is at 10:00, footer off in the 5 Telegram nodes, previews off in `Send digest`, the new layout code (same as the repo file), published as version 254300bd.
 - W1b: Run by hand at 15:53. Task Scheduler Last Result 0. Log: backend not running, so the script started `job-raider-api` (health 200 after 18 s); n8n already active; end time 10:50 had passed, so no wait; the script stopped `job-raider-api`. The user saw a console window for a moment, and it closed by itself. The `-WindowStyle Hidden` method hides the window after PowerShell starts. Result: no window stays open, so the user cannot close it by mistake. The criterion text says "no console window appears"; the short flash is recorded here, and the user accepted it.
 
+## Live check W2 (2026-12-14): fail
+- No digest. No wake log for 2026-12-14. Task Scheduler: no run at 09:50; one run at 10:51 after the user started the laptop, Last Result -2147020576 (0x800710E0, the request was refused).
+- Windows System log: one low-power period from 01:25 to 10:45 with no wake between. Kernel-Power 42 at 01:25 has TargetState 6 (shut down) and EffectiveState 5 (hibernate): a Fast Startup shut down, not sleep. Every Kernel-Power 42 event since 2026-12-08 has the same values, so the laptop is shut down, not put to sleep, each time.
+- Cause: a wake timer wakes a computer from sleep (S3) only. It cannot start a computer that is shut down or in hibernate. The settings were correct: RTC wake plugged in Enable, WakeToRun true, trigger Mon to Fri 09:50, no group policy for wake timers, the laptop on AC power.
+- The design assumes that the user puts the laptop to sleep. W2 and W3 wait for a night where the laptop sleeps (Start, Power, Sleep) while plugged in.
+
 ## Blockers / Questions
 - None.

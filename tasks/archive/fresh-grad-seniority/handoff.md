@@ -46,4 +46,4 @@ Use `job_with(sample_job_listing, ...)` as the existing tests do. Pass `requirem
 
 ## Report
 
-Write the results in `tasks/active/fresh-grad-seniority/notes.md`, under a section named for the attempt. Include the red and green test counts, the check results, the ranking numbers before and after, and the rescore numbers and titles. If a rule of `task.md` fails, report the numbers and stop; do not tune after the run.
+Write the results in `tasks/archive/fresh-grad-seniority/notes.md`, under a section named for the attempt. Include the red and green test counts, the check results, the ranking numbers before and after, and the rescore numbers and titles. If a rule of `task.md` fails, report the numbers and stop; do not tune after the run.

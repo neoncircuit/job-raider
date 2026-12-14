@@ -72,5 +72,10 @@ Jobs that changed (score and pass state):
 
 Rule (a): both digest jobs are in the catalog; capped and do not pass. Rule (b): only these two jobs changed; both are Entry Level with a strong senior word. Rule (c): Mid Level plain-title pass count unchanged.
 
+## Live check (2026-12-14)
+- Backend started 11:06 from main d6de10e. Manual run of the n8n workflow; the digest arrived with 10 jobs, scores 72 to 86.
+- Titles: Forward Deployed Software Engineer; AI Engineer; Full Stack AI Engineer; Full Stack Developer; Software Engineer II, Intranet & Fleet Software; Software Engineer (Full Stack); AI Engineer (Graduate); Data Engineer; Full Stack Developer (Graduate); Software Engineer II, DevOps / Infrastructure. None has Senior, Sr, Staff, Principal, Head, or Director. Result: pass.
+- Seen in passing, not in scope: all 10 jobs come from Greenhouse boards, and the company shows as the board slug in lower case ("temus", "simplifynext", "amperesand").
+
 ## Blockers / Questions
 - None.
