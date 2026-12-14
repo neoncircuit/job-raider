@@ -4,7 +4,8 @@ Layout of the Telegram digest message.
 The "Format digest" Code node in ``automation/n8n/morning-digest.json`` builds
 the message text. These tests run that JavaScript with Node and sample jobs,
 then check the layout: a header line, one block of three lines for each job, a
-blank line between blocks, and a "View job" link in place of the full address.
+blank line between blocks, a readable label for the job source, and a
+"View job" link in place of the full address.
 """
 
 from __future__ import annotations
@@ -193,6 +194,52 @@ def test_digest_with_no_new_jobs_keeps_the_short_message() -> None:
     result = _format(SAMPLE_JOBS, sent=["a1", "b2"])
     assert result["text"] == "Job Raider digest: no new jobs today (3 scored)."
     assert result["jobs"] == []
+
+
+def _meta_line(source: Optional[str]) -> str:
+    """
+    Return the score line of a one-job digest for a given source.
+
+    Args:
+        source: The ``source`` value of the job, or None to leave it out.
+
+    Returns:
+        The third line of the job block.
+    """
+    job: Dict[str, Any] = {"job_id": "s1", "title": "Analyst", "company": "Co"}
+    job.update({"relevance_score": 80, "open_days": 2})
+    if source is not None:
+        job["source"] = source
+    text = _format([job], sent=[])["text"]
+    return text.split("\n\n")[1].split("\n")[2]
+
+
+@pytest.mark.parametrize(
+    ("source", "label"),
+    [
+        ("linkedin", "LinkedIn"),
+        ("jsearch", "JSearch"),
+        ("mycareersfuture", "MyCareersFuture"),
+        ("jobstreet", "JobStreet"),
+        ("careersatgov", "Careers@Gov"),
+        ("company_site", "Company site"),
+        ("manual", "Manual"),
+    ],
+)
+def test_digest_shows_a_readable_source_label(source: str, label: str) -> None:
+    """The source comes after the score, as a readable label."""
+    assert _meta_line(source) == f"Score 80 · {label} · Open 2 days"
+
+
+def test_digest_shows_an_unknown_source_as_it_is() -> None:
+    """A source with no label is shown as given, escaped for Telegram."""
+    assert _meta_line("new<board>") == "Score 80 · new&lt;board&gt; · Open 2 days"
+
+
+@pytest.mark.parametrize("source", [None, "", "other"])
+def test_digest_leaves_out_a_missing_or_other_source(source: Optional[str]) -> None:
+    """No source, an empty source, or ``other`` adds nothing to the line."""
+    assert _meta_line(source) == "Score 80 · Open 2 days"
 
 
 def test_send_digest_turns_off_link_previews() -> None:
