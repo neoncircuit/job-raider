@@ -124,6 +124,7 @@ CATCH_UP_TRIGGERS="    <CalendarTrigger>
     </CalendarTrigger>
     <LogonTrigger>
       <Enabled>true</Enabled>
+      <UserId>${USER_XML}</UserId>
     </LogonTrigger>"
 CATCH_UP_SETTINGS="    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
     <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>

@@ -658,6 +658,21 @@ def test_catch_up_task_xml(tmp_path: Path) -> None:
         element for element in root.iter() if _local_name(element.tag) == "LogonTrigger"
     ]
     assert len(logon) == 1
+    # A logon trigger with no user means "any user", which needs admin rights.
+    logon_user = [
+        element for element in logon[0].iter() if _local_name(element.tag) == "UserId"
+    ]
+    principal_user = [
+        element
+        for principal in root.iter()
+        if _local_name(principal.tag) == "Principal"
+        for element in principal
+        if _local_name(element.tag) == "UserId"
+    ]
+    assert len(logon_user) == 1
+    assert len(principal_user) == 1
+    assert (logon_user[0].text or "").strip() == (principal_user[0].text or "").strip()
+    assert (logon_user[0].text or "").strip() != ""
     start = [
         element
         for element in root.iter()
