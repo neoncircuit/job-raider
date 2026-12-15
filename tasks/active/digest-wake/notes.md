@@ -173,5 +173,11 @@ The user carries the laptop in a bag during a commute. A wake on battery can mak
 - Cause: a wake timer wakes a computer from sleep (S3) only. It cannot start a computer that is shut down or in hibernate. The settings were correct: RTC wake plugged in Enable, WakeToRun true, trigger Mon to Fri 09:50, no group policy for wake timers, the laptop on AC power.
 - The design assumes that the user puts the laptop to sleep. W2 and W3 wait for a night where the laptop sleeps (Start, Power, Sleep) while plugged in.
 
+## Live check W2 again (2026-12-15): fail
+- No digest. No wake log for 2026-12-15. Task Scheduler: no run today; Last Run is still 2026-12-14 10:51.
+- Windows System log: one low-power period from 01:18 to 10:04 with no wake between (Power-Troubleshooter: no wake source). Kernel-Power 42 at 01:18 has TargetState 6 (shut down) and EffectiveState 5 (hibernate) again, with Kernel-Power 187 (a user-mode process called SetSuspendState or SetSystemPowerState). The event text says "entering sleep", but the state values show a Fast Startup shut down.
+- Power actions (read with `powercfg /qh`): lid Sleep, power button Sleep, sleep button Sleep, Start menu power button Sleep. Standby (S3) is available (`powercfg /a`). So these actions do not explain the shut down; the user is asked how the laptop was put down that night.
+- The user started the laptop at 10:06. The reviewer started the backend and n8n at 10:29, and the user ran the workflow by hand: 9 jobs, each with its source label.
+
 ## Blockers / Questions
 - None.
