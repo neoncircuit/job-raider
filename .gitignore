@@ -29,6 +29,7 @@ logs/
 *.log
 automation/wake/logs/
 automation/wake/out/
+automation/wake/state/
 # The Logs page route and its tests are source, not log output
 !apps/frontend-ts/src/app/logs/
 !apps/frontend-ts/tests/app/logs/

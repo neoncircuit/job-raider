@@ -735,20 +735,22 @@ See [Architecture - Multi-Agent Layer](architecture.md#multi-agent-layer) for th
 
 ## Morning digest with n8n
 
-n8n runs in WSL as a user service. At 10:00 on Monday to Friday it starts a discover run and sends the best new jobs to Telegram. You still read each job and apply yourself. The workflow cannot submit an application.
+n8n runs in WSL as a user service. The morning digest does not use an n8n timer. A script on Windows calls a secured webhook once per working day. The workflow then starts a discover run and sends the best new jobs to Telegram. You still read each job and apply yourself. The workflow cannot submit an application.
 
 ```mermaid
 flowchart LR
-    S[Schedule 10:00 Mon to Fri] --> H{Backend health}
-    H -- down --> M1[Telegram: start make app]
-    H -- up --> P[Read saved targets]
+    W[Windows wake or catch-up task] --> M[morning.sh]
+    M --> H[POST digest webhook]
+    H --> B{Backend health}
+    B -- down --> M1[Telegram: start make app]
+    B -- up --> P[Read saved targets]
     P --> R[Start discover, dry run]
-    R --> W[Wait and read run status]
-    W --> D[Drop applied and already sent jobs]
+    R --> Wt[Wait and read run status]
+    Wt --> D[Drop applied and already sent jobs]
     D --> T[Telegram: up to 10 jobs]
 ```
 
-The service stops when WSL stops. The schedule fires only while WSL runs and `make app` runs.
+The n8n service stops when WSL stops. The script starts the backend and n8n when they are not healthy, then calls the webhook.
 
 ### Create the Telegram bot
 
@@ -792,6 +794,7 @@ Create the owner account on that page. n8n stores that account in its own data f
 In n8n, create these credentials. The names must match the workflow.
 
 - Header Auth, name `Job Raider API key`. The header name is `X-API-Key`. The value is the `API_KEY` that `make app` uses. Copy it from your own env file. This guide does not print it.
+- Header Auth, name `Job Raider digest webhook`. The header name is `X-Digest-Key`. Create the value with `make digest-key` in WSL. The command prints the line once when it creates the file. It does not print the key again.
 - Telegram API, name `Job Raider Telegram`. Paste the bot token from BotFather.
 
 ### Import the workflow
@@ -806,10 +809,10 @@ Then do these steps:
 
 1. Open the Settings node. Set `telegram_chat_id` to your chat id. Leave `sources` empty to use the backend default. `min_score` is 50, `max_jobs` is 20, and `top_n` is 10.
 2. Create a data table named `job_raider_sent_jobs` with two text columns, `job_id` and `sent_on`. The workflow records each job it sends so the next morning skips it.
-3. Check the schedule: 10:00, Monday to Friday, time zone Asia/Singapore.
+3. Open the Digest webhook node. The path is `job-raider-digest` and the method is POST. The node uses the `Job Raider digest webhook` credential.
 4. Save the workflow and activate it.
 
-At 10:00 the backend must answer on port 8000. The wake script in the next section starts it when it is not already running. If `make app` moved the backend off port 8000, change `backend_url` in the Settings node.
+The backend must answer on port 8000 when the digest runs. The script in the next section starts it when it is not already running. If `make app` moved the backend off port 8000, change `backend_url` in the Settings node.
 
 ### Stop n8n and read the log
 
@@ -825,55 +828,80 @@ Read the service log:
 journalctl --user -u job-raider-n8n
 ```
 
-### Wake the laptop for the digest
+### Run the digest from Windows
 
-A Windows task wakes the laptop at 09:50 on Monday to Friday. It starts the backend and n8n, and it keeps WSL open until 10:50. The digest then runs at 10:00. You import the task yourself. This repository does not create the task and does not change Windows power settings.
+Two Windows tasks call the same script `automation/wake/morning.sh`. You import the tasks yourself. This repository does not create the tasks and does not change Windows power settings.
 
-```mermaid
-flowchart LR
-    T[Windows task 09:50 Mon to Fri] --> W[morning.sh]
-    W --> B[Backend on port 8000]
-    W --> N[n8n service]
-    N --> D[Digest at 10:00]
-    W --> S[Stop the backend at 10:50 if this script started it]
+| Task | Time | Role |
+| --- | --- | --- |
+| Job Raider morning digest | 09:50 Mon to Fri | Wakes the laptop when it is plugged in |
+| Job Raider digest catch-up | 10:00 Mon to Fri and at sign-in | Runs the digest when the laptop was off or asleep at 10:00, or on battery at 09:50 |
+
+The script runs at most one digest per calendar day. It writes a marker file after a successful webhook answer. It skips Saturday and Sunday, skips when the marker exists, and skips after the cut-off time (default 18:00). Before 10:00 it waits until 10:00, then checks the marker again.
+
+Change the digest time or cut-off without editing the task files by setting environment variables for the WSL command (defaults are `DIGEST_AT=10:00` and `DIGEST_CUTOFF=18:00`). The task XML does not set these variables yet; add them in Task Scheduler if you need different values.
+
+Create the webhook key file when it is missing:
+
+```bash
+make digest-key
 ```
 
-Write the task file:
+Write the task XML files:
 
 ```bash
 make wake-task
 ```
 
-The command prints an import line. Run that line in Windows. The line has this shape:
+The command prints two import lines. Run each line in Windows. Each line has this shape:
 
 ```text
-schtasks /Create /TN "Job Raider morning digest" /XML "<path to the XML>"
+schtasks /Create /TN "Job Raider morning digest" /XML "<path to the wake XML>"
+schtasks /Create /TN "Job Raider digest catch-up" /XML "<path to the catch-up XML>"
 ```
 
-The digest runs only when the laptop is plugged in. This stops the laptop from waking on battery, for example in a bag, where it can get too hot. Two settings do this:
+```mermaid
+flowchart TD
+    A[Wake task 09:50, plugged in only] --> M[morning.sh]
+    B[Catch-up 10:00 or sign-in, any power] --> M
+    M --> L{Lock free and weekday before cut-off?}
+    L -- no --> X[Exit]
+    L -- yes --> T{Before DIGEST_AT?}
+    T -- yes --> W[Wait until DIGEST_AT]
+    T -- no --> U[Start backend and n8n if needed]
+    W --> U
+    U --> P[POST n8n digest webhook]
+    P -- 2xx --> K[Write sent marker]
+    P -- error --> R[Log code, no marker]
+    K --> S[Stop backend if this script started it]
+    R --> S
+```
 
-- The task does not start on battery. `make wake-task` writes this setting into the task file.
+The wake task runs only when the laptop is plugged in. This stops the laptop from waking on battery, for example in a bag, where it can get too hot. Two settings do this:
+
+- The wake task does not start on battery. `make wake-task` writes this setting into the wake XML file.
 - Windows allows wake timers only when plugged in. Open Control Panel, then Power Options, then "Change plan settings", then "Change advanced power settings". Under Sleep, "Allow wake timers", set "On battery" to Disable and "Plugged in" to Enable.
 
 ```mermaid
 flowchart LR
     T[09:50 wake timer] --> P{Plugged in?}
-    P -- no --> N[Laptop stays asleep, no digest]
-    P -- yes --> W[Laptop wakes, task starts morning.sh]
+    P -- no --> N[Laptop stays asleep; catch-up can run later]
+    P -- yes --> W[Laptop wakes, morning.sh runs]
 ```
 
-The task can wake the laptop from sleep only. It does not start a laptop that is shut down or in hibernate. You must be signed in to Windows.
+The wake task can wake the laptop from sleep only. It does not start a laptop that is shut down or in hibernate. The catch-up task runs when you sign in, or at 10:00 with `StartWhenAvailable`, so a late start still gets one digest before 18:00.
 
-Read the wake log for today:
+Read the log for today:
 
 ```text
 automation/wake/logs/morning-YYYY-MM-DD.log
 ```
 
-Remove the task:
+Remove the tasks:
 
 ```text
 schtasks /Delete /TN "Job Raider morning digest"
+schtasks /Delete /TN "Job Raider digest catch-up"
 ```
 
 ## Docker Usage

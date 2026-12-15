@@ -136,8 +136,10 @@ def test_long_token_pattern_flags_a_sample_and_ignores_a_uuid() -> None:
 
 
 def test_committed_automation_files_have_no_secrets() -> None:
-    """The workflow and the start script hold no secret-shaped string."""
-    for path in (WORKFLOW_PATH, SCRIPT_PATH):
+    """The workflow and automation scripts hold no secret-shaped string."""
+    wake_script = REPO_ROOT / "automation" / "wake" / "morning.sh"
+    digest_key_script = REPO_ROOT / "automation" / "wake" / "digest-key.sh"
+    for path in (WORKFLOW_PATH, SCRIPT_PATH, wake_script, digest_key_script):
         assert find_secret_issues(path.read_text(encoding="utf-8")) == []
 
 
@@ -173,6 +175,33 @@ def test_workflow_cannot_submit_an_application() -> None:
         url = str((node.get("parameters") or {}).get("url", ""))
         assert "submit" not in url.lower()
         assert _APPLY_ROUTE.search(url) is None
+
+
+def test_workflow_has_digest_webhook_trigger() -> None:
+    """The workflow starts from one secured webhook, not a schedule."""
+    workflow = _load_workflow()
+    schedules = [
+        node
+        for node in workflow["nodes"]
+        if str(node.get("type", "")).endswith("scheduleTrigger")
+    ]
+    webhooks = [
+        node
+        for node in workflow["nodes"]
+        if str(node.get("type", "")).endswith("webhook")
+    ]
+    assert schedules == []
+    assert len(webhooks) == 1
+    node = webhooks[0]
+    assert node["name"] == "Digest webhook"
+    params = node.get("parameters") or {}
+    assert params.get("httpMethod") == "POST"
+    assert params.get("path") == "job-raider-digest"
+    assert params.get("authentication") == "headerAuth"
+    assert params.get("responseMode") == "lastNode"
+    header_auth = (node.get("credentials") or {}).get("httpHeaderAuth") or {}
+    assert header_auth.get("name") == "Job Raider digest webhook"
+    assert "Digest webhook" in workflow["connections"]
 
 
 def test_telegram_chat_id_placeholder() -> None:

@@ -3,7 +3,7 @@
 
 .PHONY: help dev dev-api dev-frontend dev-deps app install install-frontend test lint format clean \
         docker-build docker-up docker-down docker-logs docker-restart type-check \
-        n8n-install n8n-up n8n-down wake-task
+        n8n-install n8n-up n8n-down digest-key wake-task
 
 # Default target
 help:
@@ -28,7 +28,8 @@ help:
 	@echo "  make n8n-install      - Install the pinned n8n package for the morning digest"
 	@echo "  make n8n-up           - Start the local n8n service on 127.0.0.1:5678"
 	@echo "  make n8n-down         - Stop the local n8n service"
-	@echo "  make wake-task        - Write the Windows task file for the morning digest"
+	@echo "  make digest-key       - Create the digest webhook key file when it is missing"
+	@echo "  make wake-task        - Write the Windows task files for the morning digest"
 	@echo ""
 	@echo "Backend:"
 	@echo "  make install          - Install / update Python dependencies"
@@ -125,6 +126,9 @@ n8n-up:
 
 n8n-down:
 	bash automation/n8n/n8n.sh down
+
+digest-key:
+	bash automation/wake/digest-key.sh
 
 wake-task:
 	bash automation/wake/make_task.sh

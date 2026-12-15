@@ -1,28 +1,87 @@
 #!/usr/bin/env bash
-# Start the backend and n8n for the morning digest, then wait.
+# Run the morning digest once per weekday through the n8n webhook.
 # A failed step is logged. The script still exits 0.
 
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/../.." && pwd)"
-LOG_DIR="${SCRIPT_DIR}/logs"
-mkdir -p "${LOG_DIR}"
-LOG_FILE="${LOG_DIR}/morning-$(date +%Y-%m-%d).log"
+STATE_DIR="${DIGEST_STATE_DIR:-${SCRIPT_DIR}/state}"
+LOG_DIR="${DIGEST_LOG_DIR:-${SCRIPT_DIR}/logs}"
+LOCK_FILE="${STATE_DIR}/morning.lock"
 BACKEND_DIR="${REPO_ROOT}/apps/backend-py"
 API_UNIT="job-raider-api"
 N8N_UNIT="job-raider-n8n"
+DIGEST_AT="${DIGEST_AT:-10:00}"
+DIGEST_CUTOFF="${DIGEST_CUTOFF:-18:00}"
+DIGEST_KEY_HEADER="${DIGEST_KEY_HEADER:-X-Digest-Key}"
+KEY_FILE="${DIGEST_KEY_FILE:-${XDG_CONFIG_HOME:-${HOME}/.config}/job-raider/digest-webhook-key}"
+WEBHOOK_URL="${DIGEST_WEBHOOK_URL:-http://127.0.0.1:5678/webhook/job-raider-digest}"
+WEBHOOK_TIMEOUT_SEC="${DIGEST_WEBHOOK_TIMEOUT_SEC:-900}"
 STARTED_API=0
 
-log_line() {
-  printf '%s %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$*" >>"${LOG_FILE}"
+mkdir -p "${STATE_DIR}" "${LOG_DIR}"
+LOG_FILE=""
+
+log_file() {
+  if [[ -z "${LOG_FILE}" ]]; then
+    LOG_FILE="${LOG_DIR}/morning-$(today_id).log"
+  fi
+  printf '%s' "${LOG_FILE}"
 }
 
-prune_logs() {
+log_line() {
+  printf '%s %s\n' "$(now_stamp)" "$*" >>"$(log_file)"
+}
+
+now_epoch() {
+  if [[ -n "${DIGEST_NOW_EPOCH_FILE:-}" && -f "${DIGEST_NOW_EPOCH_FILE}" ]]; then
+    tr -d '\n\r' <"${DIGEST_NOW_EPOCH_FILE}"
+    return 0
+  fi
+  if [[ -n "${DIGEST_NOW_EPOCH:-}" ]]; then
+    printf '%s' "${DIGEST_NOW_EPOCH}"
+    return 0
+  fi
+  date +%s
+}
+
+now_stamp() {
+  date -d "@$(now_epoch)" '+%Y-%m-%d %H:%M:%S'
+}
+
+today_id() {
+  if [[ -n "${DIGEST_NOW_EPOCH:-}" ]]; then
+    date -d "@${DIGEST_NOW_EPOCH}" '+%Y-%m-%d'
+    return 0
+  fi
+  date '+%Y-%m-%d'
+}
+
+weekday_num() {
+  date -d "@$(now_epoch)" '+%u'
+}
+
+marker_path() {
+  printf '%s/sent-%s' "${STATE_DIR}" "$(today_id)"
+}
+
+time_today_epoch() {
+  local hm="$1"
+  local day
+  day="$(date -d "@$(now_epoch)" '+%Y-%m-%d' 2>/dev/null || true)"
+  if [[ -z "${day}" ]]; then
+    return 0
+  fi
+  date -d "${day} ${hm}" +%s 2>/dev/null || true
+}
+
+prune_old_files() {
+  local pattern="$1"
   local files=()
   local file
   shopt -s nullglob
-  for file in "${LOG_DIR}"/morning-*.log; do
+  for file in ${pattern}; do
     files+=("${file}")
   done
   shopt -u nullglob
@@ -47,8 +106,8 @@ wait_for_health() {
   local seconds="$2"
   local label="$3"
   local deadline code
-  deadline="$(($(date +%s) + seconds))"
-  while (("$deadline" > "$(date +%s)")); do
+  deadline="$(($(now_epoch) + seconds))"
+  while (("$deadline" > "$(now_epoch)")); do
     code="$(health_code "${url}")"
     if [[ "${code}" == "200" ]]; then
       log_line "${label} health 200"
@@ -79,7 +138,7 @@ start_backend() {
 
 step_backend() {
   local code
-  log_line "step 1: check backend"
+  log_line "step: check backend"
   code="$(health_code "http://127.0.0.1:8000/api/health")"
   if [[ "${code}" == "200" ]]; then
     log_line "backend already running"
@@ -92,7 +151,7 @@ step_backend() {
 
 step_n8n() {
   local state
-  log_line "step 2: check n8n"
+  log_line "step: check n8n"
   state="$(systemctl --user is-active "${N8N_UNIT}" || true)"
   if [[ "${state}" == "active" ]]; then
     log_line "n8n already active"
@@ -107,27 +166,49 @@ step_n8n() {
   wait_for_health "http://127.0.0.1:5678/healthz" 60 "n8n"
 }
 
-step_wait() {
-  local until_hm target now
-  until_hm="${WAKE_UNTIL:-10:50}"
-  log_line "step 3: wait until ${until_hm}"
-  target="$(date -d "today ${until_hm}" +%s 2>/dev/null || true)"
-  now="$(date +%s)"
+wait_until_digest_time() {
+  local target now
+  target="$(time_today_epoch "${DIGEST_AT}")"
+  now="$(now_epoch)"
   if [[ -z "${target}" ]]; then
-    log_line "end time ${until_hm} is not a clock time; not waiting"
+    log_line "digest time ${DIGEST_AT} is invalid"
     return 0
   fi
-  if (("${target}" <= "${now}")); then
-    log_line "end time ${until_hm} has passed; not waiting"
+  if (("$now" >= "$target")); then
     return 0
   fi
-  log_line "waiting until ${until_hm}"
+  log_line "waiting until ${DIGEST_AT}"
   sleep "$((target - now))"
-  log_line "wait finished"
+  log_line "wait finished at ${DIGEST_AT}"
+}
+
+call_digest_webhook() {
+  local header_file code
+  if [[ ! -f "${KEY_FILE}" ]]; then
+    log_line "digest key file is missing"
+    return 0
+  fi
+  header_file="$(mktemp)"
+  chmod 600 "${header_file}"
+  printf 'header = "%s: %s"\n' "${DIGEST_KEY_HEADER}" "$(tr -d '\n\r' <"${KEY_FILE}")" >"${header_file}"
+  log_line "step: call digest webhook"
+  code="$(
+    curl -sS -o /dev/null -w '%{http_code}' \
+      --config "${header_file}" \
+      --max-time "${WEBHOOK_TIMEOUT_SEC}" \
+      -X POST "${WEBHOOK_URL}" || echo "000"
+  )"
+  rm -f "${header_file}"
+  if [[ "${code}" =~ ^2[0-9][0-9]$ ]]; then
+    touch "$(marker_path)"
+    log_line "webhook answered ${code}; marker written"
+  else
+    log_line "webhook answered ${code}"
+  fi
 }
 
 step_stop_backend() {
-  log_line "step 4: stop backend if this script started it"
+  log_line "step: stop backend if this script started it"
   if [[ "${STARTED_API}" -eq 1 ]]; then
     if systemctl --user stop "${API_UNIT}"; then
       log_line "stopped ${API_UNIT}"
@@ -139,15 +220,54 @@ step_stop_backend() {
   fi
 }
 
-main() {
-  prune_logs
-  log_line "wake script started"
-  step_backend || log_line "step 1 error"
-  step_n8n || log_line "step 2 error"
-  step_wait || log_line "step 3 error"
-  step_stop_backend || log_line "step 4 error"
-  log_line "wake script finished"
+should_skip_today() {
+  local weekday now cutoff_at
+  weekday="$(weekday_num)"
+  if [[ "${weekday}" == "6" || "${weekday}" == "7" ]]; then
+    log_line "weekend; no digest"
+    return 0
+  fi
+  if [[ -f "$(marker_path)" ]]; then
+    log_line "digest marker exists for today"
+    return 0
+  fi
+  now="$(now_epoch)"
+  cutoff_at="$(time_today_epoch "${DIGEST_CUTOFF}")"
+  if [[ -n "${cutoff_at}" && "$now" -ge "$cutoff_at" ]]; then
+    log_line "after cut-off ${DIGEST_CUTOFF}"
+    return 0
+  fi
+  return 1
 }
 
-main || log_line "wake script error"
+main() {
+  prune_old_files "${LOG_DIR}/morning-*.log"
+  prune_old_files "${STATE_DIR}/sent-*"
+
+  exec 9>"${LOCK_FILE}"
+  if ! flock -n 9; then
+    log_line "another copy is running; exit"
+    exit 0
+  fi
+
+  log_line "digest script started"
+  if should_skip_today; then
+    log_line "digest script finished"
+    exit 0
+  fi
+
+  wait_until_digest_time
+  if should_skip_today; then
+    log_line "digest script finished"
+    exit 0
+  fi
+
+  step_backend || log_line "backend step error"
+  step_n8n || log_line "n8n step error"
+  call_digest_webhook || log_line "webhook step error"
+  step_stop_backend || log_line "stop backend step error"
+  log_line "digest script finished"
+}
+
+main || log_line "digest script error"
 exit 0

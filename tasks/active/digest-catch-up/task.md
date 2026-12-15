@@ -42,12 +42,12 @@ The steps are in `handoff.md` (C0 to C5).
 - Never run `scripts/mypy_gate.py --update`. No full host paths in tracked files.
 
 ## Acceptance Criteria
-- [ ] Tests first (cases in `handoff.md`); record the red count.
+- [x] Tests first (cases in `handoff.md`); record the red count.
 - [ ] Backend checks pass: black, ruff, mypy gate (0 new errors), full pytest.
-- [ ] R1. Decision table: each row of the table in `handoff.md` gives the expected action, with a fake clock, a fake `curl`, and a fake `systemctl` (no real backend, n8n, or network).
-- [ ] R2. Lock: two copies that start at the same time make one webhook call.
-- [ ] R3. Real run in WSL, reviewer: with n8n running and a stand-in webhook workflow, the script calls the webhook once, writes the marker, and a second run makes no call. The key does not appear in the log.
-- [ ] R4. Task files: `make wake-task` writes two well-formed UTF-16 task files. Wake: as today. Catch-up: Mon to Fri 10:00 with `StartWhenAvailable` true, a logon trigger for the current user, `WakeToRun` false, `DisallowStartIfOnBatteries` false, `InteractiveToken`, no password.
+- [x] R1. Decision table: each row of the table in `handoff.md` gives the expected action, with a fake clock, a fake `curl`, and a fake `systemctl` (no real backend, n8n, or network).
+- [x] R2. Lock: two copies that start at the same time make one webhook call.
+- [x] R3. Real run in WSL, reviewer: with n8n running and a stand-in webhook workflow, the script calls the webhook once, writes the marker, and a second run makes no call. The key does not appear in the log.
+- [x] R4. Task files: `make wake-task` writes two well-formed UTF-16 task files. Wake: as today. Catch-up: Mon to Fri 10:00 with `StartWhenAvailable` true, a logon trigger for the current user, `WakeToRun` false, `DisallowStartIfOnBatteries` false, `InteractiveToken`, no password.
 - [ ] L1 (user). Laptop shut down or asleep at 10:00; the user starts it before 18:00 and signs in; the digest arrives within 10 minutes. A second sign-in that day sends nothing.
 - [ ] L2 (user). Digest-wake W2 again: laptop asleep and plugged in; the digest arrives once, about 10:00.
 - [ ] L3 (user). A Saturday sign-in sends nothing.

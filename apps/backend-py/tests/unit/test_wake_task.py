@@ -1,9 +1,9 @@
 """
-Guard tests for the morning wake task and the 10:00 digest schedule.
+Guard tests for the wake tasks and the morning digest script.
 
 The wake scripts must not hold a secret or a full host path. The generated
-task file must wake the laptop on weekday mornings and must not store a
-password.
+task files must match the wake and catch-up rules. The morning script uses
+fake services on PATH for the decision table.
 """
 
 from __future__ import annotations
@@ -13,13 +13,18 @@ import json
 import os
 import subprocess
 import xml.etree.ElementTree as ET
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 REPO_ROOT = Path(__file__).resolve().parents[4]
 WAKE_DIR = REPO_ROOT / "automation" / "wake"
 MORNING_PATH = WAKE_DIR / "morning.sh"
+DIGEST_KEY_SCRIPT = WAKE_DIR / "digest-key.sh"
 TASK_SCRIPT_PATH = WAKE_DIR / "make_task.sh"
+_MONDAY = "2026-12-14"
+_SATURDAY = "2026-12-12"
+_TEST_KEY = "deadbeef" * 8
 WORKFLOW_PATH = REPO_ROOT / "automation" / "n8n" / "morning-digest.json"
 _TASK_NS = "http://schemas.microsoft.com/windows/2004/02/mit/task"
 
@@ -83,20 +88,16 @@ def _local_name(tag: str) -> str:
     return tag.rsplit("}", 1)[-1]
 
 
-def test_schedule_is_weekday_10() -> None:
-    """The schedule node is 10:00 on Monday to Friday."""
+def test_workflow_has_no_schedule_trigger() -> None:
+    """The workflow does not use a Schedule Trigger node."""
     workflow = _load_workflow()
-    triggers = [
+    schedules = [
         node
         for node in workflow["nodes"]
         if str(node.get("type", "")).endswith("scheduleTrigger")
     ]
-    assert len(triggers) == 1
-    assert triggers[0]["name"] == "Weekday 10:00"
-    interval = triggers[0]["parameters"]["rule"]["interval"][0]
-    assert interval["expression"] == "0 10 * * 1-5"
-    assert "Weekday 08:00" not in workflow["connections"]
-    assert "Weekday 10:00" in workflow["connections"]
+    assert schedules == []
+    assert "Digest webhook" in workflow["connections"]
 
 
 def test_telegram_attribution_is_off() -> None:
@@ -117,10 +118,424 @@ def test_wake_scripts_have_no_host_path_or_secret() -> None:
     """The wake scripts hold no secret-shaped string and no full host path."""
     find_host_paths = _host_path_finder()
     find_secret_issues = _secret_finder()
-    for path in (MORNING_PATH, TASK_SCRIPT_PATH):
+    for path in (MORNING_PATH, TASK_SCRIPT_PATH, DIGEST_KEY_SCRIPT):
         text = path.read_text(encoding="utf-8")
         assert find_secret_issues(text) == []
         assert find_host_paths(text) == []
+
+
+def _local_epoch(day: str, clock: str) -> int:
+    """
+    Parse a local date and time to a Unix epoch.
+
+    Args:
+        day: A date string that GNU date accepts, for example 2026-12-14.
+        clock: A time of day, for example 10:45.
+
+    Returns:
+        Seconds since the Unix epoch.
+    """
+    result = subprocess.run(
+        ["date", "-d", f"{day} {clock}", "+%s"],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    return int(result.stdout.strip())
+
+
+@dataclass(frozen=True)
+class _FakeWakeBin:
+    """Paths for fake morning digest helpers."""
+
+    bin_dir: Path
+    curl_log: Path
+    systemd_log: Path
+    sleep_gate: Path
+    sleep_release: Path
+
+
+def _install_fake_wake_bin(tmp_path: Path) -> _FakeWakeBin:
+    """
+    Write stand-in curl, systemctl, systemd-run, and sleep scripts.
+
+    Args:
+        tmp_path: A pytest temporary directory.
+
+    Returns:
+        Paths to the fake bin folder and its logs.
+    """
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir(parents=True)
+    curl_log = tmp_path / "curl.log"
+    systemd_log = tmp_path / "systemd.log"
+    sleep_gate = tmp_path / "sleep-started"
+    sleep_release = tmp_path / "sleep-release"
+    (bin_dir / "curl").write_text(
+        f"""#!/usr/bin/env bash
+set -euo pipefail
+LOG="{curl_log}"
+echo "curl $*" >>"$LOG"
+url=""
+max_time=""
+prev=""
+for arg in "$@"; do
+  if [[ "$prev" == "--max-time" ]]; then
+    max_time="$arg"
+  fi
+  prev="$arg"
+  case "$arg" in
+    http://*|https://*) url="$arg" ;;
+  esac
+done
+case "$url" in
+  http://127.0.0.1:8000/api/health)
+    printf '%s' "${{FAKE_HEALTH_BACKEND:-503}}"
+    exit 0
+    ;;
+  http://127.0.0.1:5678/healthz)
+    printf '%s' "${{FAKE_HEALTH_N8N:-200}}"
+    exit 0
+    ;;
+  http://127.0.0.1:5678/webhook/job-raider-digest)
+    if [[ -n "${{FAKE_CURL_SLEEP_SEC:-}}" && -n "$max_time" && "${{FAKE_CURL_SLEEP_SEC}}" -gt "$max_time" ]]; then
+      printf '000'
+      exit 0
+    fi
+    if [[ -n "${{FAKE_CURL_SLEEP_SEC:-}}" ]]; then
+      # Use the real sleep: the fake sleep on PATH waits for the test.
+      PATH=/usr/bin:/bin command sleep "${{FAKE_CURL_SLEEP_SEC}}"
+    fi
+    printf '%s' "${{FAKE_WEBHOOK_CODE:-200}}"
+    exit 0
+    ;;
+esac
+printf '000'
+exit 0
+""",
+        encoding="utf-8",
+    )
+    (bin_dir / "systemctl").write_text(
+        f"""#!/usr/bin/env bash
+set -euo pipefail
+LOG="{systemd_log}"
+if [[ "$1" == "--user" ]]; then
+  shift
+fi
+case "$1" in
+  is-active)
+    echo "is-active $2" >>"$LOG"
+    if [[ "$2" == "job-raider-n8n" ]]; then
+      printf '%s' "${{FAKE_N8N_STATE:-inactive}}"
+      exit 0
+    fi
+    printf 'inactive'
+    ;;
+  stop)
+    echo "stop $2" >>"$LOG"
+    ;;
+  reset-failed)
+    ;;
+esac
+exit 0
+""",
+        encoding="utf-8",
+    )
+    (bin_dir / "systemd-run").write_text(
+        f"""#!/usr/bin/env bash
+set -euo pipefail
+LOG="{systemd_log}"
+echo "systemd-run $*" >>"$LOG"
+exit 0
+""",
+        encoding="utf-8",
+    )
+    (bin_dir / "sleep").write_text(
+        f"""#!/usr/bin/env bash
+set -euo pipefail
+GATE="{sleep_gate}"
+RELEASE="{sleep_release}"
+EPOCH_FILE="${{DIGEST_NOW_EPOCH_FILE:-}}"
+# The real sleep. A bare "sleep" here would start this fake again.
+REAL_SLEEP="$(PATH=/usr/bin:/bin command -v sleep)"
+if [[ -n "$EPOCH_FILE" ]]; then
+  touch "$GATE"
+  tries=0
+  while [[ ! -f "$RELEASE" ]]; do
+    tries=$((tries + 1))
+    if ((tries > 3000)); then
+      echo "fake sleep: no release after 30 s" >&2
+      exit 1
+    fi
+    "$REAL_SLEEP" 0.01
+  done
+  if [[ -n "${{DIGEST_WAKE_TO_EPOCH:-}}" ]]; then
+    printf '%s' "${{DIGEST_WAKE_TO_EPOCH}}" >"$EPOCH_FILE"
+  fi
+  exit 0
+fi
+exec "$REAL_SLEEP" "$@"
+""",
+        encoding="utf-8",
+    )
+    for script in ("curl", "systemctl", "systemd-run", "sleep"):
+        path = bin_dir / script
+        path.chmod(0o755)
+    return _FakeWakeBin(
+        bin_dir=bin_dir,
+        curl_log=curl_log,
+        systemd_log=systemd_log,
+        sleep_gate=sleep_gate,
+        sleep_release=sleep_release,
+    )
+
+
+def _run_morning(
+    tmp_path: Path,
+    *,
+    day: str,
+    clock: str,
+    marker: bool = False,
+    env_extra: dict[str, str] | None = None,
+) -> tuple[subprocess.CompletedProcess[str], Path, _FakeWakeBin]:
+    """
+    Run morning.sh with a fake clock and stand-ins on PATH.
+
+    Args:
+        tmp_path: A pytest temporary directory.
+        day: Local date for the fake clock.
+        clock: Local time for the fake clock.
+        marker: When true, create today's sent marker before the run.
+        env_extra: Extra environment variables for the script.
+
+    Returns:
+        The completed process, the log file path, and fake bin paths.
+    """
+    fake = _install_fake_wake_bin(tmp_path)
+    state_dir = tmp_path / "state"
+    log_dir = tmp_path / "logs"
+    key_file = tmp_path / "digest-webhook-key"
+    epoch_file = tmp_path / "now.epoch"
+    epoch = _local_epoch(day, clock)
+    epoch_file.write_text(str(epoch), encoding="utf-8")
+    key_file.write_text(_TEST_KEY, encoding="utf-8")
+    key_file.chmod(0o600)
+    if marker:
+        state_dir.mkdir(parents=True, exist_ok=True)
+        marker_name = day
+        (state_dir / f"sent-{marker_name}").touch()
+    env = os.environ.copy()
+    env["PATH"] = f"{fake.bin_dir}:/usr/bin:/bin"
+    env["DIGEST_STATE_DIR"] = str(state_dir)
+    env["DIGEST_LOG_DIR"] = str(log_dir)
+    env["DIGEST_KEY_FILE"] = str(key_file)
+    env["DIGEST_NOW_EPOCH"] = str(epoch)
+    env["DIGEST_NOW_EPOCH_FILE"] = str(epoch_file)
+    env.setdefault("FAKE_HEALTH_BACKEND", "200")
+    env.setdefault("FAKE_N8N_STATE", "active")
+    if env_extra:
+        env.update(env_extra)
+    result = subprocess.run(
+        ["bash", str(MORNING_PATH)],
+        cwd=REPO_ROOT,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    log_path = log_dir / f"morning-{day}.log"
+    return result, log_path, fake
+
+
+def _webhook_calls(curl_log: Path) -> int:
+    """
+    Count digest webhook calls in the fake curl log.
+
+    Args:
+        curl_log: The log file written by the fake curl script.
+
+    Returns:
+        The number of POSTs to the digest webhook.
+    """
+    if not curl_log.is_file():
+        return 0
+    lines = curl_log.read_text(encoding="utf-8").splitlines()
+    return sum(1 for line in lines if "webhook/job-raider-digest" in line)
+
+
+def test_morning_decision_table_rows(tmp_path: Path) -> None:
+    """R1: each handoff row gives the expected webhook and marker behaviour."""
+    result, log_path, fake = _run_morning(tmp_path, day=_MONDAY, clock="10:45")
+    assert result.returncode == 0
+    assert _webhook_calls(fake.curl_log) == 1
+    assert (tmp_path / "state" / f"sent-{_MONDAY}").is_file()
+    assert _TEST_KEY not in log_path.read_text(encoding="utf-8")
+    assert _TEST_KEY not in fake.curl_log.read_text(encoding="utf-8")
+
+    result, log_path, fake = _run_morning(
+        tmp_path / "m2", day=_MONDAY, clock="10:45", marker=True
+    )
+    assert result.returncode == 0
+    assert _webhook_calls(fake.curl_log) == 0
+    assert "digest marker exists" in log_path.read_text(encoding="utf-8")
+
+    result, _, fake = _run_morning(tmp_path / "m3", day=_MONDAY, clock="18:30")
+    assert result.returncode == 0
+    assert _webhook_calls(fake.curl_log) == 0
+
+    result, _, fake = _run_morning(tmp_path / "m4", day=_SATURDAY, clock="11:00")
+    assert result.returncode == 0
+    assert _webhook_calls(fake.curl_log) == 0
+
+    m5 = tmp_path / "m5"
+    fake = _install_fake_wake_bin(m5)
+    fake.sleep_release.touch()
+    env = os.environ.copy()
+    env["PATH"] = f"{fake.bin_dir}:/usr/bin:/bin"
+    env["DIGEST_STATE_DIR"] = str(m5 / "state")
+    env["DIGEST_LOG_DIR"] = str(m5 / "logs")
+    env["DIGEST_KEY_FILE"] = str(m5 / "digest-webhook-key")
+    (m5 / "digest-webhook-key").write_text(_TEST_KEY, encoding="utf-8")
+    epoch = _local_epoch(_MONDAY, "09:50")
+    epoch_file = m5 / "now.epoch"
+    epoch_file.write_text(str(epoch), encoding="utf-8")
+    env["DIGEST_NOW_EPOCH"] = str(epoch)
+    env["DIGEST_NOW_EPOCH_FILE"] = str(epoch_file)
+    env["DIGEST_WAKE_TO_EPOCH"] = str(_local_epoch(_MONDAY, "10:00"))
+    env["FAKE_HEALTH_BACKEND"] = "200"
+    env["FAKE_N8N_STATE"] = "active"
+    result = subprocess.run(
+        ["bash", str(MORNING_PATH)],
+        cwd=REPO_ROOT,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    log_path = m5 / "logs" / f"morning-{_MONDAY}.log"
+    assert result.returncode == 0
+    assert _webhook_calls(fake.curl_log) == 1
+    assert (m5 / "state" / f"sent-{_MONDAY}").is_file()
+    assert "waiting until" in log_path.read_text(encoding="utf-8")
+
+    m6 = tmp_path / "m6"
+    fake = _install_fake_wake_bin(m6)
+    state_dir = m6 / "state"
+    log_dir = m6 / "logs"
+    key_file = m6 / "digest-webhook-key"
+    epoch_file = m6 / "now.epoch"
+    epoch = _local_epoch(_MONDAY, "09:50")
+    epoch_file.write_text(str(epoch), encoding="utf-8")
+    key_file.write_text(_TEST_KEY, encoding="utf-8")
+    env = os.environ.copy()
+    env["PATH"] = f"{fake.bin_dir}:/usr/bin:/bin"
+    env["DIGEST_STATE_DIR"] = str(state_dir)
+    env["DIGEST_LOG_DIR"] = str(log_dir)
+    env["DIGEST_KEY_FILE"] = str(key_file)
+    env["DIGEST_NOW_EPOCH"] = str(epoch)
+    env["DIGEST_NOW_EPOCH_FILE"] = str(epoch_file)
+    env["DIGEST_AT"] = "09:51"
+    env["DIGEST_WAKE_TO_EPOCH"] = str(_local_epoch(_MONDAY, "09:51"))
+    env["FAKE_HEALTH_BACKEND"] = "200"
+    env["FAKE_N8N_STATE"] = "active"
+    proc = subprocess.Popen(
+        ["bash", str(MORNING_PATH)],
+        cwd=REPO_ROOT,
+        env=env,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+    )
+    for _ in range(200):
+        if fake.sleep_gate.is_file():
+            break
+        subprocess.run(["sleep", "0.05"], check=False)
+    (state_dir / f"sent-{_MONDAY}").touch()
+    fake.sleep_release.touch()
+    stdout, stderr = proc.communicate(timeout=30)
+    assert proc.returncode == 0, stderr
+    assert _webhook_calls(fake.curl_log) == 0
+
+    result, log_path, fake = _run_morning(
+        tmp_path / "m7",
+        day=_MONDAY,
+        clock="10:45",
+        env_extra={"FAKE_WEBHOOK_CODE": "500"},
+    )
+    assert result.returncode == 0
+    assert _webhook_calls(fake.curl_log) == 1
+    assert not (tmp_path / "m7" / "state" / f"sent-{_MONDAY}").is_file()
+    assert "webhook answered 500" in log_path.read_text(encoding="utf-8")
+
+    result, log_path, fake = _run_morning(
+        tmp_path / "m8",
+        day=_MONDAY,
+        clock="10:45",
+        env_extra={
+            "FAKE_CURL_SLEEP_SEC": "3",
+            "DIGEST_WEBHOOK_TIMEOUT_SEC": "1",
+        },
+    )
+    assert result.returncode == 0
+    assert _webhook_calls(fake.curl_log) == 1
+    assert not (tmp_path / "m8" / "state" / f"sent-{_MONDAY}").is_file()
+
+    result, log_path, fake = _run_morning(
+        tmp_path / "m9",
+        day=_MONDAY,
+        clock="10:45",
+        env_extra={"FAKE_HEALTH_BACKEND": "200", "FAKE_N8N_STATE": "active"},
+    )
+    assert result.returncode == 0
+    assert _webhook_calls(fake.curl_log) == 1
+    systemd_text = fake.systemd_log.read_text(encoding="utf-8")
+    assert "systemd-run" not in systemd_text
+    assert "stop job-raider-api" not in systemd_text
+    assert "this script did not start the backend" in log_path.read_text(
+        encoding="utf-8"
+    )
+
+
+def test_morning_lock_allows_one_webhook_call(tmp_path: Path) -> None:
+    """R2: two copies that start together make one webhook call."""
+    fake = _install_fake_wake_bin(tmp_path)
+    state_dir = tmp_path / "state"
+    log_dir = tmp_path / "logs"
+    key_file = tmp_path / "digest-webhook-key"
+    epoch_file = tmp_path / "now.epoch"
+    epoch = _local_epoch(_MONDAY, "10:45")
+    epoch_file.write_text(str(epoch), encoding="utf-8")
+    key_file.write_text(_TEST_KEY, encoding="utf-8")
+    env = os.environ.copy()
+    env["PATH"] = f"{fake.bin_dir}:/usr/bin:/bin"
+    env["DIGEST_STATE_DIR"] = str(state_dir)
+    env["DIGEST_LOG_DIR"] = str(log_dir)
+    env["DIGEST_KEY_FILE"] = str(key_file)
+    env["DIGEST_NOW_EPOCH"] = str(epoch)
+    env["DIGEST_NOW_EPOCH_FILE"] = str(epoch_file)
+    env["FAKE_CURL_SLEEP_SEC"] = "2"
+    env["FAKE_HEALTH_BACKEND"] = "200"
+    env["FAKE_N8N_STATE"] = "active"
+    first = subprocess.Popen(
+        ["bash", str(MORNING_PATH)],
+        cwd=REPO_ROOT,
+        env=env,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+    )
+    second = subprocess.run(
+        ["bash", str(MORNING_PATH)],
+        cwd=REPO_ROOT,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    first.wait(timeout=60)
+    assert first.returncode == 0
+    assert second.returncode == 0
+    assert _webhook_calls(fake.curl_log) == 1
 
 
 def test_generated_xml_wakes_on_weekdays_without_a_password(tmp_path: Path) -> None:
@@ -195,6 +610,65 @@ def test_generated_xml_wakes_on_weekdays_without_a_password(tmp_path: Path) -> N
     assert "wsl.exe" in action
     assert "-d " in action
     assert "automation/wake/morning.sh" in action
-    assert "schtasks /Create" in result.stdout
-    assert "schtasks /Delete" in result.stdout
+    assert result.stdout.count("schtasks /Create") == 2
+    assert result.stdout.count("Job Raider morning digest") >= 1
+    assert "Job Raider digest catch-up" in result.stdout
     assert _TASK_NS in root.tag
+
+
+def test_catch_up_task_xml(tmp_path: Path) -> None:
+    """R4: the catch-up task runs at logon and 10:00 without waking on battery."""
+    env = os.environ.copy()
+    env["PATH"] = "/usr/bin:/bin"
+    env["WAKE_OUT_DIR"] = str(tmp_path)
+    env["WSL_DISTRO_NAME"] = "TestDistro"
+    result = subprocess.run(
+        ["bash", str(TASK_SCRIPT_PATH), "--out", str(tmp_path)],
+        cwd=REPO_ROOT,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    xml_path = tmp_path / "job-raider-digest-catch-up.xml"
+    root = ET.parse(xml_path).getroot()
+    tags = {_local_name(element.tag) for element in root.iter()}
+    assert "Password" not in tags
+    wake = [
+        element for element in root.iter() if _local_name(element.tag) == "WakeToRun"
+    ]
+    assert len(wake) == 1
+    assert (wake[0].text or "").strip().lower() == "false"
+    on_battery = [
+        element
+        for element in root.iter()
+        if _local_name(element.tag) == "DisallowStartIfOnBatteries"
+    ]
+    assert len(on_battery) == 1
+    assert (on_battery[0].text or "").strip().lower() == "false"
+    start_when = [
+        element
+        for element in root.iter()
+        if _local_name(element.tag) == "StartWhenAvailable"
+    ]
+    assert len(start_when) == 1
+    assert (start_when[0].text or "").strip().lower() == "true"
+    logon = [
+        element for element in root.iter() if _local_name(element.tag) == "LogonTrigger"
+    ]
+    assert len(logon) == 1
+    start = [
+        element
+        for element in root.iter()
+        if _local_name(element.tag) == "StartBoundary"
+    ]
+    assert len(start) == 1
+    assert "T10:00:00" in (start[0].text or "")
+    policy = [
+        element
+        for element in root.iter()
+        if _local_name(element.tag) == "MultipleInstancesPolicy"
+    ]
+    assert len(policy) == 1
+    assert (policy[0].text or "").strip() == "IgnoreNew"
