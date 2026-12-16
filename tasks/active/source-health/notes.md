@@ -122,4 +122,23 @@ Left as they are (low): `make sources-check` has no time limit for each source; 
 
 Checks after the fixes: black, ruff, mypy gate (177 known, 0 new), pytest 2954 passed, path guard 21 passed, frontend type check, prettier, vitest 470 passed. The one lint warning is in the generated `public/mockServiceWorker.js`, which is unchanged from `main`.
 
-R10 (live run) is open. It needs the user's `sudo` command for the Playwright system packages first.
+## R10 live check (2026-12-16): pass
+
+The user installed the Playwright system packages (`libasound.so.2` now in `ldconfig`). The reviewer ran `ScraperManager.search_all` once in WSL with the default sources, the 7 keywords of the morning runs, and Singapore. The script loaded the backend `.env` into its own process only and printed counts and short errors. Run time 145 s; 334 listings after de-duplication (the morning run of the same day had 18).
+
+| Source | Searches | Failed | Skipped | Listings | First error |
+|---|---|---|---|---|---|
+| LinkedIn | 7 | 0 | 0 | 179 | none |
+| MyCareersFuture | 7 | 0 | 0 | 99 | none |
+| JSearch | 7 | 1 | 6 | 0 | HTTP 403 |
+| Careers@Gov | 7 | 0 | 0 | 61 | none |
+| Company sites | 7 | 0 | 0 | 7 | none |
+
+- (a) LinkedIn: no launch error, 179 listings. Pass.
+- (b) MyCareersFuture: 7 of 7 searches without an error. Pass.
+- (c) JSearch: 1 call (HTTP 403 "not subscribed"), 6 searches skipped. Pass.
+- (d) JobStreet: registered, but not searched. Pass.
+- (e) Careers@Gov: no error, 61 listings. Pass.
+- (f) The live source health, given to the published Format digest code, gives "Sources with errors: JSearch (7 of 7)" after the header, and the same line under "no new jobs". Pass.
+
+The user published the new Format digest code in n8n; the published version matches the repo. JSearch stays at HTTP 403 until the user renews the RapidAPI plan.
