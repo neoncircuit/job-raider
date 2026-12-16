@@ -106,7 +106,7 @@ Copy the full `jsCode` from the **Format digest** node in the committed JSON fil
 
 ## Part B commit
 
-(Fill hash after commit.)
+`0dbc549` on `task/source-health` — source health, default sources, digest line, `sources-check`.
 
 ## Review
 
