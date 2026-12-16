@@ -11,6 +11,8 @@ import time
 from pathlib import Path
 from typing import Callable
 
+from dotenv import load_dotenv
+
 # Allow ``python scripts/sources_check.py`` from apps/backend-py.
 _ROOT = Path(__file__).resolve().parents[1]
 if str(_ROOT) not in sys.path:
@@ -21,6 +23,9 @@ from src.pipeline.no_jobs import SOURCE_NAMES  # noqa: E402
 from src.pipeline.source_health import sanitize_first_error  # noqa: E402
 from src.scrapers.base import BaseScraper, SearchParams  # noqa: E402
 from src.scrapers.manager import ScraperManager, available_sources  # noqa: E402
+
+# Keys such as RAPIDAPI_KEY live here; the API service gets them at start-up.
+ENV_FILE = _ROOT / ".env"
 
 DEFAULT_KEYWORD = "Software Engineer"
 DEFAULT_LOCATION = "Singapore"
@@ -122,7 +127,9 @@ def run_checks(
 
 def main(argv: list[str] | None = None) -> int:
     """
-    Print one line per source and exit 0.
+    Load the backend ``.env``, then print one line per source and exit 0.
+
+    Values already set in the shell win over the file.
 
     Args:
         argv: Optional CLI args (for tests).
@@ -135,6 +142,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--location", default=DEFAULT_LOCATION)
     parser.add_argument("--limit", type=int, default=DEFAULT_LIMIT)
     args = parser.parse_args(argv)
+    load_dotenv(ENV_FILE, override=False)
     for line in run_checks(
         keyword=args.keyword,
         location=args.location,
