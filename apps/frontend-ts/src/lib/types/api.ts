@@ -121,6 +121,22 @@ export interface PipelineStatusResponse {
   resumes_generated?: number;
   /** Saved resumes whose prose has stock phrases (generic-phrasing detector). */
   resumes_with_stock_phrases?: number;
+  /** Per-source scrape health for this run (empty when unknown). */
+  source_health?: SourceHealthEntry[];
+}
+
+export interface SourceHealthEntry {
+  source: string;
+  searches: number;
+  failed: number;
+  skipped: number;
+  listings: number;
+  first_error?: string | null;
+}
+
+export interface JobSourceOption {
+  id: string;
+  default: boolean;
 }
 
 export interface PipelineRun {

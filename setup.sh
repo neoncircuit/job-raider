@@ -541,14 +541,47 @@ setup_frontend() {
     print_status "Frontend setup complete [OK]"
 }
 
-# Install Playwright browsers if needed
+# Install Playwright browsers and Linux system packages for Chromium
 install_playwright() {
-    print_status "Checking Playwright browsers..."
+    print_status "Checking Playwright for the backend..."
 
-    if command -v playwright &> /dev/null; then
-        print_status "Installing Playwright browsers (this may take a while)..."
-        playwright install chromium
-        print_status "Playwright browsers installed [OK]"
+    local py="${BACKEND_DIR}/.venv/bin/python"
+    if [ ! -x "$py" ]; then
+        print_warning "Backend .venv not found; skip Playwright install."
+        record_check "WARN" "Playwright (no backend .venv)"
+        return
+    fi
+
+    if ! command -v sudo &> /dev/null; then
+        print_warning "sudo is not available; skip Playwright system packages."
+        print_warning "Run: cd apps/backend-py && sudo .venv/bin/python -m playwright install-deps chromium"
+        record_check "WARN" "Playwright system packages (no sudo)"
+        return
+    fi
+
+    if ! sudo -v 2>/dev/null; then
+        print_warning "sudo was not granted; skip Playwright system packages."
+        print_warning "Run: cd apps/backend-py && sudo .venv/bin/python -m playwright install-deps chromium"
+        record_check "WARN" "Playwright system packages (sudo declined)"
+        return
+    fi
+
+    print_status "Installing Playwright system packages for Chromium..."
+    if sudo "$py" -m playwright install-deps chromium; then
+        print_status "Playwright system packages installed [OK]"
+    else
+        print_warning "Playwright install-deps failed; LinkedIn may not start in WSL."
+        record_check "WARN" "Playwright install-deps"
+        return
+    fi
+
+    print_status "Installing Playwright Chromium browser..."
+    if "$py" -m playwright install chromium; then
+        print_status "Playwright Chromium installed [OK]"
+        record_check "OK" "Playwright Chromium"
+    else
+        print_warning "Playwright browser install failed."
+        record_check "WARN" "Playwright Chromium"
     fi
 }
 

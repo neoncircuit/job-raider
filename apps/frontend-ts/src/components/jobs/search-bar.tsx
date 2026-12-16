@@ -74,7 +74,11 @@ export function SearchBar({
   );
 
   /** Undefined until the list is known: the backend then uses its default. */
-  const requestSources = manualSources ?? sourceList.sources ?? undefined;
+  const requestSources =
+    manualSources ??
+    sourceList.defaultSources ??
+    sourceList.sources ??
+    undefined;
   const selectedSources = requestSources ?? [];
   const noSources = requestSources !== undefined && requestSources.length === 0;
 

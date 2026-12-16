@@ -78,7 +78,12 @@ describe("Pipeline source list", () => {
   it("explains a failed list and loads it again on Retry", async () => {
     getSources.mockRejectedValueOnce(new Error("503"));
     getSources.mockResolvedValueOnce({
-      sources: ["linkedin", "jsearch", "mycareersfuture", "jobstreet"],
+      sources: [
+        { id: "linkedin", default: true },
+        { id: "jsearch", default: true },
+        { id: "mycareersfuture", default: true },
+        { id: "jobstreet", default: false },
+      ],
     });
     const user = renderPage();
 

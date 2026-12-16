@@ -80,8 +80,19 @@ async def get_sources():
     Returns:
         Dict with 'sources' list of source name strings.
     """
+    from ...scrapers.manager import default_search_sources
+
     manager = ScraperManager()
-    return {"sources": [s.value for s in manager.scrapers.keys()]}
+    default_ids = {source.value for source in default_search_sources()}
+    return {
+        "sources": [
+            {
+                "id": source.value,
+                "default": source.value in default_ids,
+            }
+            for source in manager.scrapers.keys()
+        ]
+    }
 
 
 @router.post("/search")
@@ -125,7 +136,11 @@ async def search_jobs(
         "careersatgov": JobSource.CAREERSATGOV,
         "company_site": JobSource.COMPANY_SITE,
     }
-    source_names = request.sources or ["linkedin", "jsearch"]
+    from ...scrapers.manager import default_search_sources
+
+    source_names = request.sources or [
+        source.value for source in default_search_sources()
+    ]
     sources = [source_map[s] for s in source_names if s in source_map]
     logger.info(f"[JOBS_SEARCH] Sources selected: {[s.value for s in sources]}")
 

@@ -4,8 +4,8 @@ Job Raider - Careers@Gov delayed-catalog scraper
 Public HTTP adapter for the OpenGovSG published Careers@Gov dump.
 This is not live search. The dump is a daily (or twice-daily) snapshot
 of jobs.careers.gov.sg listings. No login, no Playwright, no OData
-secrets. Disable with CAREERSATGOV_ENABLED=0. Default is off because
-the feed is delayed.
+secrets. Default is on. Set CAREERSATGOV_ENABLED=false to disable;
+the feed is delayed, not live search.
 
 Author: Job Raider
 Date: 2026-08-15
@@ -59,17 +59,17 @@ def careersatgov_enabled() -> bool:
     """
     Return whether the Careers@Gov delayed-catalog adapter is enabled.
 
-    Default is off. The feed is a delayed dump, not live search.
+    Default is on. Set ``CAREERSATGOV_ENABLED=false`` to turn the source off.
+    The feed is a delayed dump, not live search.
 
     Args:
         None.
 
     Returns:
-        True only when ``CAREERSATGOV_ENABLED`` is a truthy value
-        (``1``, ``true``, ``yes``, ``on``).
+        True unless ``CAREERSATGOV_ENABLED`` is a falsey value.
     """
-    raw = os.environ.get("CAREERSATGOV_ENABLED", "false").strip().lower()
-    return raw in {"1", "true", "yes", "on"}
+    raw = os.environ.get("CAREERSATGOV_ENABLED", "true").strip().lower()
+    return raw not in {"0", "false", "no", "off"}
 
 
 def clear_dump_cache() -> None:

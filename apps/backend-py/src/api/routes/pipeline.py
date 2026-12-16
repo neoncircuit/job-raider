@@ -27,12 +27,14 @@ from ...pipeline.shortlist import (
     load_latest_shortlist,
     save_latest_shortlist,
 )
+from ...pipeline.source_health import build_source_health
 from ...pipeline.stages import StageResult
 from ...submission.applied_guard import AppliedGuard
 from ...utils.logger import Components, get_logger
 from ..models.requests import PipelineStartRequest
 from ..models.responses import (
     PipelineStatusResponse,
+    SourceHealthEntry,
 )
 from ..websocket.progress import manager
 from . import profile as profile_state
@@ -428,6 +430,7 @@ async def get_pipeline_status(run_id: str):
     jobs_for_resumes = 0
     resumes_generated = 0
     resumes_with_stock_phrases = 0
+    source_health: List[SourceHealthEntry] = []
     if result is not None:
         jobs_scraped = getattr(result, "jobs_scraped", jobs_scraped) or jobs_scraped
         jobs_scored = getattr(result, "jobs_scored", jobs_scored) or jobs_scored
@@ -436,6 +439,14 @@ async def get_pipeline_status(run_id: str):
             or applications_submitted
         )
         stage_results = getattr(result, "stage_results", None) or {}
+        scrape = stage_results.get("scrape")
+        if scrape is not None:
+            scrape_meta = getattr(scrape, "metadata", None) or {}
+            rows = scrape_meta.get("searches") or []
+            if isinstance(rows, list):
+                source_health = [
+                    SourceHealthEntry(**row) for row in build_source_health(rows)
+                ]
         select = stage_results.get("present_selection")
         if select is not None:
             meta = getattr(select, "metadata", None) or {}
@@ -467,6 +478,7 @@ async def get_pipeline_status(run_id: str):
         jobs_for_resumes=jobs_for_resumes,
         resumes_generated=resumes_generated,
         resumes_with_stock_phrases=resumes_with_stock_phrases,
+        source_health=source_health,
     )
 
 

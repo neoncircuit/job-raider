@@ -49,12 +49,12 @@ def _reset_dump_cache() -> None:
 
 
 class TestCareersAtGovEnabled:
-    """Kill switch via CAREERSATGOV_ENABLED. Default is off."""
+    """Kill switch via CAREERSATGOV_ENABLED. Default is on."""
 
-    def test_default_disabled(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        """Missing env defaults to disabled because the dump is delayed."""
+    def test_default_enabled(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Missing env defaults to enabled for morning discover runs."""
         monkeypatch.delenv("CAREERSATGOV_ENABLED", raising=False)
-        assert careersatgov_enabled() is False
+        assert careersatgov_enabled() is True
 
     @pytest.mark.parametrize("value", ["1", "true", "TRUE", "yes", "on"])
     def test_truthy_enables(self, monkeypatch: pytest.MonkeyPatch, value: str) -> None:
@@ -62,9 +62,9 @@ class TestCareersAtGovEnabled:
         monkeypatch.setenv("CAREERSATGOV_ENABLED", value)
         assert careersatgov_enabled() is True
 
-    @pytest.mark.parametrize("value", ["0", "false", "no", "off", ""])
+    @pytest.mark.parametrize("value", ["0", "false", "no", "off"])
     def test_falsey_disables(self, monkeypatch: pytest.MonkeyPatch, value: str) -> None:
-        """Falsey strings keep the delayed dump unregistered."""
+        """Explicit false strings keep the delayed dump unregistered."""
         monkeypatch.setenv("CAREERSATGOV_ENABLED", value)
         assert careersatgov_enabled() is False
 
@@ -201,8 +201,8 @@ class TestManagerRegistration:
     def test_omitted_when_disabled(
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
     ) -> None:
-        """Default-off kill switch removes Careers@Gov from available sources."""
-        monkeypatch.delenv("CAREERSATGOV_ENABLED", raising=False)
+        """Explicit false removes Careers@Gov from available sources."""
+        monkeypatch.setenv("CAREERSATGOV_ENABLED", "false")
         from src.scrapers.manager import ScraperManager
 
         manager = ScraperManager(output_dir=str(tmp_path))

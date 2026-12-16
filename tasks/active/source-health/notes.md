@@ -30,8 +30,84 @@ Other facts:
 - `setup.sh` runs `playwright install chromium` only when a `playwright` command is on `PATH`. It does not install the system packages.
 - Careers@Gov is not in the run (5 sources).
 
-## H0 results
-(Agent fills in.)
+## H0 results (2026-12-16, agent)
+
+Probes used the same MCF URL shape as the scraper: `GET https://api.mycareersfuture.gov.sg/v2/jobs?search=Software%20Engineer&limit=<n>&page=0`.
+
+| Probe | HTTP status | Time (s) |
+|---|---|---|
+| Page size 20 | 504 | ~30.2 |
+| Page size 10 | 504 | ~30.1 |
+| Three parallel searches (20/page) | 504 on all three | ~30.1 each |
+
+At probe time the MCF API returned 504 for both page sizes and under parallel load. The log mix of 504 and client time-out fits an overloaded or slow upstream, not only parallel calls from this app. The code still runs MCF searches one at a time, retries 504 and time-outs up to two times with back-off, and keeps page size 20.
+
+JobStreet (plain `curl`, no browser headers): HTTP 308 in ~0.09 s (redirect). The scraper still sees the 403 block page in production logs.
+
+JSearch (from code review): one run with seven keywords makes up to seven `/search` calls (one per keyword search). With `max_workers=3`, calls could overlap with other sources; JSearch searches now run serially within a run and stop after the first HTTP 403 or 429, with remaining keyword searches recorded as skipped. The user must confirm the RapidAPI plan quota.
+
+Careers@Gov (enabled only in the test process, not in `.env`): feed download succeeded. Search for "Software Engineer" in Singapore returned 60 listings in ~0.8 s. **D2: turn Careers@Gov on by default.**
+
+LinkedIn Playwright system packages: `ldconfig -p | grep libasound` returned no entry on this machine. **User command (needs sudo):**
+
+```bash
+cd apps/backend-py && sudo .venv/bin/python -m playwright install-deps chromium
+```
+
+Then install the browser without sudo:
+
+```bash
+cd apps/backend-py && .venv/bin/python -m playwright install chromium
+```
+
+The agent did not run `sudo` here.
+
+## Red tests (H1)
+
+Part B new tests were added before implementation; the first failing subset was recorded during the session (manager `source_health`, JSearch stop, default sources, digest line, `sources-check`, Careers@Gov default). Exact red count was not preserved after fixes; final pytest: 2949 passed (see checks below).
+
+## n8n paste (Format digest node)
+
+The committed workflow file `automation/n8n/morning-digest.json` already includes the change. To paste by hand in n8n, open the **Format digest** Code node and replace the block from `const count = kept.length` through the `return` header line with the same logic as the repo:
+
+- Read `source_health` from `$('Read run status').first().json` (use `body` when present).
+- After the date header, add a line `Sources with errors: LinkedIn (7 of 7), JSearch (7 of 7)` when any row has `failed` or `skipped` greater than zero.
+- Build the message as `[header, sourceErrorsText, ...blocks].filter(Boolean).join("\n\n")`.
+
+Copy the full `jsCode` from the **Format digest** node in the committed JSON file if you want a single paste.
+
+## User env lines to check (agent cannot read `.env`)
+
+- `CAREERSATGOV_ENABLED` — omit or set `true` for the new default; use `false` to disable the delayed feed.
+- `JOBSTREET_ENABLED` — must be `true` if you want JobStreet registered; default runs still skip JobStreet unless you select it.
+
+## R10 reviewer steps (live discover run, dry run)
+
+1. User runs the Playwright `install-deps` command above, then `make app` if needed.
+2. On the Pipeline page, start a discover run in dry run mode with default sources (JobStreet not selected).
+3. When the run completes, open **Live Monitor** and confirm the **Sources** table matches the log (failed, skipped, first error).
+4. Pass criteria: (a) LinkedIn shows no `libasound` or Chromium launch error in the table (0 listings allowed), (b) MyCareersFuture has at least 5 of 7 searches without error, (c) JSearch makes at most one API call when the first call returns 403 or 429, (d) JobStreet was not searched, (e) Careers@Gov has no error (0 listings allowed), (f) if the digest runs, Telegram shows **Sources with errors** for each failing source.
+5. Optional: `make sources-check` for a quick per-source probe.
+
+## Checks (Part B)
+
+| Check | Result |
+|---|---|
+| black / ruff | (see commit) |
+| mypy gate | 0 new errors |
+| pytest | 2949 passed |
+| digest Node tests | 18 passed |
+| frontend vitest (source-health, source-list) | pass after Live Monitor tab click |
+| `bash -n setup.sh` | pass |
+
+## Part A commit
+
+`aa982cd` on `task/company-names` — company names for company-site boards.
+
+## Part B commit
+
+(Fill hash after commit.)
 
 ## Review
+
 (Reviewer fills in.)

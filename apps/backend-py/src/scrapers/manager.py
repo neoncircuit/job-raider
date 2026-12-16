@@ -29,6 +29,19 @@ from .linkedin_scraper import LinkedInScraper
 from .mycareersfuture_scraper import MyCareersFutureScraper, mcf_enabled
 
 
+def default_search_sources() -> List[JobSource]:
+    """
+    Return the sources a pipeline run uses when the request lists none.
+
+    JobStreet is registered when enabled but is not part of the default run
+    set (decision D1). Careers@Gov follows ``careersatgov_enabled()``.
+
+    Returns:
+        Sources to search by default.
+    """
+    return [source for source in available_sources() if source != JobSource.JOBSTREET]
+
+
 def available_sources() -> List[JobSource]:
     """List the job sources that the scraper manager registers.
 
@@ -40,7 +53,7 @@ def available_sources() -> List[JobSource]:
     Returns:
         Available sources in registration order.
     """
-    sources = [JobSource.LINKEDIN, JobSource.JSEARCH]
+    sources: List[JobSource] = [JobSource.LINKEDIN, JobSource.JSEARCH]
     if mcf_enabled():
         sources.append(JobSource.MYCAREERSFUTURE)
     if jobstreet_enabled():
@@ -153,7 +166,9 @@ class ScraperManager:
             count found, or the error of a failed search.
         """
         if sources is None:
-            sources = list(self.scrapers.keys())
+            sources = [
+                source for source in default_search_sources() if source in self.scrapers
+            ]
 
         company_scraper = self.scrapers.get(JobSource.COMPANY_SITE)
         share_company_run = (
@@ -191,49 +206,68 @@ class ScraperManager:
 
         all_listings: List[JobListing] = []
         records: List[Dict[str, Any]] = []
+        jsearch_halted = False
+        jsearch_stop_logged = False
 
-        # Run the searches in parallel
+        parallel_sources = [
+            source
+            for source in sources
+            if source in self.scrapers
+            and source not in (JobSource.MYCAREERSFUTURE, JobSource.JSEARCH)
+        ]
+        mcf_searches = (
+            [(JobSource.MYCAREERSFUTURE, search) for search in searches]
+            if JobSource.MYCAREERSFUTURE in sources
+            and JobSource.MYCAREERSFUTURE in self.scrapers
+            else []
+        )
+        jsearch_searches = (
+            [(JobSource.JSEARCH, search) for search in searches]
+            if JobSource.JSEARCH in sources and JobSource.JSEARCH in self.scrapers
+            else []
+        )
+
         with ThreadPoolExecutor(max_workers=self.max_workers) as executor:
-            futures = {}
-
-            for source in sources:
-                if source not in self.scrapers:
-                    continue
+            futures: Dict[Any, tuple[JobSource, SearchParams]] = {}
+            for source in parallel_sources:
                 for search in searches:
                     future = executor.submit(self._search_source, source, search)
                     futures[future] = (source, search)
 
-            for future in as_completed(futures):
-                source, search = futures[future]
-                keyword = " ".join(search.keywords)
-                record: Dict[str, Any] = {
-                    "source": source.value,
-                    "keyword": keyword,
-                    "count": 0,
-                    "error": None,
-                }
-                try:
-                    collection = future.result(timeout=120)
-                    all_listings.extend(collection.listings)
-                    record["count"] = len(collection.listings)
-                    meta = collection.metadata or {}
-                    if source == JobSource.COMPANY_SITE:
-                        if "boards" in meta:
-                            record["boards"] = meta["boards"]
-                        if "requests" in meta:
-                            record["requests"] = meta["requests"]
-                        if "discovery" in meta:
-                            record["_discovery_payload"] = meta["discovery"]
-                    self.logger.info(
-                        f"{source.value} [{keyword}]: found "
-                        f"{len(collection.listings)} listings"
-                    )
-                except Exception as e:
-                    record["error"] = f"{type(e).__name__}: {e}"[:300]
-                    self.logger.error(
-                        f"{source.value} [{keyword}]: scraping failed - {str(e)}"
-                    )
+            for mcf_source, search in mcf_searches:
+                record, listings = self._run_search_record(mcf_source, search)
                 records.append(record)
+                all_listings.extend(listings)
+
+            jsearch_stop_reason = ""
+            for jsearch_source, search in jsearch_searches:
+                if jsearch_halted:
+                    records.append(
+                        self._skipped_jsearch_record(search, jsearch_stop_reason)
+                    )
+                    continue
+                record, listings = self._run_search_record(jsearch_source, search)
+                records.append(record)
+                all_listings.extend(listings)
+                if self._jsearch_quota_error(record.get("error")):
+                    jsearch_halted = True
+                    jsearch_stop_reason = self._jsearch_stop_reason(
+                        str(record.get("error") or "")
+                    )
+                    if not jsearch_stop_logged:
+                        self.logger.error(
+                            "JSearch stopped for this run: %s",
+                            jsearch_stop_reason,
+                        )
+                        jsearch_stop_logged = True
+
+            for future in as_completed(futures):
+                parallel_source, search = futures[future]
+                record, listings = self._finish_search_future(
+                    future, parallel_source, search
+                )
+                records.append(record)
+                all_listings.extend(listings)
 
         order = {" ".join(s.keywords): i for i, s in enumerate(searches)}
         records.sort(key=lambda r: (r["source"], order.get(r["keyword"], 0)))
@@ -275,6 +309,150 @@ class ScraperManager:
         self._save_results(combined)
 
         return combined
+
+    @staticmethod
+    def _jsearch_quota_error(error: str | None) -> bool:
+        """
+        Return whether a JSearch failure should stop further JSearch calls.
+
+        Args:
+            error: Error text on a search record.
+
+        Returns:
+            True for HTTP 403 or 429 in the message.
+        """
+        if not error:
+            return False
+        text = str(error)
+        return "HTTP 403" in text or "HTTP 429" in text
+
+    @staticmethod
+    def _jsearch_stop_reason(error: str) -> str:
+        """
+        Build the skip reason text after a JSearch quota error.
+
+        Args:
+            error: Raw error on the first failing JSearch row.
+
+        Returns:
+            A short reason such as ``stopped after HTTP 429``.
+        """
+        if "HTTP 403" in error:
+            return "stopped after HTTP 403"
+        if "HTTP 429" in error:
+            return "stopped after HTTP 429"
+        return "stopped after JSearch HTTP error"
+
+    def _skipped_jsearch_record(
+        self, search: SearchParams, reason: str
+    ) -> Dict[str, Any]:
+        """
+        Build a skipped JSearch row after a quota or subscription error.
+
+        Args:
+            search: The keyword search that was not run.
+
+        Returns:
+            A metadata row with ``skip_reason`` set.
+        """
+        keyword = " ".join(search.keywords)
+        return {
+            "source": JobSource.JSEARCH.value,
+            "keyword": keyword,
+            "count": 0,
+            "error": None,
+            "skip_reason": reason or "stopped after JSearch HTTP error",
+        }
+
+    def _run_search_record(
+        self, source: JobSource, search: SearchParams
+    ) -> tuple[Dict[str, Any], List[JobListing]]:
+        """
+        Run one source search and build its metadata row.
+
+        Args:
+            source: Job board to query.
+            search: Keyword parameters.
+
+        Returns:
+            The search record and any listings returned.
+        """
+        keyword = " ".join(search.keywords)
+        record: Dict[str, Any] = {
+            "source": source.value,
+            "keyword": keyword,
+            "count": 0,
+            "error": None,
+        }
+        listings: List[JobListing] = []
+        try:
+            collection = self._search_source(source, search)
+            listings = list(collection.listings)
+            record["count"] = len(listings)
+            meta = collection.metadata or {}
+            if source == JobSource.COMPANY_SITE:
+                if "boards" in meta:
+                    record["boards"] = meta["boards"]
+                if "requests" in meta:
+                    record["requests"] = meta["requests"]
+                if "discovery" in meta:
+                    record["_discovery_payload"] = meta["discovery"]
+            self.logger.info(
+                f"{source.value} [{keyword}]: found {len(listings)} listings"
+            )
+        except Exception as exc:
+            record["error"] = f"{type(exc).__name__}: {exc}"[:300]
+            self.logger.error(
+                f"{source.value} [{keyword}]: scraping failed - {str(exc)}"
+            )
+        return record, listings
+
+    def _finish_search_future(
+        self,
+        future: Any,
+        source: JobSource,
+        search: SearchParams,
+    ) -> tuple[Dict[str, Any], List[JobListing]]:
+        """
+        Wait for one parallel search and build its metadata row.
+
+        Args:
+            future: Submitted executor future.
+            source: Job board that was queried.
+            search: Keyword parameters.
+
+        Returns:
+            The search record and listings.
+        """
+        keyword = " ".join(search.keywords)
+        record: Dict[str, Any] = {
+            "source": source.value,
+            "keyword": keyword,
+            "count": 0,
+            "error": None,
+        }
+        listings: List[JobListing] = []
+        try:
+            collection = future.result(timeout=120)
+            listings = list(collection.listings)
+            record["count"] = len(listings)
+            meta = collection.metadata or {}
+            if source == JobSource.COMPANY_SITE:
+                if "boards" in meta:
+                    record["boards"] = meta["boards"]
+                if "requests" in meta:
+                    record["requests"] = meta["requests"]
+                if "discovery" in meta:
+                    record["_discovery_payload"] = meta["discovery"]
+            self.logger.info(
+                f"{source.value} [{keyword}]: found {len(listings)} listings"
+            )
+        except Exception as exc:
+            record["error"] = f"{type(exc).__name__}: {exc}"[:300]
+            self.logger.error(
+                f"{source.value} [{keyword}]: scraping failed - {str(exc)}"
+            )
+        return record, listings
 
     def _search_source(
         self,

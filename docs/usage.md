@@ -733,6 +733,42 @@ curl -s -X POST http://localhost:8000/api/agents/shutdown | jq .
 
 See [Architecture - Multi-Agent Layer](architecture.md#multi-agent-layer) for the component design and request flow.
 
+## When a source fails
+
+A morning discover run searches several job sources. One source can fail for every keyword while others work. The app records each source in run status, on the Pipeline page, in the Telegram digest, and in a quick check command.
+
+```mermaid
+flowchart TD
+    R[Discover run] --> S[Scrape stage: per-source searches]
+    S --> H[Run status: source_health]
+    H --> P[Pipeline Live Monitor: Sources table]
+    H --> D[Telegram digest: Sources with errors line]
+    C[make sources-check] --> S
+```
+
+**Pipeline page.** Open **Live Monitor** for the active or last run. The **Sources** table lists each source with searches, failed, skipped, listings, and the first error (short text, no secrets).
+
+**Telegram digest.** When any source has a failed or skipped search, the digest adds one line after the date header, for example: `Sources with errors: LinkedIn (7 of 7), JSearch (1 of 7)`.
+
+**Quick check.** From the project root:
+
+```bash
+make sources-check
+```
+
+The command runs one small search per registered source and prints one line each (OK or a short error). The JSearch line uses one call on your RapidAPI plan.
+
+**Default sources.** A run with no sources selected uses the default set: LinkedIn, JSearch, MyCareersFuture, Careers@Gov, and company sites. JobStreet is listed on the Jobs and Pipeline pages but is not selected by default. Set `CAREERSATGOV_ENABLED=false` in `apps/backend-py/.env` to turn off the delayed Careers@Gov feed.
+
+**LinkedIn on WSL.** If Chromium does not start and the error mentions `libasound`, install Playwright system packages through the backend virtual environment:
+
+```bash
+cd apps/backend-py && sudo .venv/bin/python -m playwright install-deps chromium
+cd apps/backend-py && .venv/bin/python -m playwright install chromium
+```
+
+**JSearch limits.** If the first JSearch call returns HTTP 403 or 429, the run stops further JSearch searches for that run. Check your RapidAPI subscription and quota in the RapidAPI dashboard.
+
 ## Morning digest with n8n
 
 n8n runs in WSL as a user service. The morning digest does not use an n8n timer. A script on Windows calls a secured webhook once per working day. The workflow then starts a discover run and sends the best new jobs to Telegram. You still read each job and apply yourself. The workflow cannot submit an application.

@@ -243,6 +243,31 @@ class TestSearchCaps:
                 scraper.search(SearchParams(keywords=["software"]))
 
 
+class TestFetchPageRetry:
+    """504 and time-out errors retry with back-off."""
+
+    def test_retries_504_then_succeeds(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """A 504 is retried at most twice before success."""
+        scraper = MyCareersFutureScraper(rate_limit=0)
+        calls = 0
+
+        def fake_once(**kwargs: object) -> Dict[str, Any]:
+            nonlocal calls
+            del kwargs
+            calls += 1
+            if calls < 3:
+                raise ScrapingException(
+                    "MyCareersFuture API returned HTTP 504: timeout"
+                )
+            return {"results": []}
+
+        monkeypatch.setattr(scraper, "_fetch_page_once", fake_once)
+        monkeypatch.setattr(scraper, "_rate_limit_wait", lambda: None)
+        payload = scraper._fetch_page(query="software", page=0, page_size=20)
+        assert payload["results"] == []
+        assert calls == 3
+
+
 class TestManagerRegistration:
     """ScraperManager registers MCF only when enabled."""
 

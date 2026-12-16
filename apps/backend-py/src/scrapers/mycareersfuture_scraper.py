@@ -13,6 +13,7 @@ from __future__ import annotations
 import logging
 import os
 import re
+import time
 from datetime import datetime
 from typing import Any, Dict, List, Optional
 
@@ -238,6 +239,62 @@ class MyCareersFutureScraper(BaseScraper):
     def _fetch_page(self, *, query: str, page: int, page_size: int) -> Dict[str, Any]:
         """
         Fetch one page of MCF search results.
+
+        Retries HTTP 504 and client time-outs at most twice with a short
+        back-off. Other HTTP errors are not retried.
+
+        Args:
+            query: Keyword search string.
+            page: Zero-based page index.
+            page_size: Results per page.
+
+        Returns:
+            Parsed JSON body.
+
+        Raises:
+            ScrapingException: On HTTP or network failure.
+        """
+        delays = (0.0, 3.0, 6.0)
+        last_exc: ScrapingException | None = None
+        for attempt, delay in enumerate(delays):
+            if delay > 0:
+                time.sleep(delay)
+            try:
+                return self._fetch_page_once(
+                    query=query, page=page, page_size=page_size
+                )
+            except ScrapingException as exc:
+                last_exc = exc
+                if (
+                    not self._mcf_page_error_retryable(str(exc))
+                    or attempt >= len(delays) - 1
+                ):
+                    raise
+        if last_exc is not None:
+            raise last_exc
+        raise ScrapingException("MyCareersFuture page fetch failed")
+
+    @staticmethod
+    def _mcf_page_error_retryable(message: str) -> bool:
+        """
+        Return whether an MCF page error may be retried.
+
+        Args:
+            message: Exception text from ``_fetch_page_once``.
+
+        Returns:
+            True for time-outs and HTTP 504 only.
+        """
+        text = message.lower()
+        if "http 504" in text:
+            return True
+        return "timed out" in text or "timeout" in text
+
+    def _fetch_page_once(
+        self, *, query: str, page: int, page_size: int
+    ) -> Dict[str, Any]:
+        """
+        Perform one GET for a page of MCF search results.
 
         Args:
             query: Keyword search string.

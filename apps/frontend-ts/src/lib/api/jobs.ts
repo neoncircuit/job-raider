@@ -6,6 +6,7 @@ import type {
   CoverLetterResponse,
   JobListing,
   JobSearchResponse,
+  JobSourceOption,
   SemanticSearchResponse,
   JobSimilarityResponse,
   JobClassification,
@@ -29,7 +30,8 @@ export interface SemanticSearchRequest {
 }
 
 export const jobsApi = {
-  getSources: () => request<{ sources: string[] }>("GET", "/jobs/sources"),
+  getSources: () =>
+    request<{ sources: JobSourceOption[] }>("GET", "/jobs/sources"),
 
   search: (req: JobSearchRequest, signal?: AbortSignal) =>
     request<JobSearchResponse>("POST", "/jobs/search", { body: req, signal }),

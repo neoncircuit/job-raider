@@ -3,7 +3,7 @@
 
 .PHONY: help dev dev-api dev-frontend dev-deps app install install-frontend test lint format clean \
         docker-build docker-up docker-down docker-logs docker-restart type-check \
-        n8n-install n8n-up n8n-down digest-key wake-task
+        n8n-install n8n-up n8n-down digest-key wake-task sources-check
 
 # Default target
 help:
@@ -33,6 +33,7 @@ help:
 	@echo ""
 	@echo "Backend:"
 	@echo "  make install          - Install / update Python dependencies"
+	@echo "  make sources-check    - One small search per job source (health check)"
 	@echo "  make test             - Run backend test suite"
 	@echo "  make lint             - Run ruff + the mypy baseline gate on backend"
 	@echo "  make format           - Auto-format backend code"
@@ -132,5 +133,8 @@ digest-key:
 
 wake-task:
 	bash automation/wake/make_task.sh
+
+sources-check:
+	apps/backend-py/.venv/bin/python apps/backend-py/scripts/sources_check.py
 
 docker-restart: docker-down docker-up

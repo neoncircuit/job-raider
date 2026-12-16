@@ -24,6 +24,17 @@ class PipelineStatus(str, Enum):
     CANCELLED = "cancelled"
 
 
+class SourceHealthEntry(BaseModel):
+    """Scrape health for one job source in a pipeline run."""
+
+    source: str
+    searches: int = 0
+    failed: int = 0
+    skipped: int = 0
+    listings: int = 0
+    first_error: Optional[str] = None
+
+
 class PipelineStatusResponse(BaseModel):
     """Response with current pipeline status."""
 
@@ -46,6 +57,7 @@ class PipelineStatusResponse(BaseModel):
     jobs_for_resumes: int = 0  # Select Jobs selected_count (limited by Max Jobs)
     resumes_generated: int = 0  # Generate Resumes generated_count
     resumes_with_stock_phrases: int = 0  # Generated resumes with stock phrases
+    source_health: List[SourceHealthEntry] = Field(default_factory=list)
 
 
 class PipelineResultResponse(BaseModel):

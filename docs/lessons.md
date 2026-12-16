@@ -3938,3 +3938,16 @@ flowchart LR
     Q -- yes --> M[Merge into main, delete the branch]
     Q -- no --> D[Delete the branch]
 ```
+
+## Scrape failures need a user-visible summary (2026-12-16)
+
+**Lesson:** For several days, LinkedIn, JSearch, JobStreet, and MyCareersFuture failed on most keyword searches while company sites worked. The scrape stage already stored per-search errors in metadata, but the status API, the Pipeline page, and the digest showed only totals. Only the backend log made the pattern obvious.
+
+**Why:**
+- Operators and reviewers look at the digest and the UI, not at `journalctl`.
+- A source that fails on every search still produces a "completed" run with some jobs from other sources.
+
+**How to apply:**
+- Expose scrape `searches` as `source_health` on run status, with sanitized `first_error` text.
+- Show the same data on the Pipeline **Live Monitor** tab and in the digest **Sources with errors** line.
+- Add `make sources-check` for a single-search probe before a long run.

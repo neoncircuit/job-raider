@@ -96,7 +96,12 @@ def _node(name: str) -> Dict[str, Any]:
     return next(node for node in workflow["nodes"] if node["name"] == name)
 
 
-def _format(jobs: List[Dict[str, Any]], sent: List[str]) -> Dict[str, Any]:
+def _format(
+    jobs: List[Dict[str, Any]],
+    sent: List[str],
+    *,
+    source_health: Optional[List[Dict[str, Any]]] = None,
+) -> Dict[str, Any]:
     """
     Run the "Format digest" code with sample jobs.
 
@@ -107,10 +112,15 @@ def _format(jobs: List[Dict[str, Any]], sent: List[str]) -> Dict[str, Any]:
     Returns:
         The ``json`` of the first item that the code returns.
     """
+    status_payload: Dict[str, Any] = {
+        "status": "completed",
+        "source_health": source_health or [],
+    }
     data = {
         "code": _node("Format digest")["parameters"]["jsCode"],
         "Settings": {"top_n": 10},
         "Read shortlist": {"jobs": jobs},
+        "Read run status": {"body": status_payload, **status_payload},
         "sent": [{"job_id": job_id} for job_id in sent],
     }
     result = subprocess.run(
@@ -187,6 +197,43 @@ def test_digest_drops_applied_and_sent_jobs() -> None:
     assert "Data Engineer" not in result["text"]
     assert "1 new job" in result["text"]
     assert [row["job_id"] for row in result["jobs"]] == ["b2"]
+
+
+def test_digest_sources_with_errors_line() -> None:
+    """A failing source adds one line after the header with labels and counts."""
+    jobs = [
+        {
+            "job_id": "z1",
+            "title": "Engineer",
+            "company": "Acme",
+            "relevance_score": 60,
+            "url": "https://example.test/z1",
+        }
+    ]
+    health = [
+        {
+            "source": "linkedin",
+            "searches": 7,
+            "failed": 7,
+            "skipped": 0,
+            "listings": 0,
+            "first_error": "HTTP 500",
+        },
+        {
+            "source": "jsearch",
+            "searches": 7,
+            "failed": 1,
+            "skipped": 6,
+            "listings": 0,
+            "first_error": "HTTP 429",
+        },
+    ]
+    text = _format(jobs, sent=[], source_health=health)["text"]
+    assert "Sources with errors:" in text
+    assert "LinkedIn (7 of 7)" in text
+    assert "JSearch (7 of 7)" in text
+    blocks = text.split("\n\n")
+    assert blocks[1].startswith("Sources with errors:")
 
 
 def test_digest_open_days_uses_day_for_one() -> None:

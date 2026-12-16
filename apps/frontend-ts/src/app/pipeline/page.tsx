@@ -42,7 +42,72 @@ import { QueryErrorBanner } from "@/components/layout/QueryErrorBanner";
 import { SourceSelector } from "@/components/jobs/source-selector";
 import { useJobSources } from "@/lib/hooks/use-job-sources";
 import { useProfileTargets } from "@/lib/hooks/use-profile-targets";
+import type { SourceHealthEntry } from "@/lib/types/api";
 import Link from "next/link";
+
+const SOURCE_LABELS: Record<string, string> = {
+  linkedin: "LinkedIn",
+  jsearch: "JSearch",
+  mycareersfuture: "MyCareersFuture",
+  jobstreet: "JobStreet",
+  careersatgov: "Careers@Gov",
+  company_site: "Company site",
+};
+
+function sourceLabel(source: string): string {
+  return SOURCE_LABELS[source] ?? source;
+}
+
+function SourceHealthTable({ rows }: { rows: SourceHealthEntry[] }) {
+  if (rows.length === 0) {
+    return null;
+  }
+  return (
+    <div className="rounded-lg border bg-card p-3 space-y-2">
+      <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+        Sources
+      </p>
+      <div className="overflow-x-auto">
+        <table className="w-full text-left text-sm">
+          <thead>
+            <tr className="border-b text-muted-foreground">
+              <th className="py-1 pr-2 font-medium">Source</th>
+              <th className="py-1 pr-2 font-medium">Searches</th>
+              <th className="py-1 pr-2 font-medium">Failed</th>
+              <th className="py-1 pr-2 font-medium">Skipped</th>
+              <th className="py-1 pr-2 font-medium">Listings</th>
+              <th className="py-1 font-medium">First error</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((row) => {
+              const hasFailed = row.failed > 0;
+              return (
+                <tr key={row.source} className="border-b border-border/60">
+                  <td className="py-1.5 pr-2">
+                    {sourceLabel(row.source)}
+                    {hasFailed && (
+                      <span className="ml-1 text-xs text-destructive">
+                        (failed searches)
+                      </span>
+                    )}
+                  </td>
+                  <td className="py-1.5 pr-2">{row.searches}</td>
+                  <td className="py-1.5 pr-2">{row.failed}</td>
+                  <td className="py-1.5 pr-2">{row.skipped}</td>
+                  <td className="py-1.5 pr-2">{row.listings}</td>
+                  <td className="py-1.5 text-muted-foreground">
+                    {row.first_error ?? "—"}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
 
 // ── WebSocket hook ─────────────────────────────────────────────────────────────
 
@@ -120,9 +185,12 @@ function StartForm({ onStarted }: { onStarted: (runId: string) => void }) {
   const [applyTargetsEnabled, setApplyTargetsEnabled] = useState(false);
 
   const availableSources = sources.sources ?? [];
-  /** Null means “follow whatever sources are available”; set once the user edits. */
+  const defaultSources = sources.defaultSources ?? [];
+  /** Null means follow backend defaults when known; set once the user edits. */
   const [selectedSources, setSelectedSources] = useState<string[] | null>(null);
-  const effectiveSources = selectedSources ?? availableSources;
+  const effectiveSources =
+    selectedSources ??
+    (defaultSources.length > 0 ? defaultSources : availableSources);
 
   const {
     register,
@@ -539,6 +607,7 @@ function LiveMonitor({ runId }: { runId: string }) {
   const jobsForResumes = status.data?.jobs_for_resumes ?? 0;
   const resumesGenerated = status.data?.resumes_generated ?? 0;
   const resumesWithStockPhrases = status.data?.resumes_with_stock_phrases ?? 0;
+  const sourceHealth = status.data?.source_health ?? [];
 
   return (
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-4">
@@ -603,6 +672,8 @@ function LiveMonitor({ runId }: { runId: string }) {
             </p>
           )}
         </div>
+
+        <SourceHealthTable rows={sourceHealth} />
 
         {runState === "completed" && (
           <Link

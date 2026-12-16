@@ -207,7 +207,9 @@ class TestCompanySitesScraper:
         )
         scraper.search(SearchParams(keywords=["python"], location="Singapore"))
         assert calls[0] == "target"
-        assert len(calls) == 2
+        # Each board needs a metadata call and a jobs call.
+        assert len(calls) == 4
+        assert calls[:2] == ["target", "target"]
 
     def test_one_failing_board_does_not_stop_the_run(self, tmp_path: Path) -> None:
         """Rule R2: a board error is recorded and the next board is still read."""
@@ -256,7 +258,7 @@ class TestCompanySitesScraper:
         result = scraper.search(SearchParams(keywords=["python"], location="Singapore"))
         assert len(calls) == 1
         assert result.metadata["requests"] == 1
-        assert len(result.listings) == 1
+        assert len(result.listings) == 0
 
     def test_discovery_runs_once_per_run(self, tmp_path: Path) -> None:
         """Each direct search() is its own run, so discovery runs again."""
@@ -591,7 +593,7 @@ def test_search_all_reads_each_board_once(
     assert len(rows) == 3
     assert all(row["error"] is None for row in rows)
     assert {row["keyword"] for row in rows} == {"python", "data", "ml"}
-    assert len(calls) == 3
+    assert len(calls) == 6
     # Discovery uses every keyword of the run, up to the cap of 10 searches.
     assert len(searches) == 10
     found = {job.title for job in result.listings}

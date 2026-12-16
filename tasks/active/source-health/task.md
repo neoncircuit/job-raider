@@ -60,17 +60,17 @@ flowchart LR
 ## Acceptance Criteria
 Pass rules are fixed before measurement. If a rule fails, report the numbers and stop that part; do not tune after the run.
 
-- [ ] R1. Unit tests: the status API returns a `source_health` list with, for each source, the number of searches, failed, skipped, listings, and the first error in 120 characters or fewer (no key, no URL query string, no HTML).
-- [ ] R2. Unit tests: after a JSearch answer of HTTP 403 or 429, the run makes no more JSearch calls. The other JSearch searches are recorded as skipped with the reason.
-- [ ] R3. Unit tests: MyCareersFuture retries a 504 or a time-out at most 2 times with a back-off, does not retry a 4xx, and runs its searches one at a time. The other sources keep their parallel searches.
-- [ ] R4. Unit tests (Node harness): the digest shows one line "Sources with errors: <label> (<failed> of <searches>), ..." when a source has a failed or skipped search, and no line when all searches pass.
-- [ ] R5. `setup.sh` installs the Playwright system packages for Chromium through the backend `.venv` (`python -m playwright install-deps chromium`, with `sudo`) and installs the browser through the same `.venv`. The step skips with a clear message when `sudo` is not available. `bash -n setup.sh` passes.
-- [ ] R6. Unit tests: a run with no sources given does not search JobStreet (D1). `GET /api/jobs/sources` still lists JobStreet and marks it as not in the default set. The Pipeline and Jobs pages show it not selected.
-- [ ] R7. Unit tests: Careers@Gov is in the default sources when its switch is not set (D2), and stays off when the switch is set to a falsey value.
-- [ ] R8. `make sources-check` runs one small search ("Software Engineer", at most 5 results) on each available source and prints one line for each: source, OK or the short error, the number of listings, and the time. It prints no key. It notes that the JSearch line uses 1 call of the plan. Unit tests with fake scrapers.
-- [ ] R9. The Pipeline page shows a "Sources" table for the current or last run: source label, searches, failed, skipped, listings, first error. Frontend unit test; frontend lint, type check and format check pass.
+- [x] R1. Unit tests: the status API returns a `source_health` list with, for each source, the number of searches, failed, skipped, listings, and the first error in 120 characters or fewer (no key, no URL query string, no HTML).
+- [x] R2. Unit tests: after a JSearch answer of HTTP 403 or 429, the run makes no more JSearch calls. The other JSearch searches are recorded as skipped with the reason.
+- [x] R3. Unit tests: MyCareersFuture retries a 504 or a time-out at most 2 times with a back-off, does not retry a 4xx, and runs its searches one at a time. The other sources keep their parallel searches.
+- [x] R4. Unit tests (Node harness): the digest shows one line "Sources with errors: <label> (<failed> of <searches>), ..." when a source has a failed or skipped search, and no line when all searches pass.
+- [x] R5. `setup.sh` installs the Playwright system packages for Chromium through the backend `.venv` (`python -m playwright install-deps chromium`, with `sudo`) and installs the browser through the same `.venv`. The step skips with a clear message when `sudo` is not available. `bash -n setup.sh` passes.
+- [x] R6. Unit tests: a run with no sources given does not search JobStreet (D1). `GET /api/jobs/sources` still lists JobStreet and marks it as not in the default set. The Pipeline and Jobs pages show it not selected.
+- [x] R7. Unit tests: Careers@Gov is in the default sources when its switch is not set (D2), and stays off when the switch is set to a falsey value.
+- [x] R8. `make sources-check` runs one small search ("Software Engineer", at most 5 results) on each available source and prints one line for each: source, OK or the short error, the number of listings, and the time. It prints no key. It notes that the JSearch line uses 1 call of the plan. Unit tests with fake scrapers.
+- [x] R9. The Pipeline page shows a "Sources" table for the current or last run: source label, searches, failed, skipped, listings, first error. Frontend unit test; frontend lint, type check and format check pass.
 - [ ] R10. Live run by the reviewer, after the user installs the system packages: one discover run in dry run mode. Pass when (a) LinkedIn shows no `libasound` or launch error (0 listings is allowed; record the count), (b) MyCareersFuture has 5 or more of 7 searches without an error, (c) JSearch makes at most 1 call when the first call gets 403 or 429, (d) JobStreet is not searched, (e) Careers@Gov has no error (0 listings is allowed; record the count), (f) the digest shows the "Sources with errors" line for each source with an error.
-- [ ] R11. black, ruff, mypy gate (0 new errors), full pytest, frontend unit tests, path guard after `git add`.
+- [x] R11. black, ruff, mypy gate (0 new errors), full pytest, frontend unit tests, path guard after `git add`.
 
 ## Status
 `ready` (Part A `company-names` first, then Part B; for Cursor)
