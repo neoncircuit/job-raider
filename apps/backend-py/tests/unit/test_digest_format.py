@@ -189,6 +189,32 @@ def test_digest_drops_applied_and_sent_jobs() -> None:
     assert [row["job_id"] for row in result["jobs"]] == ["b2"]
 
 
+def test_digest_open_days_uses_day_for_one() -> None:
+    """One open day uses the singular word day."""
+    jobs = [
+        {
+            "job_id": "d1",
+            "title": "Intern",
+            "company": "Demo Co",
+            "relevance_score": 70,
+            "open_days": 1,
+            "url": "https://example.test/job/d1",
+        },
+        {
+            "job_id": "d3",
+            "title": "Engineer",
+            "company": "Demo Co",
+            "relevance_score": 71,
+            "open_days": 3,
+            "url": "https://example.test/job/d3",
+        },
+    ]
+    text = _format(jobs, sent=[])["text"]
+    assert "Open 1 day ·" in text
+    assert "Open 3 days ·" in text
+    assert "Open 1 days" not in text
+
+
 def test_digest_with_no_new_jobs_keeps_the_short_message() -> None:
     """With nothing new, the message is the one-line 'no new jobs' text."""
     result = _format(SAMPLE_JOBS, sent=["a1", "b2"])

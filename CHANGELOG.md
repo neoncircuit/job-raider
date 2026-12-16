@@ -16,6 +16,7 @@ board work. We do not invent earlier `v0.0.x` tags for that history.
 
 ## [Unreleased]
 
+- Company-site jobs use the Greenhouse board title when it is available, a stored name on the board row, or a tidied slug. The Telegram digest writes "Open 1 day" for a single day open.
 - The morning digest runs from a secured n8n webhook, not from an n8n schedule. `morning.sh` calls the webhook once per weekday before 18:00. A catch-up Windows task at 10:00 and at sign-in covers a late laptop start; the wake task stays at 09:50 on plugged-in power only.
 - In fresh graduate mode, a job titled Senior, Sr, Staff, Principal, Head, or Director is capped and does not pass, also when the listing states Entry Level. "Lead" alone does not cap an Entry Level job. Mid Level jobs with a plain title stay in the results.
 - Each job in the Telegram digest shows its source (for example LinkedIn, MyCareersFuture or Company site) after the score.

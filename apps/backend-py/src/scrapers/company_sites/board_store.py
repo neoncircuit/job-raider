@@ -174,6 +174,7 @@ class BoardStore:
                 source_url=row.source_url,
                 discovered_keyword=row.discovered_keyword,
                 eu=row.eu,
+                company_name_origin=row.company_name_origin,
             )
             self._save()
             return True

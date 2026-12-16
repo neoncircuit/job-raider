@@ -28,6 +28,7 @@ from .board_discovery import (
 from .board_models import BoardSource, CompanySiteBoard
 from .board_store import BoardStore
 from .board_targets import target_board_from_url
+from .types import CompanyNameOrigin
 
 UNSUPPORTED_LINK = "not a supported job board link"
 
@@ -328,6 +329,7 @@ def resolve_waiting_names(
                     match,
                     source=BoardSource.TARGET,
                     company=entry.text,
+                    company_name_origin=CompanyNameOrigin.USER,
                 )
                 boards_to_store.append(target)
                 patches[entry.text] = {

@@ -22,6 +22,7 @@ from ..base import BaseScraper, SearchParams
 from .board_discovery import DiscoveryCap, discover_boards
 from .board_models import BoardSource, CompanySiteBoard
 from .board_store import DEFAULT_STORE_PATH, BoardStore
+from .company_name import resolve_board_display_name
 from .filter_jobs import filter_company_site_jobs
 from .readers import read_board
 from .types import AtsProvider, FetchFn
@@ -180,6 +181,7 @@ class CompanySitesScraper(BaseScraper):
         self._requests = 0
         self._run_keywords: list[str] | None = None
         self._discovery_payload: dict[str, Any] | None = None
+        self._board_name_cache: dict[str, str] = {}
 
     @property
     def source_name(self) -> JobSource:
@@ -327,15 +329,23 @@ class CompanySitesScraper(BaseScraper):
             Unfiltered board rows and the request count.
         """
         self._requests = 0
+        self._board_name_cache = {}
         self._maybe_discover(params)
         batches: list[_BoardBatch] = []
         for board in self._boards_to_read():
             if self._requests >= self._max_requests:
                 break
+            display_name, updated_row = resolve_board_display_name(
+                board,
+                fetch=self._limited_fetch,
+                run_cache=self._board_name_cache,
+            )
+            if updated_row is not None:
+                self._store.upsert(updated_row)
             result = read_board(
                 board.provider,
                 board.slug,
-                company=board.company,
+                company=display_name,
                 fetch=self._limited_fetch,
                 **({"eu": board.eu} if board.provider == AtsProvider.LEVER else {}),
             )

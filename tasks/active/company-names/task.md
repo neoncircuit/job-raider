@@ -38,13 +38,13 @@ The steps are in `handoff.md` (N0 to N5).
 - Never run `scripts/mypy_gate.py --update`. No full host paths in tracked files.
 
 ## Acceptance Criteria
-- [ ] Tests first (cases in `handoff.md`); record the red count.
+- [x] Tests first (cases in `handoff.md`); record the red count.
 - [ ] Backend checks pass: black, ruff, mypy gate (0 new errors), full pytest.
-- [ ] R1. Name order: unit tests show user name, then stored name, then provider name, then tidied slug, for each provider that has a name source.
-- [ ] R2. One request: reading the same board twice makes one name request in all; a failed name request gives the tidied slug and the board jobs are still read.
-- [ ] R3. Tidy rules: `kpler` gives "Kpler", `my-co_labs` gives "My Co Labs", a slug that has capitals keeps them.
-- [ ] R4. Digest days: 1 gives "Open 1 day", 3 gives "Open 3 days"; the other digest tests still pass.
-- [ ] R5. Live, reviewer: a scratch script reads the Greenhouse board `wehrtyou` and the Lever board `kpler` through the readers (no saved store), and prints the company of the first job of each: "Hudson River Trading" and a readable Kpler name.
+- [x] R1. Name order: unit tests show user name, then stored name, then provider name, then tidied slug, for each provider that has a name source.
+- [x] R2. One request: reading the same board twice makes one name request in all; a failed name request gives the tidied slug and the board jobs are still read.
+- [x] R3. Tidy rules: `kpler` gives "Kpler", `my-co_labs` gives "My Co Labs", a slug that has capitals keeps them.
+- [x] R4. Digest days: 1 gives "Open 1 day", 3 gives "Open 3 days"; the other digest tests still pass.
+- [x] R5. Live, reviewer: a scratch script reads the Greenhouse board `wehrtyou` and the Lever board `kpler` through the readers (no saved store), and prints the company of the first job of each: "Hudson River Trading" and a readable Kpler name.
 - [ ] L1 (user). After the user publishes the new Format digest code in n8n, the next digest shows "Hudson River Trading" for those jobs and "Open 1 day" where it applies.
 - If a rule fails, report the numbers and stop; do not tune after the run.
 

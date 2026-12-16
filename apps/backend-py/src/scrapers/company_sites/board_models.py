@@ -9,7 +9,7 @@ from datetime import UTC, datetime
 from enum import Enum
 from typing import Any
 
-from .types import AtsProvider
+from .types import AtsProvider, CompanyNameOrigin
 
 
 class BoardSource(str, Enum):
@@ -49,6 +49,7 @@ class CompanySiteBoard:
         source_url: Example careers or job URL that identified the board.
         discovered_keyword: Pipeline keyword for discovered boards.
         eu: Lever EU API host when true.
+        company_name_origin: How the display company name was chosen.
     """
 
     provider: AtsProvider
@@ -60,6 +61,7 @@ class CompanySiteBoard:
     source_url: str | None = None
     discovered_keyword: str | None = None
     eu: bool = False
+    company_name_origin: CompanyNameOrigin | None = None
 
     @property
     def key(self) -> str:
@@ -87,6 +89,11 @@ class CompanySiteBoard:
             "source_url": self.source_url,
             "discovered_keyword": self.discovered_keyword,
             "eu": self.eu,
+            "company_name_origin": (
+                self.company_name_origin.value
+                if self.company_name_origin is not None
+                else None
+            ),
         }
 
     @classmethod
@@ -115,6 +122,10 @@ class CompanySiteBoard:
                 if last_read_at.tzinfo is None:
                     last_read_at = last_read_at.replace(tzinfo=UTC)
             eu = bool(payload.get("eu", False))
+            origin_raw = payload.get("company_name_origin")
+            company_name_origin = None
+            if origin_raw:
+                company_name_origin = CompanyNameOrigin(str(origin_raw))
         except (KeyError, ValueError, TypeError):
             return None
         return cls(
@@ -127,6 +138,7 @@ class CompanySiteBoard:
             source_url=payload.get("source_url"),
             discovered_keyword=payload.get("discovered_keyword"),
             eu=eu,
+            company_name_origin=company_name_origin,
         )
 
 
@@ -135,6 +147,32 @@ _SOURCE_RANK = {
     BoardSource.LEARNED: 2,
     BoardSource.DISCOVERED: 1,
 }
+
+_NAME_ORIGIN_RANK = {
+    CompanyNameOrigin.USER: 3,
+    CompanyNameOrigin.PROVIDER: 2,
+    CompanyNameOrigin.SLUG: 1,
+}
+
+
+def _pick_name_origin(
+    left: CompanyNameOrigin | None, right: CompanyNameOrigin | None
+) -> CompanyNameOrigin | None:
+    """
+    Keep the higher-priority company name origin when merging rows.
+
+    Args:
+        left: Origin on the existing row.
+        right: Origin on the incoming row.
+
+    Returns:
+        The winning origin, or None when both are unset.
+    """
+    if left is None:
+        return right
+    if right is None:
+        return left
+    return left if _NAME_ORIGIN_RANK[left] >= _NAME_ORIGIN_RANK[right] else right
 
 
 def _newer(a: datetime | None, b: datetime | None) -> datetime | None:
@@ -183,4 +221,7 @@ def merge_board(
         source_url=keep.source_url or drop.source_url,
         discovered_keyword=keep.discovered_keyword or drop.discovered_keyword,
         eu=keep.eu or drop.eu,
+        company_name_origin=_pick_name_origin(
+            existing.company_name_origin, incoming.company_name_origin
+        ),
     )

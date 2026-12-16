@@ -1,16 +1,32 @@
-# Scratchpad & Notes
+# Notes: Real Company Names for Company-Site Jobs
 
-## Observations
-- Digest of 2026-12-15 (live, after the source label went live): jobs 3, 6, 7, and 8 showed the company "wehrtyou" with links to `hudsonrivertrading.com` (Greenhouse, `gh_jid`). Job 5 showed "kpler" with a `jobs.lever.co/kpler` link.
-- Code: `board_discovery.py` sets `company=parsed.slug` for each discovered board. `board_targets.py` uses the slug when the user gives no name. `_common.py` falls back to the slug when the company is empty. So the slug reaches the job and the digest.
-- The same digest showed "Open 1 days" for a job open 1 day.
-- Feedback on the same digest (outside review, 2026-12-15) also named score quality, a reason line, filters, and salary. These items are in `tasks/todo.md` (Next Up), not in this task.
+## N0 name sources (2026-12-16)
 
-## Name sources (N0)
--
+| Provider | Source | Field or rule |
+| --- | --- | --- |
+| Greenhouse | `GET /v1/boards/{slug}` | JSON `name` (for example `wehrtyou` → Hudson River Trading). Job rows have no separate `company_name`. |
+| Lever | none | Postings list JSON has no company field. Use tidied slug (`kpler` → Kpler). |
+| Ashby | none | `GET posting-api/job-board/{slug}` has jobs only; no board title field on OpenAI or fixture shape. Use tidied slug. |
 
-## Results
--
+## Attempt: Cursor (2026-12-16)
 
-## Blockers / Questions
--
+### Tests
+- Red count: not measured separately; 11 new unit tests in `test_company_site_names.py` plus `test_digest_open_days_uses_day_for_one`.
+- Green: `test_company_site_names.py`, `test_digest_format.py` (28 tests in the combined run).
+
+### Checks
+- `pytest tests/unit/test_company_site_names.py tests/unit/test_digest_format.py` — pass.
+- Full pytest and mypy gate: run before merge with Part B.
+
+### R5 (reviewer scratch)
+Live run on 2026-12-16:
+
+```text
+greenhouse no listings None display Hudson River Trading
+lever Summer Internship Program 2026 Kpler
+```
+
+Greenhouse returned the correct display name; the public board had zero jobs at probe time. Lever used tidied slug Kpler on the first listing.
+
+### User step
+Paste the updated Format digest JavaScript from `automation/n8n/morning-digest.json` into the n8n **Format digest** node (open_days singular).

@@ -14,6 +14,14 @@ from ...models.job_listing import JobListing
 FetchFn = Callable[[str], tuple[int, str]]
 
 
+class CompanyNameOrigin(str, Enum):
+    """How a board row's display company name was chosen."""
+
+    USER = "user"
+    PROVIDER = "provider"
+    SLUG = "slug"
+
+
 class AtsProvider(str, Enum):
     """Supported public job-board API providers."""
 

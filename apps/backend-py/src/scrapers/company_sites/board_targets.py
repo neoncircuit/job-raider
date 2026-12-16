@@ -8,6 +8,7 @@ from datetime import UTC, datetime
 
 from .board_models import BoardSource, CompanySiteBoard
 from .board_url import parse_ats_board_url
+from .types import CompanyNameOrigin
 
 
 def target_board_from_url(
@@ -32,6 +33,9 @@ def target_board_from_url(
         return None
     ts = now or datetime.now(tz=UTC)
     display = (company or "").strip() or parsed.slug
+    origin = (
+        CompanyNameOrigin.USER if (company or "").strip() else CompanyNameOrigin.SLUG
+    )
     return CompanySiteBoard(
         provider=parsed.provider,
         slug=parsed.slug,
@@ -40,4 +44,5 @@ def target_board_from_url(
         added_at=ts,
         source_url=url.strip(),
         eu=parsed.eu,
+        company_name_origin=origin,
     )

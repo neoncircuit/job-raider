@@ -16,6 +16,7 @@ from typing import Any
 from ...generation.web_search import last_search_provider, web_search
 from .board_models import BoardSource, CompanySiteBoard
 from .board_url import parse_ats_board_url
+from .types import CompanyNameOrigin
 
 SearchFn = Callable[[str], list[dict[str, str]]]
 
@@ -225,6 +226,7 @@ def discover_boards(
                     source_url=url,
                     discovered_keyword=keyword,
                     eu=parsed.eu,
+                    company_name_origin=CompanyNameOrigin.SLUG,
                 )
             )
         provider = last_search_provider() if use_default_searcher else "duckduckgo"
