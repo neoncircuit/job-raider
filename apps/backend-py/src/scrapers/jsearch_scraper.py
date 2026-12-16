@@ -30,6 +30,8 @@ from .base import BaseScraper, ScraperError, ScrapingException, SearchParams
 logger = logging.getLogger(__name__)
 
 JSEARCH_API_BASE = "https://jsearch.p.rapidapi.com"
+# JSearch moved search from /search to /search-v2 (December 2026).
+JSEARCH_SEARCH_PATH = "/search-v2"
 
 
 class JSearchScraper(BaseScraper):
@@ -114,7 +116,7 @@ class JSearchScraper(BaseScraper):
 
         try:
             response = self._session.get(
-                f"{JSEARCH_API_BASE}/search",
+                f"{JSEARCH_API_BASE}{JSEARCH_SEARCH_PATH}",
                 params=request_params,
                 timeout=self.timeout,
             )
@@ -134,7 +136,7 @@ class JSearchScraper(BaseScraper):
                 f"JSearch API error: {body.get('error', 'Unknown error')}"
             )
 
-        raw_jobs = body.get("data", [])
+        raw_jobs = self._jobs_from_body(body)
         listings = [self._parse_job(job) for job in raw_jobs[: params.limit]]
 
         logger.info(f"JSearch returned {len(listings)} jobs for query: {query}")
@@ -149,6 +151,24 @@ class JSearchScraper(BaseScraper):
                 "total_results": len(raw_jobs),
             },
         )
+
+    @staticmethod
+    def _jobs_from_body(body: Dict[str, Any]) -> List[Dict[str, Any]]:
+        """Return the job list from a JSearch search answer.
+
+        ``/search-v2`` puts the jobs in ``data.jobs`` (with a ``cursor``);
+        the old ``/search`` put a list straight in ``data``.
+
+        Args:
+            body: Parsed JSON answer.
+
+        Returns:
+            The raw job dicts, or an empty list.
+        """
+        data = body.get("data")
+        if isinstance(data, dict):
+            data = data.get("jobs")
+        return list(data) if isinstance(data, list) else []
 
     def get_job_details(self, job_id: str) -> Optional[JobListing]:
         """Fetch full details for a specific job via the JSearch /job-details endpoint.
