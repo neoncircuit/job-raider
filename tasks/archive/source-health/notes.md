@@ -142,3 +142,9 @@ The user installed the Playwright system packages (`libasound.so.2` now in `ldco
 - (f) The live source health, given to the published Format digest code, gives "Sources with errors: JSearch (7 of 7)" after the header, and the same line under "no new jobs". Pass.
 
 The user published the new Format digest code in n8n; the published version matches the repo. JSearch stays at HTTP 403 until the user renews the RapidAPI plan.
+## After R10 (2026-12-16)
+
+- `make sources-check` did not load `apps/backend-py/.env`, so its JSearch line failed before any request (57ec355).
+- JSearch moved search from `/search` (now HTTP 404) to `/search-v2`, with the jobs under `data.jobs`. The user also changed `RAPIDAPI_KEY` to the key of the RapidAPI app that has the JSearch plan (92ce5ed). One live search returned 5 listings.
+- Open: check in the RapidAPI Playground that "Job Details" is still `/job-details`. If not, shortlist look-ups fail softly and keep the search description.
+- Distillation: the user-facing points are in `docs/usage.md` ("When a source fails"). No new rule for `docs/lessons.md`.
