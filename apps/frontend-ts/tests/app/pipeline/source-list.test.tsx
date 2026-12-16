@@ -95,8 +95,9 @@ describe("Pipeline source list", () => {
     ).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: /Retry/i }));
 
+    // JobStreet is not a default source, so 3 of the 4 sources are selected.
     expect(
-      await screen.findByRole("combobox", { name: /All sources/i }),
+      await screen.findByRole("combobox", { name: /3 selected/i }),
     ).toBeInTheDocument();
   });
 });

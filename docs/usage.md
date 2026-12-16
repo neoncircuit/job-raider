@@ -748,7 +748,9 @@ flowchart TD
 
 **Pipeline page.** Open **Live Monitor** for the active or last run. The **Sources** table lists each source with searches, failed, skipped, listings, and the first error (short text, no secrets).
 
-**Telegram digest.** When any source has a failed or skipped search, the digest adds one line after the date header, for example: `Sources with errors: LinkedIn (7 of 7), JSearch (1 of 7)`.
+**Telegram digest.** When any source has a failed or skipped search, the digest adds one line after the date header, for example: `Sources with errors: LinkedIn (7 of 7), JSearch (1 of 7)`. The line is also sent on a day with no new jobs.
+
+**Early stop.** MyCareersFuture and JSearch run their searches one at a time, side by side. JSearch stops for the run after its first HTTP 403 or 429. MyCareersFuture stops after 2 failed searches in a row, because each failed search can take about 100 seconds of time-outs and retries. The other searches of that source show as skipped. This keeps a run well inside the 15-minute limit of the morning webhook call.
 
 **Quick check.** From the project root:
 

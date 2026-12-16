@@ -7,7 +7,7 @@ from __future__ import annotations
 import threading
 import time
 from pathlib import Path
-from typing import Any
+from typing import Any, List, Optional
 from unittest.mock import patch
 
 import pytest
@@ -141,6 +141,111 @@ def test_jsearch_stops_after_http_429(
     assert rows[1].get("skip_reason")
     assert rows[2].get("skip_reason")
     assert collection.listings == []
+
+
+class ScriptedFake:
+    """Fails or answers each call in turn, and records call times."""
+
+    def __init__(
+        self,
+        sample_job_listing: Any,
+        failures: List[bool],
+        tracker: Optional["OverlapTracker"] = None,
+    ) -> None:
+        """
+        Store the plan of failures.
+
+        Args:
+            sample_job_listing: Listing template.
+            failures: True for a call that raises HTTP 504, False for a result.
+            tracker: Optional shared tracker for overlap checks.
+        """
+        self._listing = sample_job_listing
+        self._failures = list(failures)
+        self._tracker = tracker
+        self.calls = 0
+
+    def search(self, params: SearchParams) -> JobListingCollection:
+        """Raise or answer by the plan; hold the call briefly for overlap."""
+        index = self.calls
+        self.calls += 1
+        if self._tracker is not None:
+            self._tracker.enter()
+            time.sleep(0.1)
+            self._tracker.leave()
+        if index < len(self._failures) and self._failures[index]:
+            raise RuntimeError("ScrapingException: API returned HTTP 504")
+        own = self._listing.model_copy(update={"job_id": f"ok-{index}-{id(self)}"})
+        return JobListingCollection(listings=[own])
+
+
+class OverlapTracker:
+    """Counts how many searches run at the same time across fakes."""
+
+    def __init__(self) -> None:
+        """Start with no active searches."""
+        self.active = 0
+        self.max_active = 0
+        self.lock = threading.Lock()
+
+    def enter(self) -> None:
+        """Record the start of one search."""
+        with self.lock:
+            self.active += 1
+            self.max_active = max(self.max_active, self.active)
+
+    def leave(self) -> None:
+        """Record the end of one search."""
+        with self.lock:
+            self.active -= 1
+
+
+def test_mcf_stops_after_two_failed_searches_in_a_row(
+    manager_path: ScraperManager, sample_job_listing: Any
+) -> None:
+    """A slow MyCareersFuture day does not hold the run for every keyword."""
+    fake = ScriptedFake(sample_job_listing, failures=[True] * 5)
+    manager_path.scrapers = {JobSource.MYCAREERSFUTURE: fake}
+    params = SearchParams(keywords=["a", "b", "c", "d", "e"], limit=50)
+    rows = manager_path.search_all(params, sources=[JobSource.MYCAREERSFUTURE])
+    searches = rows.metadata["searches"]
+    assert fake.calls == 2
+    assert [bool(row["error"]) for row in searches] == [True, True, False, False, False]
+    assert all(row.get("skip_reason") for row in searches[2:])
+    assert "2 failed searches" in searches[2]["skip_reason"]
+
+
+def test_mcf_success_resets_the_failure_count(
+    manager_path: ScraperManager, sample_job_listing: Any
+) -> None:
+    """Only failures in a row stop MyCareersFuture."""
+    fake = ScriptedFake(sample_job_listing, failures=[True, False, True, True, False])
+    manager_path.scrapers = {JobSource.MYCAREERSFUTURE: fake}
+    params = SearchParams(keywords=["a", "b", "c", "d", "e"], limit=50)
+    rows = manager_path.search_all(params, sources=[JobSource.MYCAREERSFUTURE])
+    searches = rows.metadata["searches"]
+    assert fake.calls == 4
+    assert searches[4].get("skip_reason")
+
+
+def test_mcf_and_jsearch_run_side_by_side(
+    manager_path: ScraperManager, sample_job_listing: Any
+) -> None:
+    """The two one-at-a-time sources do not wait for each other."""
+    tracker = OverlapTracker()
+    mcf = ScriptedFake(sample_job_listing, failures=[], tracker=tracker)
+    jsearch = ScriptedFake(sample_job_listing, failures=[], tracker=tracker)
+    manager_path.scrapers = {
+        JobSource.MYCAREERSFUTURE: mcf,
+        JobSource.JSEARCH: jsearch,
+    }
+    params = SearchParams(keywords=["a", "b", "c"], limit=30)
+    manager_path.search_all(
+        params, sources=[JobSource.MYCAREERSFUTURE, JobSource.JSEARCH]
+    )
+    assert mcf.calls == 3
+    assert jsearch.calls == 3
+    assert tracker.max_active == 2
 
 
 def test_default_search_sources_excludes_jobstreet(

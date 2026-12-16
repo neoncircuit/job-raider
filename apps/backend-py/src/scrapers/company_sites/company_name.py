@@ -13,7 +13,7 @@ from dataclasses import replace
 from typing import Callable
 
 from ._common import load_json_response
-from .board_models import BoardSource, CompanySiteBoard
+from .board_models import CompanySiteBoard
 from .types import AtsProvider, CompanyNameOrigin, FetchFn
 
 
@@ -165,15 +165,11 @@ def resolve_board_display_name(
     provider_name = _fetch_provider_name(board.provider, board.slug, fetch)
     if provider_name:
         run_cache[key] = provider_name
+        # Keep ``source``: the name origin records where the name came from.
         updated = replace(
             board,
             company=provider_name,
             company_name_origin=CompanyNameOrigin.PROVIDER,
-            source=(
-                BoardSource.LEARNED
-                if board.source == BoardSource.DISCOVERED
-                else board.source
-            ),
         )
         return provider_name, updated
 

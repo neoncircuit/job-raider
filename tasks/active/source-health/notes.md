@@ -108,6 +108,18 @@ Copy the full `jsCode` from the **Format digest** node in the committed JSON fil
 
 `0dbc549` on `task/source-health` — source health, default sources, digest line, `sources-check`.
 
-## Review
+## Review (2026-12-16)
 
-(Reviewer fills in.)
+Fixes made by the reviewer, uncommitted on `task/source-health`:
+
+- Digest: the "Sources with errors" line was not sent on a day with no new jobs, against H7. Format digest now builds the line before the "no new jobs" return. New test `test_digest_with_no_new_jobs_still_shows_source_errors`.
+- Run time: the MyCareersFuture searches and then the JSearch searches ran one after the other in the calling thread. With MyCareersFuture at HTTP 504 (about 100 s for each failed search with retries), the run could take 10 to 12 minutes before JSearch started, near the 15-minute limit of the `morning.sh` webhook call. Now each one-at-a-time source runs in its own worker, side by side, and MyCareersFuture stops for the run after 2 failed searches in a row (the rest are skipped with a reason). The duplicate `_finish_search_future` is removed. New tests for the stop, the reset after a success, and the overlap.
+- Part A: a discovered board that got a provider name was also relabelled as "learned". The relabel hid a merge bug: `merge_board` took the name by source rank but the name origin by origin rank. The name now comes from the row whose name origin wins, and the board keeps its source. New test `test_merge_takes_the_name_with_the_better_origin`.
+- Frontend: `source-list.test.tsx` failed every run (it expected "All sources", but JobStreet is now not selected by default). It now expects "3 selected".
+- `docs/usage.md`: the no-new-jobs line and the early stop.
+
+Left as they are (low): `make sources-check` has no time limit for each source; `greenhouse_board_name_from_body` is not used; a failed Greenhouse name lookup is tried again on each run (one request for each board, inside the cap); the digest JSON now stores the middle dot as `·`.
+
+Checks after the fixes: black, ruff, mypy gate (177 known, 0 new), pytest 2954 passed, path guard 21 passed, frontend type check, prettier, vitest 470 passed. The one lint warning is in the generated `public/mockServiceWorker.js`, which is unchanged from `main`.
+
+R10 (live run) is open. It needs the user's `sudo` command for the Playwright system packages first.

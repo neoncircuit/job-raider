@@ -65,6 +65,13 @@ def available_sources() -> List[JobSource]:
     return sources
 
 
+# Sources whose searches run one at a time: MyCareersFuture times out under
+# load, and JSearch has a small plan with a rate limit.
+SERIAL_SOURCES = frozenset({JobSource.MYCAREERSFUTURE, JobSource.JSEARCH})
+
+# MyCareersFuture stops for the run after this many failed searches in a row.
+MCF_MAX_FAILURES_IN_ROW = 2
+
 # Each keyword search gets at least this many results, so a long keyword
 # list does not shrink every search to almost nothing.
 MIN_RESULTS_PER_KEYWORD = 10
@@ -206,67 +213,27 @@ class ScraperManager:
 
         all_listings: List[JobListing] = []
         records: List[Dict[str, Any]] = []
-        jsearch_halted = False
-        jsearch_stop_logged = False
 
-        parallel_sources = [
-            source
-            for source in sources
-            if source in self.scrapers
-            and source not in (JobSource.MYCAREERSFUTURE, JobSource.JSEARCH)
-        ]
-        mcf_searches = (
-            [(JobSource.MYCAREERSFUTURE, search) for search in searches]
-            if JobSource.MYCAREERSFUTURE in sources
-            and JobSource.MYCAREERSFUTURE in self.scrapers
-            else []
-        )
-        jsearch_searches = (
-            [(JobSource.JSEARCH, search) for search in searches]
-            if JobSource.JSEARCH in sources and JobSource.JSEARCH in self.scrapers
-            else []
-        )
+        active = [source for source in sources if source in self.scrapers]
+        serial_sources = [source for source in active if source in SERIAL_SOURCES]
+        parallel_sources = [source for source in active if source not in SERIAL_SOURCES]
 
-        with ThreadPoolExecutor(max_workers=self.max_workers) as executor:
-            futures: Dict[Any, tuple[JobSource, SearchParams]] = {}
-            for source in parallel_sources:
-                for search in searches:
-                    future = executor.submit(self._search_source, source, search)
-                    futures[future] = (source, search)
-
-            for mcf_source, search in mcf_searches:
-                record, listings = self._run_search_record(mcf_source, search)
-                records.append(record)
-                all_listings.extend(listings)
-
-            jsearch_stop_reason = ""
-            for jsearch_source, search in jsearch_searches:
-                if jsearch_halted:
-                    records.append(
-                        self._skipped_jsearch_record(search, jsearch_stop_reason)
-                    )
-                    continue
-                record, listings = self._run_search_record(jsearch_source, search)
-                records.append(record)
-                all_listings.extend(listings)
-                if self._jsearch_quota_error(record.get("error")):
-                    jsearch_halted = True
-                    jsearch_stop_reason = self._jsearch_stop_reason(
-                        str(record.get("error") or "")
-                    )
-                    if not jsearch_stop_logged:
-                        self.logger.error(
-                            "JSearch stopped for this run: %s",
-                            jsearch_stop_reason,
-                        )
-                        jsearch_stop_logged = True
-
+        # Each one-at-a-time source gets its own worker, so MyCareersFuture
+        # and JSearch run side by side and do not take workers from the rest.
+        workers = self.max_workers + len(serial_sources)
+        with ThreadPoolExecutor(max_workers=workers) as executor:
+            futures = [
+                executor.submit(self._run_serial_source, source, searches)
+                for source in serial_sources
+            ]
+            futures += [
+                executor.submit(self._run_one_search, source, search)
+                for source in parallel_sources
+                for search in searches
+            ]
             for future in as_completed(futures):
-                parallel_source, search = futures[future]
-                record, listings = self._finish_search_future(
-                    future, parallel_source, search
-                )
-                records.append(record)
+                rows, listings = future.result()
+                records.extend(rows)
                 all_listings.extend(listings)
 
         order = {" ".join(s.keywords): i for i, s in enumerate(searches)}
@@ -343,26 +310,108 @@ class ScraperManager:
             return "stopped after HTTP 429"
         return "stopped after JSearch HTTP error"
 
-    def _skipped_jsearch_record(
-        self, search: SearchParams, reason: str
-    ) -> Dict[str, Any]:
+    @classmethod
+    def _serial_stop_reason(
+        cls, source: JobSource, error: str | None, failures_in_row: int
+    ) -> str | None:
         """
-        Build a skipped JSearch row after a quota or subscription error.
+        Decide if a one-at-a-time source stops for the rest of the run.
+
+        JSearch stops after its first HTTP 403 or 429 (plan or rate limit).
+        MyCareersFuture stops after ``MCF_MAX_FAILURES_IN_ROW`` failed
+        searches in a row, because each failed search costs about 100 s of
+        time-outs and retries.
 
         Args:
+            source: The source that ran the search.
+            error: Error text of the last search, or None.
+            failures_in_row: Failed searches in a row, the last one included.
+
+        Returns:
+            The skip reason for the remaining searches, or None to go on.
+        """
+        if source == JobSource.JSEARCH and cls._jsearch_quota_error(error):
+            return cls._jsearch_stop_reason(str(error))
+        if (
+            source == JobSource.MYCAREERSFUTURE
+            and failures_in_row >= MCF_MAX_FAILURES_IN_ROW
+        ):
+            return f"stopped after {failures_in_row} failed searches in a row"
+        return None
+
+    @staticmethod
+    def _skipped_record(
+        source: JobSource, search: SearchParams, reason: str
+    ) -> Dict[str, Any]:
+        """
+        Build the row of a search that did not run.
+
+        Args:
+            source: The source of the search.
             search: The keyword search that was not run.
+            reason: Why the search was skipped.
 
         Returns:
             A metadata row with ``skip_reason`` set.
         """
-        keyword = " ".join(search.keywords)
         return {
-            "source": JobSource.JSEARCH.value,
-            "keyword": keyword,
+            "source": source.value,
+            "keyword": " ".join(search.keywords),
             "count": 0,
             "error": None,
-            "skip_reason": reason or "stopped after JSearch HTTP error",
+            "skip_reason": reason,
         }
+
+    def _run_serial_source(
+        self, source: JobSource, searches: List[SearchParams]
+    ) -> tuple[List[Dict[str, Any]], List[JobListing]]:
+        """
+        Run the searches of one source one at a time, with an early stop.
+
+        Args:
+            source: A source in ``SERIAL_SOURCES``.
+            searches: The keyword searches of the run.
+
+        Returns:
+            One record for each search (run or skipped) and the listings.
+        """
+        records: List[Dict[str, Any]] = []
+        listings: List[JobListing] = []
+        stop_reason: str | None = None
+        failures_in_row = 0
+        for search in searches:
+            if stop_reason:
+                records.append(self._skipped_record(source, search, stop_reason))
+                continue
+            record, found = self._run_search_record(source, search)
+            records.append(record)
+            listings.extend(found)
+            failures_in_row = failures_in_row + 1 if record.get("error") else 0
+            stop_reason = self._serial_stop_reason(
+                source, record.get("error"), failures_in_row
+            )
+            if stop_reason:
+                self.logger.error(
+                    "%s stopped for this run: %s", source.value, stop_reason
+                )
+        return records, listings
+
+    def _run_one_search(
+        self, source: JobSource, search: SearchParams
+    ) -> tuple[List[Dict[str, Any]], List[JobListing]]:
+        """
+        Run one search of a parallel source.
+
+        Args:
+            source: Job board to query.
+            search: Keyword parameters.
+
+        Returns:
+            A one-row record list and the listings, in the same shape as
+            ``_run_serial_source``.
+        """
+        record, listings = self._run_search_record(source, search)
+        return [record], listings
 
     def _run_search_record(
         self, source: JobSource, search: SearchParams
@@ -387,53 +436,6 @@ class ScraperManager:
         listings: List[JobListing] = []
         try:
             collection = self._search_source(source, search)
-            listings = list(collection.listings)
-            record["count"] = len(listings)
-            meta = collection.metadata or {}
-            if source == JobSource.COMPANY_SITE:
-                if "boards" in meta:
-                    record["boards"] = meta["boards"]
-                if "requests" in meta:
-                    record["requests"] = meta["requests"]
-                if "discovery" in meta:
-                    record["_discovery_payload"] = meta["discovery"]
-            self.logger.info(
-                f"{source.value} [{keyword}]: found {len(listings)} listings"
-            )
-        except Exception as exc:
-            record["error"] = f"{type(exc).__name__}: {exc}"[:300]
-            self.logger.error(
-                f"{source.value} [{keyword}]: scraping failed - {str(exc)}"
-            )
-        return record, listings
-
-    def _finish_search_future(
-        self,
-        future: Any,
-        source: JobSource,
-        search: SearchParams,
-    ) -> tuple[Dict[str, Any], List[JobListing]]:
-        """
-        Wait for one parallel search and build its metadata row.
-
-        Args:
-            future: Submitted executor future.
-            source: Job board that was queried.
-            search: Keyword parameters.
-
-        Returns:
-            The search record and listings.
-        """
-        keyword = " ".join(search.keywords)
-        record: Dict[str, Any] = {
-            "source": source.value,
-            "keyword": keyword,
-            "count": 0,
-            "error": None,
-        }
-        listings: List[JobListing] = []
-        try:
-            collection = future.result(timeout=120)
             listings = list(collection.listings)
             record["count"] = len(listings)
             meta = collection.metadata or {}

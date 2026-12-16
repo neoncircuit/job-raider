@@ -211,17 +211,27 @@ def merge_board(
         keep, drop = incoming, existing
     added_at = min(existing.added_at, incoming.added_at)
     last_read = _newer(existing.last_read_at, incoming.last_read_at)
+    name_origin = _pick_name_origin(
+        existing.company_name_origin, incoming.company_name_origin
+    )
+    # The name comes from the row whose name origin wins, so a provider or
+    # user name is not lost to a slug on a row with a higher source rank.
+    name_row, other_row = keep, drop
+    if (
+        name_origin is not None
+        and drop.company_name_origin == name_origin
+        and keep.company_name_origin != name_origin
+    ):
+        name_row, other_row = drop, keep
     return CompanySiteBoard(
         provider=keep.provider,
         slug=keep.slug,
-        company=keep.company or drop.company,
+        company=name_row.company or other_row.company,
         source=keep.source,
         added_at=added_at,
         last_read_at=last_read,
         source_url=keep.source_url or drop.source_url,
         discovered_keyword=keep.discovered_keyword or drop.discovered_keyword,
         eu=keep.eu or drop.eu,
-        company_name_origin=_pick_name_origin(
-            existing.company_name_origin, incoming.company_name_origin
-        ),
+        company_name_origin=name_origin,
     )

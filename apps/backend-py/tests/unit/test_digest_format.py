@@ -269,6 +269,26 @@ def test_digest_with_no_new_jobs_keeps_the_short_message() -> None:
     assert result["jobs"] == []
 
 
+def test_digest_with_no_new_jobs_still_shows_source_errors() -> None:
+    """A quiet day caused by failing sources still names those sources."""
+    health = [
+        {
+            "source": "mycareersfuture",
+            "searches": 7,
+            "failed": 6,
+            "skipped": 0,
+            "listings": 9,
+            "first_error": "HTTP 504",
+        },
+    ]
+    result = _format(SAMPLE_JOBS, sent=["a1", "b2"], source_health=health)
+    assert result["text"] == (
+        "Job Raider digest: no new jobs today (3 scored).\n\n"
+        "Sources with errors: MyCareersFuture (6 of 7)"
+    )
+    assert result["jobs"] == []
+
+
 def _meta_line(source: Optional[str]) -> str:
     """
     Return the score line of a one-job digest for a given source.

@@ -55,6 +55,33 @@ def _board(
     )
 
 
+def test_merge_takes_the_name_with_the_better_origin() -> None:
+    """The name and its origin come from the same row when rows merge."""
+    from src.scrapers.company_sites.board_models import merge_board
+
+    existing = _board(
+        company="wehrtyou",
+        source=BoardSource.LEARNED,
+        origin=CompanyNameOrigin.SLUG,
+    )
+    incoming = _board(
+        company="Hudson River Trading",
+        source=BoardSource.DISCOVERED,
+        origin=CompanyNameOrigin.PROVIDER,
+    )
+    merged = merge_board(existing, incoming)
+    assert merged.company == "Hudson River Trading"
+    assert merged.company_name_origin == CompanyNameOrigin.PROVIDER
+    assert merged.source == BoardSource.LEARNED
+
+    user_row = _board(
+        company="HRT", source=BoardSource.TARGET, origin=CompanyNameOrigin.USER
+    )
+    merged = merge_board(user_row, incoming)
+    assert merged.company == "HRT"
+    assert merged.company_name_origin == CompanyNameOrigin.USER
+
+
 def test_tidy_slug_rules() -> None:
     """Handoff tidy cases map slugs to readable labels."""
     assert tidy_board_slug("kpler") == "Kpler"
@@ -249,3 +276,5 @@ def test_scraper_upserts_learned_name_before_read(
     stored = store.list_boards()[0]
     assert stored.company == "Hudson River Trading"
     assert stored.company_name_origin == CompanyNameOrigin.PROVIDER
+    # A provider name does not change where the board came from.
+    assert stored.source == BoardSource.DISCOVERED
