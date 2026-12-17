@@ -18,6 +18,10 @@ DIGEST_KEY_HEADER="${DIGEST_KEY_HEADER:-X-Digest-Key}"
 KEY_FILE="${DIGEST_KEY_FILE:-${XDG_CONFIG_HOME:-${HOME}/.config}/job-raider/digest-webhook-key}"
 WEBHOOK_URL="${DIGEST_WEBHOOK_URL:-http://127.0.0.1:5678/webhook/job-raider-digest}"
 WEBHOOK_TIMEOUT_SEC="${DIGEST_WEBHOOK_TIMEOUT_SEC:-900}"
+# n8n answers its health check a few seconds before it registers the
+# webhook, so a 404 just after a start is tried again: 36 x 5 s = 3 min.
+WEBHOOK_404_TRIES="${DIGEST_WEBHOOK_404_TRIES:-36}"
+WEBHOOK_RETRY_SEC="${DIGEST_WEBHOOK_RETRY_SEC:-5}"
 STARTED_API=0
 
 mkdir -p "${STATE_DIR}" "${LOG_DIR}"
@@ -192,12 +196,23 @@ call_digest_webhook() {
   chmod 600 "${header_file}"
   printf 'header = "%s: %s"\n' "${DIGEST_KEY_HEADER}" "$(tr -d '\n\r' <"${KEY_FILE}")" >"${header_file}"
   log_line "step: call digest webhook"
-  code="$(
-    curl -sS -o /dev/null -w '%{http_code}' \
-      --config "${header_file}" \
-      --max-time "${WEBHOOK_TIMEOUT_SEC}" \
-      -X POST "${WEBHOOK_URL}" || echo "000"
-  )"
+  local try=1
+  while true; do
+    code="$(
+      curl -sS -o /dev/null -w '%{http_code}' \
+        --config "${header_file}" \
+        --max-time "${WEBHOOK_TIMEOUT_SEC}" \
+        -X POST "${WEBHOOK_URL}" || echo "000"
+    )"
+    if [[ "${code}" != "404" || "${try}" -ge "${WEBHOOK_404_TRIES}" ]]; then
+      break
+    fi
+    log_line "webhook answered 404; try again (${try} of ${WEBHOOK_404_TRIES})"
+    try=$((try + 1))
+    if [[ "${WEBHOOK_RETRY_SEC}" -gt 0 ]]; then
+      sleep "${WEBHOOK_RETRY_SEC}"
+    fi
+  done
   rm -f "${header_file}"
   if [[ "${code}" =~ ^2[0-9][0-9]$ ]]; then
     touch "$(marker_path)"

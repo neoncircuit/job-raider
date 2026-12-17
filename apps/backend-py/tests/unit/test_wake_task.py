@@ -206,6 +206,17 @@ case "$url" in
       # Use the real sleep: the fake sleep on PATH waits for the test.
       PATH=/usr/bin:/bin command sleep "${{FAKE_CURL_SLEEP_SEC}}"
     fi
+    if [[ -n "${{FAKE_WEBHOOK_CODES:-}}" ]]; then
+      # One code for each call, in turn; the last code repeats.
+      read -r -a codes <<<"${{FAKE_WEBHOOK_CODES}}"
+      calls="$(grep -c 'webhook/job-raider-digest' "$LOG")"
+      index=$((calls - 1))
+      if ((index >= ${{#codes[@]}})); then
+        index=$((${{#codes[@]}} - 1))
+      fi
+      printf '%s' "${{codes[$index]}}"
+      exit 0
+    fi
     printf '%s' "${{FAKE_WEBHOOK_CODE:-200}}"
     exit 0
     ;;
@@ -687,3 +698,52 @@ def test_catch_up_task_xml(tmp_path: Path) -> None:
     ]
     assert len(policy) == 1
     assert (policy[0].text or "").strip() == "IgnoreNew"
+
+
+def test_morning_retries_webhook_while_n8n_registers_it(tmp_path: Path) -> None:
+    """A 404 just after n8n starts is retried until the webhook answers."""
+    result, log_path, fake = _run_morning(
+        tmp_path / "r1",
+        day=_MONDAY,
+        clock="10:45",
+        env_extra={
+            "FAKE_WEBHOOK_CODES": "404 404 200",
+            "DIGEST_WEBHOOK_RETRY_SEC": "0",
+        },
+    )
+    assert result.returncode == 0
+    assert _webhook_calls(fake.curl_log) == 3
+    assert (tmp_path / "r1" / "state" / f"sent-{_MONDAY}").is_file()
+    text = log_path.read_text(encoding="utf-8")
+    assert "webhook answered 404; try again" in text
+    assert "webhook answered 200; marker written" in text
+
+
+def test_morning_gives_up_after_the_404_tries(tmp_path: Path) -> None:
+    """A webhook that never registers stops after the set number of tries."""
+    result, log_path, fake = _run_morning(
+        tmp_path / "r2",
+        day=_MONDAY,
+        clock="10:45",
+        env_extra={
+            "FAKE_WEBHOOK_CODES": "404",
+            "DIGEST_WEBHOOK_RETRY_SEC": "0",
+            "DIGEST_WEBHOOK_404_TRIES": "4",
+        },
+    )
+    assert result.returncode == 0
+    assert _webhook_calls(fake.curl_log) == 4
+    assert not (tmp_path / "r2" / "state" / f"sent-{_MONDAY}").is_file()
+    assert "webhook answered 404" in log_path.read_text(encoding="utf-8")
+
+
+def test_morning_does_not_retry_other_errors(tmp_path: Path) -> None:
+    """Only 404 is retried; a 500 ends the run as before."""
+    result, _, fake = _run_morning(
+        tmp_path / "r3",
+        day=_MONDAY,
+        clock="10:45",
+        env_extra={"FAKE_WEBHOOK_CODES": "500 200", "DIGEST_WEBHOOK_RETRY_SEC": "0"},
+    )
+    assert result.returncode == 0
+    assert _webhook_calls(fake.curl_log) == 1
