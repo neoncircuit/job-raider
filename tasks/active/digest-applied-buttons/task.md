@@ -31,7 +31,7 @@ sequenceDiagram
 The steps are in `handoff.md` (A0 to A6).
 
 ## Constraints & Context
-- Do this task after `tasks/active/digest-catch-up/` and `tasks/active/company-names/`. All three change `automation/n8n/morning-digest.json`. Start from `main` after both are merged.
+- Do this task after `tasks/active/digest-catch-up/` and `tasks/archive/company-names/`. All three change `automation/n8n/morning-digest.json`. Start from `main` after both are merged.
 - Accept a tap only from the chat id in the workflow settings. Ignore other chats and log nothing that has the chat id.
 - The button data is short (Telegram allows 64 bytes): the digest date and the job position, for example `ap:2026-12-15:2`. The sent-jobs table gets the columns that the tap workflow needs (position, title, company, listing URL, source).
 - A second tap on the same job adds no second row and gives the same confirmation.
