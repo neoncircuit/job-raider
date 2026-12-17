@@ -261,7 +261,13 @@ class JSearchScraper(BaseScraper):
         """
         title = raw.get("job_title", "Unknown")
         company = raw.get("employer_name", "Unknown")
-        job_id = raw.get("job_id", self._generate_job_id(title, company))
+        # The /search-v2 ``job_id`` also holds a part tied to the search, so
+        # one job found by two keywords gets two ids. ``job_uid`` is stable.
+        job_id = (
+            raw.get("job_uid")
+            or raw.get("job_id")
+            or self._generate_job_id(title, company)
+        )
 
         # Location
         location_parts = [
@@ -296,7 +302,9 @@ class JSearchScraper(BaseScraper):
 
         # Posted date
         posted_date = None
-        posted_str = raw.get("job_posted_at_datetime")
+        posted_str = raw.get("job_posted_at_datetime_utc") or raw.get(
+            "job_posted_at_datetime"
+        )
         if posted_str:
             try:
                 posted_date = datetime.fromisoformat(posted_str.replace("Z", "+00:00"))
