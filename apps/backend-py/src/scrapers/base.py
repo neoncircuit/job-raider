@@ -85,7 +85,7 @@ class BaseScraper(ABC):
         self.timeout = timeout
         self.user_agent = user_agent or self._default_user_agent()
 
-        self._last_request_time = 0
+        self._last_request_time: float = 0.0
         self._request_count = 0
         self._jd_extractor = JDExtractor()
 

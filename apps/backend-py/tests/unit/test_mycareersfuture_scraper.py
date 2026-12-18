@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import Any, Dict
+from typing import Any, Dict, List
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -292,3 +292,124 @@ class TestManagerRegistration:
         assert JobSource.MYCAREERSFUTURE not in manager.scrapers
         assert JobSource.LINKEDIN in manager.scrapers
         assert JobSource.JSEARCH in manager.scrapers
+
+
+def _summary(uuid: str, title: str) -> Dict[str, Any]:
+    """A ``POST /v2/search`` row: the fields of a job without its description."""
+    row = {k: v for k, v in _fixture()["results"][0].items() if k != "description"}
+    return {**row, "uuid": uuid, "title": title}
+
+
+class FastSearchSession:
+    """Fake session: POST /v2/search gives summaries, GET /v2/jobs/{id} details."""
+
+    def __init__(self, rows: List[Dict[str, Any]], missing: tuple = ()) -> None:
+        """
+        Store the search rows and the ids that have no detail page.
+
+        Args:
+            rows: Summary rows that every search returns.
+            missing: Job ids whose detail GET answers 404.
+        """
+        self.rows = rows
+        self.missing = set(missing)
+        self.posts: List[Dict[str, Any]] = []
+        self.detail_ids: List[str] = []
+
+    def post(self, url: str, **kwargs: Any) -> MagicMock:
+        """Record the search call and answer with the summary rows."""
+        self.posts.append({"url": url, **kwargs})
+        response = MagicMock(status_code=200)
+        response.json.return_value = {"total": len(self.rows), "results": self.rows}
+        return response
+
+    def get(self, url: str, **_: Any) -> MagicMock:
+        """Answer a detail call with the full job, or 404."""
+        uuid = url.rsplit("/", 1)[-1]
+        self.detail_ids.append(uuid)
+        response = MagicMock(status_code=404 if uuid in self.missing else 200)
+        full = {
+            **_fixture()["results"][0],
+            "uuid": uuid,
+            "description": f"<p>About {uuid}</p>",
+        }
+        response.json.return_value = full
+        return response
+
+
+class TestFastSearch:
+    """MCF search uses the fast POST /v2/search and fills descriptions."""
+
+    @pytest.fixture
+    def scraper(self, monkeypatch: pytest.MonkeyPatch) -> MyCareersFutureScraper:
+        """An enabled scraper with no waits."""
+        monkeypatch.setenv("MCF_ENABLED", "true")
+        return MyCareersFutureScraper(rate_limit=0)
+
+    def test_search_posts_to_v2_search(self, scraper: MyCareersFutureScraper) -> None:
+        """The search goes to POST /v2/search with the query in the body."""
+        session = FastSearchSession([])
+        scraper._session = session  # type: ignore[assignment]
+        scraper.search(SearchParams(keywords=["AI Engineer"]))
+        assert session.posts[0]["url"].endswith("/v2/search")
+        assert session.posts[0]["json"]["search"] == "AI Engineer"
+        assert session.posts[0]["params"]["page"] == 0
+
+    def test_descriptions_come_from_the_detail_page(
+        self, scraper: MyCareersFutureScraper
+    ) -> None:
+        """Each result without a description gets one from GET /v2/jobs/{id}."""
+        session = FastSearchSession([_summary("a1", "AI Engineer")])
+        scraper._session = session  # type: ignore[assignment]
+        result = scraper.search(SearchParams(keywords=["AI Engineer"]))
+        assert session.detail_ids == ["a1"]
+        assert "About a1" in result.listings[0].description
+
+    def test_a_job_is_fetched_once_across_keywords(
+        self, scraper: MyCareersFutureScraper
+    ) -> None:
+        """Two keywords that find one job make one detail call."""
+        session = FastSearchSession([_summary("a1", "AI Engineer")])
+        scraper._session = session  # type: ignore[assignment]
+        scraper.search(SearchParams(keywords=["AI Engineer"]))
+        scraper.search(SearchParams(keywords=["LLM Engineer"]))
+        assert session.detail_ids == ["a1"]
+
+    def test_job_without_detail_page_keeps_its_summary(
+        self, scraper: MyCareersFutureScraper
+    ) -> None:
+        """A failed detail call keeps the job with the search fields."""
+        session = FastSearchSession([_summary("a1", "AI Engineer")], missing=("a1",))
+        scraper._session = session  # type: ignore[assignment]
+        result = scraper.search(SearchParams(keywords=["AI Engineer"]))
+        assert [job.title for job in result.listings] == ["AI Engineer"]
+
+    def test_results_are_capped_at_one_page(
+        self, scraper: MyCareersFutureScraper
+    ) -> None:
+        """At most 20 results (one page) for each keyword, so details stay bounded."""
+        rows = [_summary(f"j{i}", f"Engineer {i}") for i in range(25)]
+        session = FastSearchSession(rows)
+        scraper._session = session  # type: ignore[assignment]
+        result = scraper.search(SearchParams(keywords=["Engineer"], limit=50))
+        assert len(result.listings) == 20
+        assert len(session.posts) == 1
+        assert len(session.detail_ids) == 20
+
+    def test_503_query_timeout_is_retried(self) -> None:
+        """A 503 database time-out is retried like a 504."""
+        message = 'MyCareersFuture API returned HTTP 503: {"name":"QueryTimeoutError"}'
+        assert MyCareersFutureScraper._mcf_page_error_retryable(message)
+
+
+def test_requests_are_spaced_by_the_rate_limit(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The second request in a row waits; the base class alone never did."""
+    scraper = MyCareersFutureScraper(rate_limit=1.0)
+    sleeps: List[float] = []
+    monkeypatch.setattr(
+        "src.scrapers.base.time.sleep", lambda seconds: sleeps.append(seconds)
+    )
+    scraper._rate_limit_wait()
+    scraper._rate_limit_wait()
+    assert len(sleeps) == 1
+    assert sleeps[0] > 0.5

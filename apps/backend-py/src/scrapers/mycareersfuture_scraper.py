@@ -38,10 +38,15 @@ logger = logging.getLogger(__name__)
 MCF_API_BASE = "https://api.mycareersfuture.gov.sg/v2"
 MCF_PUBLIC_JOB_BASE = "https://www.mycareersfuture.gov.sg/job"
 
-# Careful caps: never unbounded dump of the portal inventory.
+# Careful caps: never unbounded dump of the portal inventory. Search rows
+# have no description, so each one costs a detail call: keep one page.
 DEFAULT_PAGE_SIZE = 20
-MAX_PAGES = 3
-MAX_RESULTS = 60
+MAX_PAGES = 1
+MAX_RESULTS = 20
+
+# Detail rows kept for the life of the scraper, so a job that two keywords
+# find is fetched once. The backend starts fresh for each morning run.
+DETAIL_CACHE_MAX = 500
 
 
 def mcf_enabled() -> bool:
@@ -78,6 +83,7 @@ class MyCareersFutureScraper(BaseScraper):
         kwargs.setdefault("rate_limit", 1.5)
         kwargs.setdefault("timeout", 30)
         super().__init__(**kwargs)
+        self._detail_cache: Dict[str, Dict[str, Any]] = {}
         self._session = requests.Session()
         self._session.headers.update(
             {
@@ -182,7 +188,7 @@ class MyCareersFutureScraper(BaseScraper):
                 if len(listings) >= limit:
                     break
                 try:
-                    listings.append(self._parse_job(raw))
+                    listings.append(self._parse_job(self._with_details(raw)))
                 except Exception as exc:  # noqa: BLE001 — skip bad rows
                     logger.warning("Skipping MCF job parse error: %s", exc)
 
@@ -204,6 +210,72 @@ class MyCareersFutureScraper(BaseScraper):
             },
         )
 
+    def _rate_limit_wait(self) -> None:
+        """
+        Wait for the rate limit, then record this request's start time.
+
+        ``BaseScraper`` records the time only on its browser path, so on
+        its own the wait never happened for these HTTP calls.
+        """
+        super()._rate_limit_wait()
+        self._last_request_time = time.time()
+
+    def _with_details(self, raw: Dict[str, Any]) -> Dict[str, Any]:
+        """
+        Return a search row with the fields of its detail page.
+
+        ``POST /v2/search`` rows have no description, experience or working
+        hours. Rows that already have a description are kept as they are.
+
+        Args:
+            raw: One search row.
+
+        Returns:
+            The detail row, or ``raw`` when the detail call fails.
+        """
+        if raw.get("description"):
+            return raw
+        uuid = str(raw.get("uuid") or "")
+        if not uuid:
+            return raw
+        if uuid not in self._detail_cache:
+            detail = self._fetch_job_raw(uuid)
+            if detail is None:
+                return raw
+            if len(self._detail_cache) >= DETAIL_CACHE_MAX:
+                self._detail_cache.clear()
+            self._detail_cache[uuid] = detail
+        return self._detail_cache[uuid]
+
+    def _fetch_job_raw(self, uuid: str) -> Optional[Dict[str, Any]]:
+        """
+        Fetch the JSON of one job with ``GET /v2/jobs/{uuid}``.
+
+        Args:
+            uuid: MCF job uuid.
+
+        Returns:
+            The job object, or None when it is not found or the call fails.
+        """
+        self._rate_limit_wait()
+        try:
+            response = self._session.get(
+                f"{MCF_API_BASE}/jobs/{uuid}",
+                timeout=self.timeout,
+            )
+            if response.status_code == 404:
+                return None
+            response.raise_for_status()
+        except requests.exceptions.RequestException as exc:
+            logger.warning("MCF job-details failed for %s: %s", uuid, exc)
+            return None
+        body = response.json()
+        # Detail endpoint may return the job object directly or wrapped.
+        raw = body.get("result") or body.get("data") or body
+        if not isinstance(raw, dict) or not raw.get("uuid"):
+            return None
+        return raw
+
     def get_job_details(self, job_id: str) -> Optional[JobListing]:
         """
         Fetch one job by MCF uuid when available.
@@ -216,25 +288,8 @@ class MyCareersFutureScraper(BaseScraper):
         """
         if not mcf_enabled():
             return None
-        uuid = job_id.removeprefix("mcf-")
-        self._rate_limit_wait()
-        try:
-            response = self._session.get(
-                f"{MCF_API_BASE}/jobs/{uuid}",
-                timeout=self.timeout,
-            )
-            if response.status_code == 404:
-                return None
-            response.raise_for_status()
-        except requests.exceptions.RequestException as exc:
-            logger.warning("MCF job-details failed for %s: %s", job_id, exc)
-            return None
-        body = response.json()
-        # Detail endpoint may return the job object directly or wrapped.
-        raw = body.get("result") or body.get("data") or body
-        if not isinstance(raw, dict) or not raw.get("uuid"):
-            return None
-        return self._parse_job(raw)
+        raw = self._fetch_job_raw(job_id.removeprefix("mcf-"))
+        return self._parse_job(raw) if raw is not None else None
 
     def _fetch_page(self, *, query: str, page: int, page_size: int) -> Dict[str, Any]:
         """
@@ -283,10 +338,10 @@ class MyCareersFutureScraper(BaseScraper):
             message: Exception text from ``_fetch_page_once``.
 
         Returns:
-            True for time-outs and HTTP 504 only.
+            True for time-outs, HTTP 504, and HTTP 503 (a database time-out).
         """
         text = message.lower()
-        if "http 504" in text:
+        if "http 504" in text or "http 503" in text:
             return True
         return "timed out" in text or "timeout" in text
 
@@ -307,14 +362,13 @@ class MyCareersFutureScraper(BaseScraper):
         Raises:
             ScrapingException: On HTTP or network failure.
         """
+        # The site's own search. ``GET /v2/jobs?search=`` runs a slow database
+        # query (6 to 9 s a page) that times out (HTTP 503) in the morning.
         try:
-            response = self._session.get(
-                f"{MCF_API_BASE}/jobs",
-                params={
-                    "search": query,
-                    "limit": page_size,
-                    "page": page,
-                },
+            response = self._session.post(
+                f"{MCF_API_BASE}/search",
+                params={"limit": page_size, "page": page},
+                json={"search": query},
                 timeout=self.timeout,
             )
             response.raise_for_status()
