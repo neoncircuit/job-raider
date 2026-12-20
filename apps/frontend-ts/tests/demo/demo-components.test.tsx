@@ -62,6 +62,21 @@ describe("DemoGate", () => {
     );
     expect(screen.queryByText("the app")).not.toBeInTheDocument();
   });
+
+  it("stops waiting and offers a reload when the worker never answers", async () => {
+    vi.stubEnv("NEXT_PUBLIC_DEMO_MODE", "1");
+    startDemo.mockReturnValue(new Promise<void>(() => {}));
+
+    render(<DemoGate startTimeoutMs={20}>the app</DemoGate>);
+
+    await waitFor(() =>
+      expect(screen.getByRole("status")).toHaveTextContent(
+        "The demo did not start",
+      ),
+    );
+    expect(screen.getByRole("button", { name: /reload/i })).toBeInTheDocument();
+    expect(screen.queryByText("the app")).not.toBeInTheDocument();
+  });
 });
 
 describe("demo notes", () => {
