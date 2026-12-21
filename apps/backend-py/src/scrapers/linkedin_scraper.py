@@ -18,7 +18,7 @@ from urllib.parse import urlencode, urljoin, urlparse
 from bs4 import BeautifulSoup
 
 from ..models.job_listing import JobListing, JobListingCollection, JobSource
-from .base import BaseScraper, SearchParams
+from .base import BaseScraper, RateLimitError, SearchParams
 
 
 class LinkedInScraper(BaseScraper):
@@ -36,6 +36,11 @@ class LinkedInScraper(BaseScraper):
 
     # Cap on how many listings get enriched with descriptions per search.
     _MAX_ENRICH = 25
+
+    # LinkedIn answers 429 or its own 999 when it refuses a request, or
+    # redirects to one of these sign-in pages.
+    _REFUSED_STATUSES = frozenset({429, 999})
+    _SIGN_IN_PATHS = ("/authwall", "/login", "/checkpoint", "/uas/login")
 
     @property
     def source_name(self) -> JobSource:
@@ -122,6 +127,10 @@ class LinkedInScraper(BaseScraper):
 
         Returns:
             JobListingCollection with enriched listings.
+
+        Raises:
+            RateLimitError: If LinkedIn refuses the search page. A refused
+                detail page only ends the enrichment.
         """
         url = self.build_search_url(params)
         html = self._fetch_page(url)
@@ -136,6 +145,8 @@ class LinkedInScraper(BaseScraper):
                 detailed = self.get_job_details(listing.job_id)
                 if detailed and detailed.description:
                     listing.description = detailed.description
+            except RateLimitError:
+                break
             except Exception:
                 pass
 
@@ -147,6 +158,22 @@ class LinkedInScraper(BaseScraper):
                 "searched_at": datetime.now().isoformat(),
             },
         )
+
+    def _raise_if_refused(self, status: Optional[int], url: str) -> None:
+        """
+        Raise when LinkedIn refused the request or asks for a sign-in.
+
+        Args:
+            status: HTTP status of the final response, or None if unknown.
+            url: Address after redirects.
+
+        Raises:
+            RateLimitError: If the request was refused.
+        """
+        if status in self._REFUSED_STATUSES:
+            raise RateLimitError(f"LinkedIn refused the request (HTTP {status})")
+        if urlparse(url).path.startswith(self._SIGN_IN_PATHS):
+            raise RateLimitError("LinkedIn refused the request (sign-in page)")
 
     # ------------------------------------------------------------------
     # Parsing
@@ -260,13 +287,17 @@ class LinkedInScraper(BaseScraper):
 
         Uses lightweight ``requests`` (not Playwright) for faster
         individual page fetching.  Falls back to ``None`` on any
-        failure so the caller can keep the basic listing.
+        other failure so the caller can keep the basic listing.
 
         Args:
             job_id: LinkedIn job identifier.
 
         Returns:
             JobListing with description and metadata, or None.
+
+        Raises:
+            RateLimitError: If LinkedIn refuses the request, so the caller
+                can stop asking.
         """
         import requests as req
 
@@ -280,6 +311,7 @@ class LinkedInScraper(BaseScraper):
         try:
             self._rate_limit_wait()
             response = req.get(url, headers=headers, timeout=self.timeout)
+            self._raise_if_refused(response.status_code, response.url)
             if response.status_code != 200:
                 return None
 
@@ -307,6 +339,8 @@ class LinkedInScraper(BaseScraper):
                 description=description,
             )
 
+        except RateLimitError:
+            raise
         except Exception:
             return None
 
@@ -432,6 +466,8 @@ class LinkedInScraper(BaseScraper):
                 continue
             try:
                 detailed = self.get_job_details(listing.job_id)
+            except RateLimitError:
+                break
             except Exception:
                 continue
             if detailed and detailed.description:

@@ -285,6 +285,7 @@ def enrich_shortlist_payload_descriptions(
     if not isinstance(jobs, list) or not jobs:
         return payload
 
+    from ..scrapers.base import RateLimitError
     from ..scrapers.linkedin_scraper import LinkedInScraper
 
     scraper = LinkedInScraper()
@@ -302,6 +303,8 @@ def enrich_shortlist_payload_descriptions(
             continue
         try:
             detailed = scraper.get_job_details(str(job_id))
+        except RateLimitError:
+            break
         except Exception:
             continue
         if detailed and detailed.description:

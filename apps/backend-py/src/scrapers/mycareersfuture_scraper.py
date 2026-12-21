@@ -210,16 +210,6 @@ class MyCareersFutureScraper(BaseScraper):
             },
         )
 
-    def _rate_limit_wait(self) -> None:
-        """
-        Wait for the rate limit, then record this request's start time.
-
-        ``BaseScraper`` records the time only on its browser path, so on
-        its own the wait never happened for these HTTP calls.
-        """
-        super()._rate_limit_wait()
-        self._last_request_time = time.time()
-
     def _with_details(self, raw: Dict[str, Any]) -> Dict[str, Any]:
         """
         Return a search row with the fields of its detail page.

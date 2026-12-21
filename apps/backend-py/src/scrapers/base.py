@@ -191,6 +191,7 @@ class BaseScraper(ABC):
             HTML content
 
         Raises:
+            RateLimitError: If the site refuses the request (not retried)
             ScrapingException: If fetch fails after retries
         """
         self._rate_limit_wait()
@@ -208,17 +209,21 @@ class BaseScraper(ABC):
                     page.set_extra_http_headers({"User-Agent": self.user_agent})
 
                     # Navigate and wait for content
-                    page.goto(url, timeout=self.timeout * 1000)
+                    response = page.goto(url, timeout=self.timeout * 1000)
                     page.wait_for_timeout(2000)  # Wait for JS to render
+                    self._raise_if_refused(
+                        response.status if response else None, page.url
+                    )
 
                     html = page.content()
                     browser.close()
 
                     self._request_count += 1
-                    self._last_request_time = time.time()
 
                     return html
 
+            except RateLimitError:
+                raise
             except Exception as e:
                 if attempt < self.max_retries - 1:
                     wait_time = (attempt + 1) * 5  # Exponential backoff
@@ -229,12 +234,34 @@ class BaseScraper(ABC):
                         f"Failed to fetch page after {self.max_retries} attempts: {str(e)}"
                     )
 
+    def _raise_if_refused(self, status: Optional[int], url: str) -> None:
+        """
+        Raise when the site refused the request instead of answering it.
+
+        Args:
+            status: HTTP status of the final response, or None if unknown
+            url: Address after redirects
+
+        Raises:
+            RateLimitError: If the status is 429 (too many requests)
+        """
+        if status == 429:
+            raise RateLimitError(
+                f"{self.source_name.value} refused the request (HTTP 429)"
+            )
+
     def _rate_limit_wait(self) -> None:
-        """Wait to respect rate limit between requests."""
+        """
+        Wait for the rate limit, then record this request's start time.
+
+        Every request path calls this first, so the time is recorded here and
+        not after the request.
+        """
         if self._last_request_time > 0:
             elapsed = time.time() - self._last_request_time
             if elapsed < self.rate_limit:
                 time.sleep(self.rate_limit - elapsed + random.uniform(0, 0.5))
+        self._last_request_time = time.time()
 
     def _default_user_agent(self) -> str:
         """Return a default user agent string."""

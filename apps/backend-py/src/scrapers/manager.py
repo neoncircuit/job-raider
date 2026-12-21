@@ -10,6 +10,7 @@ Date: 2026-04-20
 
 import json
 import math
+import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime
 from pathlib import Path
@@ -17,7 +18,7 @@ from typing import Any, Dict, List, Optional, Type
 
 from ..models.job_listing import JobListing, JobListingCollection, JobSource
 from ..utils.logger import Components, get_logger
-from .base import BaseScraper, SearchParams
+from .base import BaseScraper, RateLimitError, SearchParams
 from .careersatgov_scraper import CareersAtGovScraper, careersatgov_enabled
 from .company_sites.company_sites_scraper import (
     CompanySitesScraper,
@@ -66,11 +67,19 @@ def available_sources() -> List[JobSource]:
 
 
 # Sources whose searches run one at a time: MyCareersFuture times out under
-# load, and JSearch has a small plan with a rate limit.
-SERIAL_SOURCES = frozenset({JobSource.MYCAREERSFUTURE, JobSource.JSEARCH})
+# load, JSearch has a small plan with a rate limit, and LinkedIn refuses
+# many requests at the same time.
+SERIAL_SOURCES = frozenset(
+    {JobSource.MYCAREERSFUTURE, JobSource.JSEARCH, JobSource.LINKEDIN}
+)
 
 # MyCareersFuture stops for the run after this many failed searches in a row.
 MCF_MAX_FAILURES_IN_ROW = 2
+
+# LinkedIn refuses requests for a short time only, so a refused search is
+# tried once more after this wait. The limit on waits keeps a run short.
+LINKEDIN_REFUSAL_WAIT_SEC = 60
+LINKEDIN_MAX_WAITS = 3
 
 # Each keyword search gets at least this many results, so a long keyword
 # list does not shrink every search to almost nothing.
@@ -218,8 +227,8 @@ class ScraperManager:
         serial_sources = [source for source in active if source in SERIAL_SOURCES]
         parallel_sources = [source for source in active if source not in SERIAL_SOURCES]
 
-        # Each one-at-a-time source gets its own worker, so MyCareersFuture
-        # and JSearch run side by side and do not take workers from the rest.
+        # Each one-at-a-time source gets its own worker, so they run side by
+        # side and do not take workers from the rest.
         workers = self.max_workers + len(serial_sources)
         with ThreadPoolExecutor(max_workers=workers) as executor:
             futures = [
@@ -310,6 +319,22 @@ class ScraperManager:
             return "stopped after HTTP 429"
         return "stopped after JSearch HTTP error"
 
+    @staticmethod
+    def _linkedin_refused(source: JobSource, error: str | None) -> bool:
+        """
+        Return whether LinkedIn refused a search.
+
+        Args:
+            source: The source that ran the search.
+            error: Error text on the search record, or None.
+
+        Returns:
+            True for a ``RateLimitError`` of LinkedIn.
+        """
+        return source == JobSource.LINKEDIN and str(error).startswith(
+            RateLimitError.__name__
+        )
+
     @classmethod
     def _serial_stop_reason(
         cls, source: JobSource, error: str | None, failures_in_row: int
@@ -318,6 +343,8 @@ class ScraperManager:
         Decide if a one-at-a-time source stops for the rest of the run.
 
         JSearch stops after its first HTTP 403 or 429 (plan or rate limit).
+        LinkedIn stops after a refused search; ``_run_serial_source`` has
+        already tried that search again by then.
         MyCareersFuture stops after ``MCF_MAX_FAILURES_IN_ROW`` failed
         searches in a row, because each failed search costs about 100 s of
         time-outs and retries.
@@ -332,6 +359,8 @@ class ScraperManager:
         """
         if source == JobSource.JSEARCH and cls._jsearch_quota_error(error):
             return cls._jsearch_stop_reason(str(error))
+        if cls._linkedin_refused(source, error):
+            return "stopped after LinkedIn refused a request"
         if (
             source == JobSource.MYCAREERSFUTURE
             and failures_in_row >= MCF_MAX_FAILURES_IN_ROW
@@ -368,6 +397,10 @@ class ScraperManager:
         """
         Run the searches of one source one at a time, with an early stop.
 
+        A search that LinkedIn refuses is tried once more after
+        ``LINKEDIN_REFUSAL_WAIT_SEC``, at most ``LINKEDIN_MAX_WAITS`` times
+        in a run.
+
         Args:
             source: A source in ``SERIAL_SOURCES``.
             searches: The keyword searches of the run.
@@ -379,11 +412,24 @@ class ScraperManager:
         listings: List[JobListing] = []
         stop_reason: str | None = None
         failures_in_row = 0
+        waits = 0
         for search in searches:
             if stop_reason:
                 records.append(self._skipped_record(source, search, stop_reason))
                 continue
             record, found = self._run_search_record(source, search)
+            if (
+                self._linkedin_refused(source, record["error"])
+                and waits < LINKEDIN_MAX_WAITS
+            ):
+                waits += 1
+                self.logger.warning(
+                    "%s refused a search; try it again in %d s",
+                    source.value,
+                    LINKEDIN_REFUSAL_WAIT_SEC,
+                )
+                time.sleep(LINKEDIN_REFUSAL_WAIT_SEC)
+                record, found = self._run_search_record(source, search)
             records.append(record)
             listings.extend(found)
             failures_in_row = failures_in_row + 1 if record.get("error") else 0
