@@ -120,7 +120,8 @@ class LinkedInScraper(BaseScraper):
         Overrides the base search to merge descriptions fetched from
         individual job detail pages into the basic search results.
         Enrichment is capped at ``_MAX_ENRICH`` listings to keep
-        response times reasonable.
+        response times reasonable, and is off when ``params.fetch_details``
+        is False.
 
         Args:
             params: Search parameters.
@@ -136,7 +137,9 @@ class LinkedInScraper(BaseScraper):
         html = self._fetch_page(url)
         listings = self.parse_job_listings(html)
 
-        enrich_count = min(len(listings), self._MAX_ENRICH)
+        enrich_count = (
+            min(len(listings), self._MAX_ENRICH) if params.fetch_details else 0
+        )
         for i in range(enrich_count):
             listing = listings[i]
             if listing.description:

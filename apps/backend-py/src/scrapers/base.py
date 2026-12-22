@@ -54,6 +54,8 @@ class SearchParams(BaseModel):
     remote: bool = False
     days_since_posted: Optional[int] = None  # e.g., 7, 30
     limit: int = 100
+    # False: LinkedIn returns search cards only and does not open job pages.
+    fetch_details: bool = True
 
 
 class BaseScraper(ABC):

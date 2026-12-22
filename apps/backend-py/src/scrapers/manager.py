@@ -81,6 +81,10 @@ MCF_MAX_FAILURES_IN_ROW = 2
 LINKEDIN_REFUSAL_WAIT_SEC = 60
 LINKEDIN_MAX_WAITS = 3
 
+# Wait between two LinkedIn searches. LinkedIn refuses search pages that
+# follow each other too fast.
+LINKEDIN_SEARCH_GAP_SEC = 15
+
 # Each keyword search gets at least this many results, so a long keyword
 # list does not shrink every search to almost nothing.
 MIN_RESULTS_PER_KEYWORD = 10
@@ -399,7 +403,8 @@ class ScraperManager:
 
         A search that LinkedIn refuses is tried once more after
         ``LINKEDIN_REFUSAL_WAIT_SEC``, at most ``LINKEDIN_MAX_WAITS`` times
-        in a run.
+        in a run. LinkedIn searches also have ``LINKEDIN_SEARCH_GAP_SEC``
+        between them.
 
         Args:
             source: A source in ``SERIAL_SOURCES``.
@@ -413,10 +418,12 @@ class ScraperManager:
         stop_reason: str | None = None
         failures_in_row = 0
         waits = 0
-        for search in searches:
+        for index, search in enumerate(searches):
             if stop_reason:
                 records.append(self._skipped_record(source, search, stop_reason))
                 continue
+            if source == JobSource.LINKEDIN and index > 0:
+                time.sleep(LINKEDIN_SEARCH_GAP_SEC)
             record, found = self._run_search_record(source, search)
             if (
                 self._linkedin_refused(source, record["error"])

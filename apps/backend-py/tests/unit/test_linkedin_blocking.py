@@ -17,6 +17,7 @@ from src.scrapers.linkedin_scraper import LinkedInScraper
 from src.scrapers.manager import (
     LINKEDIN_MAX_WAITS,
     LINKEDIN_REFUSAL_WAIT_SEC,
+    LINKEDIN_SEARCH_GAP_SEC,
     ScraperManager,
 )
 
@@ -266,7 +267,11 @@ def test_refused_search_is_tried_once_more_after_a_wait(
     fake = PlannedFake([False, True])
     rows, waits = _run_linkedin(fake, ["a", "b", "c"], tmp_path, monkeypatch)
     assert fake.keywords == ["a", "b", "b", "c"]
-    assert waits == [LINKEDIN_REFUSAL_WAIT_SEC]
+    assert waits == [
+        LINKEDIN_SEARCH_GAP_SEC,
+        LINKEDIN_REFUSAL_WAIT_SEC,
+        LINKEDIN_SEARCH_GAP_SEC,
+    ]
     assert len(rows) == 3
     assert not any(row["error"] or row.get("skip_reason") for row in rows)
 
@@ -278,7 +283,7 @@ def test_second_refusal_of_a_search_stops_linkedin(
     fake = PlannedFake([False, True, True])
     rows, waits = _run_linkedin(fake, ["a", "b", "c", "d"], tmp_path, monkeypatch)
     assert fake.keywords == ["a", "b", "b"]
-    assert len(waits) == 1
+    assert waits == [LINKEDIN_SEARCH_GAP_SEC, LINKEDIN_REFUSAL_WAIT_SEC]
     assert [bool(row["error"]) for row in rows] == [False, True, False, False]
     assert [bool(row.get("skip_reason")) for row in rows] == [False, False, True, True]
 
@@ -289,6 +294,22 @@ def test_waits_of_a_run_are_limited(
     """LinkedIn cannot hold the morning run with one wait per search."""
     fake = PlannedFake([True, False] * 7)
     rows, waits = _run_linkedin(fake, list("abcdefg"), tmp_path, monkeypatch)
-    assert len(waits) == LINKEDIN_MAX_WAITS
+    assert waits.count(LINKEDIN_REFUSAL_WAIT_SEC) == LINKEDIN_MAX_WAITS
     assert rows[LINKEDIN_MAX_WAITS]["error"]
     assert rows[LINKEDIN_MAX_WAITS + 1].get("skip_reason")
+
+
+def test_only_linkedin_searches_have_a_gap(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """MyCareersFuture has its own request pace and does not wait here."""
+    waits: List[float] = []
+    monkeypatch.setattr("src.scrapers.manager.time.sleep", waits.append)
+    manager = ScraperManager(output_dir=str(tmp_path))
+    fake = PlannedFake([])
+    manager.scrapers = {JobSource.MYCAREERSFUTURE: fake}  # type: ignore[dict-item]
+    manager.search_all(
+        SearchParams(keywords=["a", "b", "c"]), sources=[JobSource.MYCAREERSFUTURE]
+    )
+    assert fake.keywords == ["a", "b", "c"]
+    assert waits == []

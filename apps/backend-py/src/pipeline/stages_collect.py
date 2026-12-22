@@ -66,6 +66,8 @@ class CollectStages(StageBase):
             params = SearchParams(
                 keywords=keywords,
                 location=locations[0] if locations else None,
+                # The scoring stage opens the job pages of the best jobs only.
+                fetch_details=False,
             )
             collection = self.scraper_manager.search_all(params, sources=source_enums)
             listings = collection.listings

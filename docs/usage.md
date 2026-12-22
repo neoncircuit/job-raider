@@ -750,7 +750,17 @@ flowchart TD
 
 **Telegram digest.** When any source has a failed or skipped search, the digest adds one line after the date header, for example: `Sources with errors: LinkedIn (7 of 7), JSearch (1 of 7)`. The line is also sent on a day with no new jobs.
 
-**Early stop.** MyCareersFuture, JSearch, and LinkedIn run their searches one at a time, side by side. JSearch stops for the run after its first HTTP 403 or 429. When LinkedIn refuses a search (HTTP 429 or 999, or a sign-in page), the app waits 60 seconds and tries that search once more. LinkedIn stops for the run if it refuses the search again, or at the next refusal after 3 waits. MyCareersFuture stops after 2 failed searches in a row, because each failed search can take about 100 seconds of time-outs and retries. The other searches of that source show as skipped. This keeps a run well inside the 15-minute limit of the morning webhook call.
+**Early stop.** MyCareersFuture, JSearch, and LinkedIn run their searches one at a time, side by side. JSearch stops for the run after its first HTTP 403 or 429. LinkedIn searches have 15 seconds between them. When LinkedIn refuses a search (HTTP 429 or 999, or a sign-in page), the app waits 60 seconds and tries that search once more. LinkedIn stops for the run if it refuses the search again, or at the next refusal after 3 waits. MyCareersFuture stops after 2 failed searches in a row, because each failed search can take about 100 seconds of time-outs and retries. The other searches of that source show as skipped. This keeps a run well inside the 15-minute limit of the morning webhook call.
+
+**LinkedIn descriptions.** A LinkedIn search result has no job description, and a job without one scores low. LinkedIn refuses many requests, so a pipeline run does not open the page of each job. The scoring stage opens the pages of the 15 best LinkedIn jobs (by title), and then scores those jobs again. It stops at the first page that LinkedIn refuses. The run result shows the counts in `stage_results.score_and_rank.descriptions`.
+
+```mermaid
+flowchart LR
+    A[Search cards: title only] --> B[First score]
+    B --> C[Open the pages of the 15 best LinkedIn jobs]
+    C --> D[Scam check and second score]
+    D --> E[Final ranking]
+```
 
 **Quick check.** From the project root:
 

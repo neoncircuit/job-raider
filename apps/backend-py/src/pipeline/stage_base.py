@@ -80,6 +80,26 @@ class StageBase:
     resume_formatter: ResumeFormatter
     _rag_ranker: Optional[RAGRanker]
 
+    def stage_filter_scams(
+        self,
+        listings: List[JobListing],
+        use_quick_filter: bool = True,
+    ) -> StageResult:
+        """
+        Filter out scam listings. ``CollectStages`` implements this.
+
+        Args:
+            listings: Job listings to filter.
+            use_quick_filter: Use the quick pre-filter first.
+
+        Returns:
+            StageResult with the listings that stay.
+
+        Raises:
+            NotImplementedError: Always. The subclass gives the real method.
+        """
+        raise NotImplementedError
+
     def _generate_cover_letter(
         self,
         job: JobListing,

@@ -6,15 +6,20 @@ apply method, and present the selection to the user.
 """
 
 from datetime import datetime
-from typing import List, Tuple
+from typing import Dict, List, Tuple
 
-from ..models.job_listing import JobListing
+from ..models.job_listing import JobListing, JobSource
 from ..rag.ranker import RAGMatchScore
 from ..scoring.distribution import score_distribution
 from ..scoring.matcher import MatchScore
+from ..scrapers.linkedin_scraper import LinkedInScraper
 from ..submission.applied_guard import AppliedGuard
 from ..submission.detector import ApplyMethod, SubmissionInfo
 from .stage_base import StageBase, StageResult
+
+# LinkedIn refuses many requests, so only this many of the best jobs without a
+# description get their job page opened before the final ranking.
+TOP_DESCRIPTION_LIMIT = 15
 
 
 class RankStages(StageBase):
@@ -27,6 +32,9 @@ class RankStages(StageBase):
     ) -> StageResult:
         """
         Stage 5: Score and rank listings by relevance.
+
+        The best LinkedIn jobs without a description get one first
+        (``_score_with_descriptions``), because a title alone scores low.
 
         Args:
             listings: Job listings to score
@@ -41,16 +49,10 @@ class RankStages(StageBase):
         try:
             self.logger.info(f"Scoring {len(listings)} listings")
 
-            scored = []
-            all_scored = []  # Every job, also below the cut-off (distribution only).
-            for job in listings:
-                score = self.job_matcher.score_job(
-                    job=job,
-                    profile=self.context.user_profile,
-                )
-                all_scored.append((job, score))
-                if score.total_score >= min_score:
-                    scored.append((job, score))
+            # Every job, also below the cut-off.
+            all_scored = [(job, self._score_one(job)) for job in listings]
+            all_scored, descriptions = self._score_with_descriptions(all_scored)
+            scored = [item for item in all_scored if item[1].total_score >= min_score]
 
             # Sort by score (descending)
             scored.sort(key=lambda x: x[1].total_score, reverse=True)
@@ -68,6 +70,7 @@ class RankStages(StageBase):
                 "max_score": max(scores) if scores else 0,
                 # Numbers only (bands, cut counts, component means), for calibration.
                 "distribution": score_distribution(all_scored),
+                "descriptions": descriptions,
             }
 
             self.logger.info(
@@ -93,6 +96,76 @@ class RankStages(StageBase):
                 timestamp=start_time,
                 error_message=str(e),
             )
+
+    def _score_one(self, job: JobListing) -> MatchScore:
+        """
+        Score one job against the profile of the run.
+
+        Args:
+            job: The job to score.
+
+        Returns:
+            The heuristic score.
+        """
+        return self.job_matcher.score_job(job=job, profile=self.context.user_profile)
+
+    def _score_with_descriptions(
+        self, all_scored: List[Tuple[JobListing, MatchScore]]
+    ) -> Tuple[List[Tuple[JobListing, MatchScore]], Dict[str, int]]:
+        """
+        Get descriptions for the best LinkedIn jobs, and score those again.
+
+        The jobs are the ``TOP_DESCRIPTION_LIMIT`` best by title score, newest
+        first at the same score. A job that gains a description also gets the
+        scam check again, because the scam stage saw only its title, and
+        loses its stored title-only embedding.
+
+        Args:
+            all_scored: Every job with its first score.
+
+        Returns:
+            The jobs with their final scores, and the counts of wanted and
+            filled descriptions.
+        """
+        scraper = self.scraper_manager.scrapers.get(JobSource.LINKEDIN)
+        missing = [
+            (job, score)
+            for job, score in all_scored
+            if job.source == JobSource.LINKEDIN and not job.description
+        ]
+        if not missing or not isinstance(scraper, LinkedInScraper):
+            return all_scored, {"wanted": 0, "filled": 0}
+
+        missing.sort(
+            key=lambda item: (
+                item[1].total_score,
+                item[0].posted_date.timestamp() if item[0].posted_date else 0.0,
+            ),
+            reverse=True,
+        )
+        wanted = [job for job, _ in missing[:TOP_DESCRIPTION_LIMIT]]
+        scraper.fill_missing_descriptions(wanted)
+        filled = [job for job in wanted if job.description]
+        self.logger.info(
+            "Descriptions for the best LinkedIn jobs: %d of %d",
+            len(filled),
+            len(wanted),
+        )
+        counts = {"wanted": len(wanted), "filled": len(filled)}
+        if not filled:
+            return all_scored, counts
+
+        if self._rag_ranker:
+            for job in filled:
+                self._rag_ranker.vector_store.delete_job(job.job_id)
+        check = self.stage_filter_scams(filled)
+        kept = {id(job) for job in (check.data if check.success else filled)}
+        changed = {id(job) for job in filled}
+        return [
+            (job, self._score_one(job) if id(job) in changed else score)
+            for job, score in all_scored
+            if id(job) not in changed or id(job) in kept
+        ], counts
 
     def stage_rag_rank(
         self,
