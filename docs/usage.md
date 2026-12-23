@@ -752,7 +752,7 @@ flowchart TD
 
 **Early stop.** MyCareersFuture, JSearch, and LinkedIn run their searches one at a time, side by side. JSearch stops for the run after its first HTTP 403 or 429. LinkedIn searches have 15 seconds between them. When LinkedIn refuses a search (HTTP 429 or 999, or a sign-in page), the app waits 60 seconds and tries that search once more. LinkedIn stops for the run if it refuses the search again, or at the next refusal after 3 waits. MyCareersFuture stops after 2 failed searches in a row, because each failed search can take about 100 seconds of time-outs and retries. The other searches of that source show as skipped. This keeps a run well inside the 15-minute limit of the morning webhook call.
 
-**LinkedIn descriptions.** A LinkedIn search result has no job description, and a job without one scores low. LinkedIn refuses many requests, so a pipeline run does not open the page of each job. The scoring stage opens the pages of the 15 best LinkedIn jobs (by title), and then scores those jobs again. It stops at the first page that LinkedIn refuses. The run result shows the counts in `stage_results.score_and_rank.descriptions`.
+**LinkedIn descriptions.** A LinkedIn search result has no job description, and a job without one scores low. LinkedIn refuses many requests, so a pipeline run does not open the page of each job. The scoring stage opens the pages of the 15 best LinkedIn jobs (by title), and then scores those jobs again. When LinkedIn refuses a page, the app waits 60 seconds and tries that page once more. At the next refusal it stops. The run result shows the counts in `stage_results.score_and_rank.descriptions`.
 
 ```mermaid
 flowchart LR
@@ -1244,7 +1244,19 @@ Each pipeline run can do 10 web searches for boards:
 
 A long list of names can need several runs. A name that is not complete at the end of a run continues at the next service in the next run.
 
-Each run then reads up to 20 known boards, with up to 40 requests and a delay of one second between requests. The boards of your target companies are read first. Then the run reads boards found by keyword search: boards that were never read first, then the boards with the oldest read.
+Each run then reads up to 20 known boards, with up to 40 requests and a delay of one second between requests. The boards of your target companies are read first. Then the run reads boards found by keyword search: boards that were never tried first, then the boards with the oldest try.
+
+A read that fails counts as a try, so a broken board goes to the back of the queue. When a board found by search answers HTTP 404 three times in a row, the app does not read it again. The boards of your target companies are always read. To make the app read such a board again, add its board link to **Target companies**.
+
+```mermaid
+flowchart LR
+    Queue["Queue: target boards, never tried, oldest try"] --> Try["Read the board"]
+    Try -->|success| Back["Back of the queue. 404 count is 0"]
+    Try -->|other error| Back
+    Try -->|HTTP 404| Count{"404 three times in a row?"}
+    Count -->|no| Later["Back of the queue. 404 count goes up"]
+    Count -->|"yes, and not a target"| Gone["Not read again"]
+```
 
 #### Which jobs the source keeps
 

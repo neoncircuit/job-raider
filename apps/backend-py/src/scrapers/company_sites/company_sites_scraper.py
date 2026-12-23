@@ -19,6 +19,7 @@ import requests
 
 from ...models.job_listing import JobListing, JobListingCollection, JobSource
 from ..base import BaseScraper, SearchParams
+from ._common import NOT_FOUND_ERROR
 from .board_discovery import DiscoveryCap, discover_boards
 from .board_models import BoardSource, CompanySiteBoard
 from .board_store import DEFAULT_STORE_PATH, BoardStore
@@ -360,6 +361,12 @@ class CompanySitesScraper(BaseScraper):
             )
             if result.error is None:
                 self._store.mark_last_read(board.provider, board.slug)
+            else:
+                self._store.mark_failed(
+                    board.provider,
+                    board.slug,
+                    not_found=result.error == NOT_FOUND_ERROR,
+                )
         return _ReadPayload(boards=batches, requests=self._requests)
 
     def _filter_payload(
@@ -465,18 +472,20 @@ class CompanySitesScraper(BaseScraper):
 
         Target boards (from the user's target companies) come first, so new
         discovered boards cannot push them past the cap. Within each group,
-        never-read boards come first, then the oldest read.
+        boards that were never tried come first, then the oldest try. A
+        failed read counts as a try, so a broken board does not keep its
+        place. Boards that are gone (``is_gone``) are left out.
 
         Returns:
             Boards in read order.
         """
-        boards = self._store.list_boards()
+        boards = [b for b in self._store.list_boards() if not b.is_gone]
 
         def sort_key(board: CompanySiteBoard) -> tuple[bool, int, str]:
             not_target = board.source != BoardSource.TARGET
-            if board.last_read_at is None:
+            if board.last_tried_at is None:
                 return (not_target, 0, board.added_at.isoformat())
-            return (not_target, 1, board.last_read_at.isoformat())
+            return (not_target, 1, board.last_tried_at.isoformat())
 
         boards.sort(key=sort_key)
         return boards[: self._max_boards]

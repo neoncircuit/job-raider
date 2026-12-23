@@ -17,7 +17,10 @@ from src.models.job_listing import JobListing, JobListingCollection, JobSource
 from src.pipeline.stages import PipelineContext, PipelineStages
 from src.pipeline.stages_rank import TOP_DESCRIPTION_LIMIT
 from src.scrapers.base import RateLimitError, SearchParams
-from src.scrapers.linkedin_scraper import LinkedInScraper
+from src.scrapers.linkedin_scraper import (
+    LINKEDIN_REFUSAL_WAIT_SEC,
+    LinkedInScraper,
+)
 from src.scrapers.storage import JobListingStorage
 
 DESCRIPTION = "Build data pipelines and APIs in Python with the platform team. " * 2
@@ -155,9 +158,10 @@ def test_refusal_keeps_the_title_scores(
     """After a refusal the rest keep their first score and the stage passes."""
     _plan_scores(stages, {"a": 62, "b": 61, "c": 60})
     calls = _answer_details(monkeypatch, refuse_after=1)
+    monkeypatch.setattr("src.scrapers.linkedin_scraper.time.sleep", lambda s: None)
     result = stages.stage_score_and_rank([_job(i) for i in "abc"], min_score=50)
     assert result.success
-    assert calls == ["a", "b"]
+    assert calls == ["a", "b", "b"]
     assert [score.total_score for _, score in result.data] == [90, 61, 60]
     assert result.metadata["descriptions"] == {"wanted": 3, "filled": 1}
 
@@ -217,3 +221,55 @@ def test_linkedin_search_follows_fetch_details(
         SearchParams(keywords=["Developer"], fetch_details=fetch_details)
     )
     assert len(calls) == expected
+
+
+def _refuse_calls(monkeypatch: pytest.MonkeyPatch, refused: set[int]) -> List[str]:
+    """
+    Refuse the detail calls with the given numbers, and record the sleeps.
+
+    Args:
+        monkeypatch: Pytest monkeypatch.
+        refused: Call numbers to refuse (the first call is 1).
+
+    Returns:
+        Job IDs asked for and "wait N" entries, in order.
+    """
+    events: List[str] = []
+
+    def details(self: LinkedInScraper, job_id: str) -> JobListing:
+        """Return a described job, or refuse."""
+        events.append(job_id)
+        if len([e for e in events if not e.startswith("wait")]) in refused:
+            raise RateLimitError("LinkedIn refused the request (HTTP 429)")
+        return _job(job_id, description=DESCRIPTION)
+
+    monkeypatch.setattr(LinkedInScraper, "get_job_details", details)
+    monkeypatch.setattr(
+        "src.scrapers.linkedin_scraper.time.sleep",
+        lambda seconds: events.append(f"wait {seconds:g}"),
+    )
+    return events
+
+
+def test_refused_page_is_tried_again_after_a_wait(
+    stages: PipelineStages, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """One short refusal does not cost every description."""
+    _plan_scores(stages, {"a": 50, "b": 45})
+    events = _refuse_calls(monkeypatch, {1})
+    result = stages.stage_score_and_rank([_job("a"), _job("b")], min_score=60)
+    assert events == ["a", f"wait {LINKEDIN_REFUSAL_WAIT_SEC}", "a", "b"]
+    assert result.metadata["descriptions"] == {"wanted": 2, "filled": 2}
+
+
+def test_second_refusal_stops_the_descriptions(
+    stages: PipelineStages, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The step waits only once, so the run stays short."""
+    _plan_scores(stages, {"a": 50, "b": 45, "c": 42})
+    events = _refuse_calls(monkeypatch, {1, 3})
+    result = stages.stage_score_and_rank(
+        [_job("a"), _job("b"), _job("c")], min_score=60
+    )
+    assert events == ["a", f"wait {LINKEDIN_REFUSAL_WAIT_SEC}", "a", "b"]
+    assert result.metadata["descriptions"] == {"wanted": 3, "filled": 1}

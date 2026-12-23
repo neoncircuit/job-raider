@@ -11,6 +11,9 @@ from typing import Any
 
 from .types import AtsProvider, CompanyNameOrigin
 
+# A board that answers HTTP 404 this many times in a row is not read again.
+NOT_FOUND_LIMIT = 3
+
 
 class BoardSource(str, Enum):
     """How a board entered the list."""
@@ -50,6 +53,8 @@ class CompanySiteBoard:
         discovered_keyword: Pipeline keyword for discovered boards.
         eu: Lever EU API host when true.
         company_name_origin: How the display company name was chosen.
+        last_failed_at: When the latest read failed, or None after a success.
+        not_found_count: HTTP 404 answers in a row.
     """
 
     provider: AtsProvider
@@ -62,11 +67,30 @@ class CompanySiteBoard:
     discovered_keyword: str | None = None
     eu: bool = False
     company_name_origin: CompanyNameOrigin | None = None
+    last_failed_at: datetime | None = None
+    not_found_count: int = 0
 
     @property
     def key(self) -> str:
         """Stable id for deduplication in the store."""
         return board_key(self.provider, self.slug)
+
+    @property
+    def last_tried_at(self) -> datetime | None:
+        """When the board was last read, with or without success."""
+        return _newer(self.last_read_at, self.last_failed_at)
+
+    @property
+    def is_gone(self) -> bool:
+        """
+        Whether the board no longer exists and must not be read.
+
+        Target boards are always read, because the user chose them.
+        """
+        return (
+            self.source != BoardSource.TARGET
+            and self.not_found_count >= NOT_FOUND_LIMIT
+        )
 
     def to_dict(self) -> dict[str, Any]:
         """
@@ -94,6 +118,12 @@ class CompanySiteBoard:
                 if self.company_name_origin is not None
                 else None
             ),
+            "last_failed_at": (
+                self.last_failed_at.astimezone(UTC).isoformat()
+                if self.last_failed_at
+                else None
+            ),
+            "not_found_count": self.not_found_count,
         }
 
     @classmethod
@@ -115,12 +145,9 @@ class CompanySiteBoard:
             added_at = datetime.fromisoformat(str(payload["added_at"]))
             if added_at.tzinfo is None:
                 added_at = added_at.replace(tzinfo=UTC)
-            last_raw = payload.get("last_read_at")
-            last_read_at = None
-            if last_raw:
-                last_read_at = datetime.fromisoformat(str(last_raw))
-                if last_read_at.tzinfo is None:
-                    last_read_at = last_read_at.replace(tzinfo=UTC)
+            last_read_at = _optional_time(payload.get("last_read_at"))
+            last_failed_at = _optional_time(payload.get("last_failed_at"))
+            not_found_count = int(payload.get("not_found_count") or 0)
             eu = bool(payload.get("eu", False))
             origin_raw = payload.get("company_name_origin")
             company_name_origin = None
@@ -139,6 +166,8 @@ class CompanySiteBoard:
             discovered_keyword=payload.get("discovered_keyword"),
             eu=eu,
             company_name_origin=company_name_origin,
+            last_failed_at=last_failed_at,
+            not_found_count=not_found_count,
         )
 
 
@@ -175,6 +204,25 @@ def _pick_name_origin(
     return left if _NAME_ORIGIN_RANK[left] >= _NAME_ORIGIN_RANK[right] else right
 
 
+def _optional_time(raw: Any) -> datetime | None:
+    """
+    Parse one optional stored timestamp.
+
+    Args:
+        raw: ISO text, or an empty value.
+
+    Returns:
+        Aware datetime (UTC when the text has no zone), or None.
+
+    Raises:
+        ValueError: If the text is not an ISO timestamp.
+    """
+    if not raw:
+        return None
+    parsed = datetime.fromisoformat(str(raw))
+    return parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)
+
+
 def _newer(a: datetime | None, b: datetime | None) -> datetime | None:
     """Return the later of two optional UTC timestamps."""
     if a is None:
@@ -191,7 +239,7 @@ def merge_board(
     Merge two records for the same provider and slug.
 
     Keeps the higher-priority source, newer company name when tied, the
-    earliest ``added_at``, and the newer ``last_read_at``.
+    earliest ``added_at``, the newer ``last_read_at``, and the failure record.
 
     Args:
         existing: Row already in the store.
@@ -234,4 +282,6 @@ def merge_board(
         discovered_keyword=keep.discovered_keyword or drop.discovered_keyword,
         eu=keep.eu or drop.eu,
         company_name_origin=name_origin,
+        last_failed_at=_newer(existing.last_failed_at, incoming.last_failed_at),
+        not_found_count=max(existing.not_found_count, incoming.not_found_count),
     )

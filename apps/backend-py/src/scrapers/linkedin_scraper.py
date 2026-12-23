@@ -11,6 +11,7 @@ Author: Job Raider
 Date: 2026-04-20
 """
 
+import time
 from datetime import datetime, timedelta
 from typing import List, Optional
 from urllib.parse import urlencode, urljoin, urlparse
@@ -18,7 +19,14 @@ from urllib.parse import urlencode, urljoin, urlparse
 from bs4 import BeautifulSoup
 
 from ..models.job_listing import JobListing, JobListingCollection, JobSource
+from ..utils.logger import Components, get_logger
 from .base import BaseScraper, RateLimitError, SearchParams
+
+logger = get_logger(Components.SCRAPERS)
+
+# LinkedIn refusals are short. A refused request is tried once more after
+# this wait.
+LINKEDIN_REFUSAL_WAIT_SEC = 60
 
 
 class LinkedInScraper(BaseScraper):
@@ -448,7 +456,9 @@ class LinkedInScraper(BaseScraper):
                     return self._clean_description(text)
         return None
 
-    def fill_missing_descriptions(self, listings: List[JobListing]) -> int:
+    def fill_missing_descriptions(
+        self, listings: List[JobListing], refusal_wait_sec: float = 0
+    ) -> int:
         """
         Fetch detail pages for listings that still lack a description.
 
@@ -457,19 +467,35 @@ class LinkedInScraper(BaseScraper):
 
         Args:
             listings: Job listings to enrich in place.
+            refusal_wait_sec: Seconds to wait after the first refused page,
+                before that page is tried once more. With 0, or at the next
+                refusal, the method stops.
 
         Returns:
             Number of listings that gained a description.
         """
         filled = 0
+        can_wait = refusal_wait_sec > 0
         for listing in listings:
             if listing.description and len(listing.description.strip()) > 50:
                 continue
             if listing.source != JobSource.LINKEDIN:
                 continue
             try:
-                detailed = self.get_job_details(listing.job_id)
-            except RateLimitError:
+                try:
+                    detailed = self.get_job_details(listing.job_id)
+                except RateLimitError:
+                    if not can_wait:
+                        raise
+                    can_wait = False
+                    logger.warning(
+                        "linkedin refused a job page; try it again in %g s",
+                        refusal_wait_sec,
+                    )
+                    time.sleep(refusal_wait_sec)
+                    detailed = self.get_job_details(listing.job_id)
+            except RateLimitError as exc:
+                logger.warning("Stopped the job pages: %s", exc)
                 break
             except Exception:
                 continue

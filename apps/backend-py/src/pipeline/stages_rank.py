@@ -12,7 +12,7 @@ from ..models.job_listing import JobListing, JobSource
 from ..rag.ranker import RAGMatchScore
 from ..scoring.distribution import score_distribution
 from ..scoring.matcher import MatchScore
-from ..scrapers.linkedin_scraper import LinkedInScraper
+from ..scrapers.linkedin_scraper import LINKEDIN_REFUSAL_WAIT_SEC, LinkedInScraper
 from ..submission.applied_guard import AppliedGuard
 from ..submission.detector import ApplyMethod, SubmissionInfo
 from .stage_base import StageBase, StageResult
@@ -118,7 +118,8 @@ class RankStages(StageBase):
         The jobs are the ``TOP_DESCRIPTION_LIMIT`` best by title score, newest
         first at the same score. A job that gains a description also gets the
         scam check again, because the scam stage saw only its title, and
-        loses its stored title-only embedding.
+        loses its stored title-only embedding. After a refused page the
+        step waits once and tries that page again.
 
         Args:
             all_scored: Every job with its first score.
@@ -144,7 +145,9 @@ class RankStages(StageBase):
             reverse=True,
         )
         wanted = [job for job, _ in missing[:TOP_DESCRIPTION_LIMIT]]
-        scraper.fill_missing_descriptions(wanted)
+        scraper.fill_missing_descriptions(
+            wanted, refusal_wait_sec=LINKEDIN_REFUSAL_WAIT_SEC
+        )
         filled = [job for job in wanted if job.description]
         self.logger.info(
             "Descriptions for the best LinkedIn jobs: %d of %d",

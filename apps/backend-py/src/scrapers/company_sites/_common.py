@@ -153,6 +153,10 @@ def location_from_parts(*parts: str | None) -> str | None:
     return ", ".join(cleaned)
 
 
+# Read error of a board that does not exist (any more).
+NOT_FOUND_ERROR = "HTTP 404"
+
+
 def load_json_response(url: str, fetch: FetchFn) -> tuple[Any | None, str | None]:
     """
     Fetch and decode JSON from a URL.

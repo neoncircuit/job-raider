@@ -12,6 +12,7 @@ import os
 import threading
 import uuid
 from collections.abc import Iterable
+from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -148,7 +149,7 @@ class BoardStore:
         self, provider: AtsProvider, slug: str, when: datetime | None = None
     ) -> bool:
         """
-        Set ``last_read_at`` for one board.
+        Record a successful read of one board, and clear its failure record.
 
         Args:
             provider: ATS provider.
@@ -164,17 +165,34 @@ class BoardStore:
             if row is None:
                 return False
             ts = when or datetime.now(tz=UTC)
-            self._rows[key] = CompanySiteBoard(
-                provider=row.provider,
-                slug=row.slug,
-                company=row.company,
-                source=row.source,
-                added_at=row.added_at,
-                last_read_at=ts,
-                source_url=row.source_url,
-                discovered_keyword=row.discovered_keyword,
-                eu=row.eu,
-                company_name_origin=row.company_name_origin,
+            self._rows[key] = replace(
+                row, last_read_at=ts, last_failed_at=None, not_found_count=0
+            )
+            self._save()
+            return True
+
+    def mark_failed(self, provider: AtsProvider, slug: str, *, not_found: bool) -> bool:
+        """
+        Record a failed read of one board.
+
+        Args:
+            provider: ATS provider.
+            slug: Board slug as stored.
+            not_found: True when the board answered HTTP 404. Any other
+                failure sets the count of 404 answers back to 0.
+
+        Returns:
+            True when the board existed and was updated.
+        """
+        with self._lock:
+            key = board_key(provider, slug)
+            row = self._rows.get(key)
+            if row is None:
+                return False
+            self._rows[key] = replace(
+                row,
+                last_failed_at=datetime.now(tz=UTC),
+                not_found_count=row.not_found_count + 1 if not_found else 0,
             )
             self._save()
             return True

@@ -26,7 +26,7 @@ from .company_sites.company_sites_scraper import (
 )
 from .jobstreet_scraper import JobStreetScraper, jobstreet_enabled
 from .jsearch_scraper import JSearchScraper
-from .linkedin_scraper import LinkedInScraper
+from .linkedin_scraper import LINKEDIN_REFUSAL_WAIT_SEC, LinkedInScraper
 from .mycareersfuture_scraper import MyCareersFutureScraper, mcf_enabled
 
 
@@ -76,9 +76,8 @@ SERIAL_SOURCES = frozenset(
 # MyCareersFuture stops for the run after this many failed searches in a row.
 MCF_MAX_FAILURES_IN_ROW = 2
 
-# LinkedIn refuses requests for a short time only, so a refused search is
-# tried once more after this wait. The limit on waits keeps a run short.
-LINKEDIN_REFUSAL_WAIT_SEC = 60
+# A refused LinkedIn search is tried once more after
+# ``LINKEDIN_REFUSAL_WAIT_SEC``. This limit on waits keeps a run short.
 LINKEDIN_MAX_WAITS = 3
 
 # Wait between two LinkedIn searches. LinkedIn refuses search pages that
