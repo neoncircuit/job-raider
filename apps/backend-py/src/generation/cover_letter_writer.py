@@ -28,11 +28,15 @@ from .cover_letter_grounding import (
     normalize_tech_name,
     redact_unsupported_technologies,
 )
+from .letter_opening import add_role_opening, role_opening
 from .letter_voice import remove_section_labels
 from .selector import SelectionOutput
 from .stock_phrase_polish import polish_stock_phrases, remove_em_dashes
 
 CoverLetterStyle = Literal["modern", "classic"]
+
+# ``model_used`` of the template letter, when no model wrote the text.
+TEMPLATE_FALLBACK_MODEL = "template_fallback"
 
 # Shared drafting rules for write + rewrite so grounding constraints stay aligned.
 _COVER_LETTER_RULES = (
@@ -47,11 +51,13 @@ _COVER_LETTER_RULES = (
     "4. Do NOT use generic phrases or templates\n"
     "5. Be direct and confident in tone\n"
     "6. Do NOT include headers, addresses, or date lines\n"
-    "7. Open with a specific hook: lead with the candidate's "
-    "most relevant concrete achievement or a specific detail "
-    "about the company's product, mission, or tech stack. "
-    "NEVER open with cliches like 'I am writing to express "
-    "my interest' or 'I am excited to apply'\n"
+    "7. The app writes the first sentence, which names the role and the "
+    "company. Do not write a title line, a greeting, or a sentence that "
+    "says you are applying. Start with a full first-person sentence about "
+    "the candidate's most relevant concrete experience. Do not open by "
+    "praising the company or by telling it what it does or needs. NEVER "
+    "open with cliches like 'I am writing to express my interest' or "
+    "'I am excited to apply'\n"
     "8. Include at least one quantified result (numbers, "
     "percentages, scale) from the candidate's background "
     "when one is available\n"
@@ -90,8 +96,8 @@ _COVER_LETTER_RULES = (
     "is similar to, comparable to, transferable to, or preparation for "
     "job duties that are not on the resume. Restate resume facts "
     "without claiming they satisfy unsupported duties\n"
-    "17. Prefer 3-5 short paragraphs: (1) concrete resume hook naming "
-    "the company and role, (2-3) one grounded evidence paragraph each, "
+    "17. Prefer 3-5 short paragraphs: (1) the strongest matching "
+    "resume fact, (2-3) one grounded evidence paragraph each, "
     "(final) brief CTA that restates facts already used. Do not pad "
     "with soft-sell filler\n"
     "18. Return ONLY the letter body as plain text, no JSON\n"
@@ -236,7 +242,7 @@ _MISSION_ABSENT_RULES = (
     "COMPANY MISSION CONTEXT:\n"
     "- No verified company-mission brief is available.\n"
     "- Do NOT invent the company's mission, vision, products, or "
-    "initiatives. Open with a resume achievement or a JD-stated fact only."
+    "initiatives. Open with a resume achievement only."
 )
 
 
@@ -269,6 +275,53 @@ def _system_prompt_for_style(
     else:
         prompt = prompt + "\n\n" + _MISSION_ABSENT_RULES
     return prompt
+
+
+def _opening_note(job: JobListing, style: CoverLetterStyle) -> str:
+    """
+    Tell the model which first sentence the app has already written.
+
+    Args:
+        job: Target job listing.
+        style: ``modern`` or ``classic``. A classic letter has its own role line.
+
+    Returns:
+        The note for the end of the user message, or "" when the app writes no
+        first sentence.
+    """
+    opening = role_opening(job.title, job.company) if style == "modern" else ""
+    if not opening:
+        return ""
+    return (
+        f"\n\nFIRST SENTENCE (already written, do not repeat it):\n{opening}\n\n"
+        "Write the rest of the complete letter: 4 paragraphs with a total of "
+        "200 to 280 words, separated by blank lines. Paragraph 1 continues "
+        "after the sentence above and begins with 'I' or 'My' and one concrete "
+        "fact from the candidate profile. Paragraphs 2 and 3 each give one "
+        "more experience or project. Paragraph 4 asks for a conversation "
+        "about the role."
+    )
+
+
+def _with_role_opening(
+    content: str, job: JobListing, profile: UserProfile, style: CoverLetterStyle
+) -> str:
+    """
+    Add the app's first sentence to a modern letter.
+
+    Args:
+        content: Letter text from the model.
+        job: Target job listing.
+        profile: Candidate profile, for the employers on the CV.
+        style: ``modern`` or ``classic``. A classic letter is not changed.
+
+    Returns:
+        The letter text.
+    """
+    if style != "modern":
+        return content
+    employers = [item.company for item in profile.experience]
+    return add_role_opening(content, job.title, job.company, employers)
 
 
 @dataclass
@@ -391,6 +444,7 @@ class CoverLetterWriter:
                     f"TARGET JOB:\n{job_context}\n\n"
                     f"SELECTION STRATEGY:\n{selection_context}\n\n"
                     f"CANDIDATE PROFILE:\n{profile_context}"
+                    f"{_opening_note(job, style)}"
                 ),
             ),
         ]
@@ -418,6 +472,7 @@ class CoverLetterWriter:
                 self.llm_router, content, style=style, model=model
             )
             content = remove_em_dashes(remove_section_labels(polish.content))
+            content = _with_role_opening(content, job, profile, style)
             word_count = len(content.split())
             model_used = (
                 response.model
@@ -731,6 +786,7 @@ class CoverLetterWriter:
                     f"CANDIDATE PROFILE:\n{profile_context}\n\n"
                     f"ORIGINAL DRAFT:\n{draft.content}\n\n"
                     f"EDITOR CRITIQUE:\n{critique}"
+                    f"{_opening_note(job, style)}"
                 ),
             ),
         ]
@@ -763,6 +819,7 @@ class CoverLetterWriter:
                 content = outcome.content
                 edits = outcome.replaced
             content = remove_em_dashes(remove_section_labels(content))
+            content = _with_role_opening(content, job, profile, style)
             word_count = len(content.split())
             model_used = (
                 response.model
@@ -1076,5 +1133,5 @@ class CoverLetterWriter:
             content=content,
             highlighted_experiences=selection.selected_projects[:2],
             word_count=len(content.split()),
-            model_used="template_fallback",
+            model_used=TEMPLATE_FALLBACK_MODEL,
         )

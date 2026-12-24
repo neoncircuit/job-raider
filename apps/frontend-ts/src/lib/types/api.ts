@@ -326,6 +326,7 @@ export type CoverLetterIssue =
   | "too_short"
   | "too_long"
   | "generic_opening"
+  | "abrupt_opening"
   | "generic_phrasing"
   | "no_call_to_action"
   | "missing_call_to_action"

@@ -42,6 +42,7 @@ from .cover_letter_instructions import (
 )
 from .cover_letter_writer import GeneratedCoverLetter
 from .generic_phrasing import GROUP_CLOSING, GROUP_OPENING, find_generic_phrases
+from .letter_opening import find_abrupt_opening
 from .letter_voice import flag_third_person_sentences
 from .selector import SelectionOutput
 
@@ -55,6 +56,7 @@ class CoverLetterIssue(str, Enum):
     MISSING_JOB_TITLE = "missing_job_title"
     POOR_STRUCTURE = "poor_structure"
     GENERIC_OPENING = "generic_opening"
+    ABRUPT_OPENING = "abrupt_opening"
     GENERIC_PHRASING = "generic_phrasing"
     NO_CALL_TO_ACTION = "no_call_to_action"
     FABRICATED_EXPERIENCE = "fabricated_experience"
@@ -141,11 +143,29 @@ def collect_hard_fail_issues(
     return hard
 
 
+def needs_rewrite(issues: List[CoverLetterIssue]) -> bool:
+    """
+    Return whether the writer must rewrite the letter one time.
+
+    An abrupt opening needs a rewrite, but its claims can be true, so it does
+    not reject the letter as a hard-fail issue does.
+
+    Args:
+        issues: Validation issues from a cover-letter check.
+
+    Returns:
+        True for a hard-fail issue or an abrupt opening.
+    """
+    return bool(collect_hard_fail_issues(issues)) or (
+        CoverLetterIssue.ABRUPT_OPENING in issues
+    )
+
+
 def build_grounding_rewrite_critique(
     validation: CoverLetterValidationResult,
 ) -> str:
     """
-    Build a writer critique from deterministic hard-fail findings.
+    Build a writer critique from the findings that need a rewrite.
 
     Names the unsupported claims so the rewrite can delete them. Do not use
     this text on the first-write prompt (that would teach the missing stack).
@@ -156,14 +176,25 @@ def build_grounding_rewrite_critique(
     Returns:
         Plain-text editor critique for ``CoverLetterWriter.rewrite``.
     """
-    lines = [
+    details = validation.details or {}
+    lines: List[str] = []
+    abrupt_opening = details.get("abrupt_opening")
+    if abrupt_opening:
+        lines.append(
+            f'Replace the first sentence: "{abrupt_opening}" The new first '
+            "sentence must name the role and the company, and connect them to "
+            "one fact from the candidate profile. Do not start it with 'At'."
+        )
+        if not collect_hard_fail_issues(validation.issues):
+            lines.append("Keep the facts in the other sentences unchanged.")
+            return "\n".join(lines)
+    lines += [
         "Deterministic proofread found resume-unsupported claims.",
         "Rewrite the letter. Delete the flagged claims.",
         "Do not name tools that are not on the candidate profile.",
         "Do not apologize for skill gaps. Do not invent replacement metrics.",
         "Do not analogize resume work to job duties that are not on the resume.",
     ]
-    details = validation.details or {}
     fabricated = details.get("fabricated_technologies") or []
     if fabricated:
         lines.append(
@@ -431,11 +462,16 @@ class CoverLetterValidator:
 
         opening_hits: List[str] = []
         other_hits: List[str] = []
+        abrupt_opening: Optional[str] = None
         if short_answer_mode:
             tone_issues: List[CoverLetterIssue] = []
         else:
             opening_hits, other_hits = self._generic_hits(content, style=letter_style)
             tone_issues = self._check_tone(content_lower, opening_hits, other_hits)
+            companies = [item.company for item in profile.experience]
+            abrupt_opening = find_abrupt_opening(content, [job.company, *companies])
+            if abrupt_opening:
+                tone_issues.append(CoverLetterIssue.ABRUPT_OPENING)
             issues.extend(tone_issues)
 
         accuracy_issues = self._check_accuracy(content_lower, profile, selection)
@@ -601,6 +637,7 @@ class CoverLetterValidator:
             "style": letter_style,
             "short_answer_mode": short_answer_mode,
             "has_generic_opening": bool(opening_hits),
+            "abrupt_opening": abrupt_opening,
             "generic_phrases": opening_hits + other_hits,
             "has_call_to_action": self._has_call_to_action(content_lower),
             "company_mentioned": mentions_company(content, job.company),
@@ -1055,7 +1092,11 @@ class CoverLetterValidator:
         """
         score = 100
 
-        if CoverLetterIssue.GENERIC_OPENING in issues:
+        # One penalty for a weak opening, also when it is weak in both ways.
+        if (
+            CoverLetterIssue.GENERIC_OPENING in issues
+            or CoverLetterIssue.ABRUPT_OPENING in issues
+        ):
             score -= 20
         if CoverLetterIssue.GENERIC_PHRASING in issues:
             score -= min(

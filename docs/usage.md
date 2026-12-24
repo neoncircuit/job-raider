@@ -1315,6 +1315,24 @@ flowchart LR
 | Auto-refresh | Read new records every 3 seconds. |
 | Copy | Copy the records on screen to the clipboard. |
 
+### Cover letter opening
+
+In the modern style, the app writes the first sentence: "I am applying for the <title> role at <company>." The model writes the rest of the letter. Notes in brackets after the job title are left out. When the title or the company is missing, the app adds no sentence.
+
+The app removes headings and sentences at the start of the model text that only name the job or the employer. A classic letter keeps its own role line.
+
+The proofread also finds a letter that starts with "At <company>". Then the writer rewrites the letter one time. If the rewrite of the opening adds a false claim, the app keeps the first draft.
+
+```mermaid
+flowchart LR
+    A[Model writes the letter] --> B[Remove headings and repeated role lines]
+    B --> C[Add the first sentence of the app]
+    C --> D{Proofread}
+    D -->|No problem| E[Show the letter]
+    D -->|False claim or abrupt opening| F[Rewrite one time]
+    F --> E
+```
+
 ### Model comparison (cover letters)
 
 The **Model comparison** card on the Metrics page runs the safe cover-letter A/B of `qwen2.5:7b` and `qwen3.5:4b` on three fixed job fixtures. The API loads one model at a time, unloads it, and waits 20 seconds before the next model. The API logs each run to MLflow (experiment `cover_letter_model_compare`) and saves the report to `apps/backend-py/data/outputs/cover_letter_model_ab.json`.

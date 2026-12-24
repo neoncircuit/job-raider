@@ -13,6 +13,9 @@ export function issueLabel(issue: string): string {
   if (issue === "third_person_voice") {
     return "Letter not in first person";
   }
+  if (issue === "abrupt_opening") {
+    return "Opening does not introduce the role";
+  }
   return issue
     .split("_")
     .map((word) => word.charAt(0).toUpperCase() + word.slice(1))

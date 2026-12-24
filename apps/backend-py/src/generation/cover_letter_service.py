@@ -33,8 +33,13 @@ from .cover_letter_validator import (
     CoverLetterValidator,
     build_grounding_rewrite_critique,
     collect_hard_fail_issues,
+    needs_rewrite,
 )
-from .cover_letter_writer import CoverLetterWriter, GeneratedCoverLetter
+from .cover_letter_writer import (
+    TEMPLATE_FALLBACK_MODEL,
+    CoverLetterWriter,
+    GeneratedCoverLetter,
+)
 from .misattribution_repair import repair_misattributed_sentences
 from .selector import ResumeSelector, SelectionOutput
 
@@ -414,7 +419,9 @@ def generate_cover_letter_sync(
 
     grounding_rewrite_ms: Optional[float] = None
     grounding_rewrite_tokens: Optional[int] = None
-    if collect_hard_fail_issues(validation.issues) and not short_answer_mode:
+    if needs_rewrite(validation.issues) and not short_answer_mode:
+        draft, draft_validation = result, validation
+        opening_only = not collect_hard_fail_issues(validation.issues)
         critique = build_grounding_rewrite_critique(validation)
         rewrite_started = time.perf_counter()
         rewritten = writer.rewrite(
@@ -467,8 +474,16 @@ def generate_cover_letter_sync(
         except Exception as exc:
             logger.error("Cover letter re-validation failed: %s", exc, exc_info=True)
             validation = _build_fallback_validation(result)
+        # The draft had no false claim. A rewrite of its opening must not add
+        # one, so the draft stays when the rewrite is worse.
+        keep_draft = opening_only and (
+            result.model_used == TEMPLATE_FALLBACK_MODEL
+            or bool(collect_hard_fail_issues(validation.issues))
+        )
+        if keep_draft:
+            result, validation = draft, draft_validation
         validation.details["grounding_rewrite"] = {
-            "applied": True,
+            "applied": not keep_draft,
             "critique": critique,
             "rewrite_ms": grounding_rewrite_ms,
             "rewrite_tokens": grounding_rewrite_tokens,

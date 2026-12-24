@@ -470,3 +470,56 @@ class TestGenerateCoverLetterService:
         assert "analogize" in critique.lower() or "work orders" in critique.lower()
         assert response.cover_letter["content"] == rewritten_draft.content
         assert response.validation.details["grounding_rewrite"]["applied"] is True
+
+    @pytest.mark.parametrize(
+        ("rewrite_issues", "rewrite_model", "keeps_draft"),
+        [
+            ([], "qwen2.5:7b", False),
+            ([CoverLetterIssue.FABRICATED_TECHNOLOGY], "qwen2.5:7b", True),
+            ([], "template_fallback", True),
+        ],
+    )
+    def test_opening_rewrite_keeps_the_draft_when_it_gets_worse(
+        self,
+        sample_job,
+        sample_profile,
+        mock_writer,
+        mock_validator,
+        rewrite_issues,
+        rewrite_model,
+        keeps_draft,
+    ):
+        """An abrupt opening is rewritten, but never at the cost of the facts."""
+        writer, original_draft, rewritten_draft = mock_writer
+        rewritten_draft.model_used = rewrite_model
+
+        def result(issues):
+            """Build a validation result with the given issues."""
+            return CoverLetterValidationResult(
+                is_valid=not rewrite_issues,
+                score=80,
+                issues=issues,
+                word_count=4,
+                structure_score=80,
+                content_score=80,
+                tone_score=80,
+                recommendation="approve",
+                details={},
+            )
+
+        mock_validator.validate.side_effect = [
+            result([CoverLetterIssue.ABRUPT_OPENING]),
+            result(rewrite_issues),
+        ]
+
+        response = asyncio.run(
+            generate_cover_letter_for_profile(sample_job, sample_profile)
+        )
+
+        writer.rewrite.assert_called_once()
+        expected = original_draft if keeps_draft else rewritten_draft
+        assert response.cover_letter["content"] == expected.content
+        details = response.validation.details["grounding_rewrite"]
+        assert details["applied"] is not keeps_draft
+        expected_issues = ["abrupt_opening"] if keeps_draft else []
+        assert response.validation.issues == expected_issues

@@ -153,6 +153,9 @@ def sample_selection():
     )
 
 
+# The app writes this first sentence of a modern letter.
+APP_OPENING = "I am applying for the Senior Python Developer role at TechStartup Inc."
+
 SAMPLE_COVER_LETTER = (
     "I am excited to apply for the Senior Python Developer position at "
     "TechStartup Inc. With five years of experience building scalable web "
@@ -167,6 +170,10 @@ SAMPLE_COVER_LETTER = (
     "I would welcome the opportunity to discuss how my background in Python "
     "development and full-stack engineering can benefit TechStartup Inc. "
     "Thank you for considering my application."
+)
+# The first sentence of the model only repeats the application, so it goes.
+SAMPLE_WITH_APP_OPENING = (
+    f"{APP_OPENING} {SAMPLE_COVER_LETTER[SAMPLE_COVER_LETTER.index('With five'):]}"
 )
 
 
@@ -194,7 +201,7 @@ class TestCoverLetterWriter:
         result = writer.write(sample_job, sample_profile, sample_selection)
 
         assert isinstance(result, GeneratedCoverLetter)
-        assert result.content == SAMPLE_COVER_LETTER
+        assert result.content == SAMPLE_WITH_APP_OPENING
         assert result.word_count > 0
         assert result.model_used == "qwen2.5:7b"
         # The writer call, then the stock-phrase polish call: the sample has
@@ -605,7 +612,7 @@ class TestWriterOutputCleaning:
         result = CoverLetterWriter(mock_llm_router).write(
             sample_job, sample_profile, sample_selection
         )
-        assert result.content == SAMPLE_COVER_LETTER
+        assert result.content == SAMPLE_WITH_APP_OPENING
 
     def test_write_polishes_stock_phrase_sentences(
         self, mock_llm_router, sample_job, sample_profile, sample_selection
@@ -637,9 +644,7 @@ class TestWriterOutputCleaning:
         assert result.stock_phrase_edits == 2
         assert "I am excited to apply" not in result.content
         assert "results-driven" not in result.content
-        assert result.content.startswith(
-            "I am applying for the Senior Python Developer position at TechStartup Inc."
-        )
+        assert result.content.startswith(f"{APP_OPENING} With five years")
         assert result.word_count == len(result.content.split())
 
 
@@ -700,7 +705,7 @@ class TestRewritePolish:
         result = CoverLetterWriter(mock_llm_router).rewrite(
             sample_job, sample_profile, sample_selection, self._draft(), "Fix tone"
         )
-        assert result.content == rewritten
+        assert result.content == f"{APP_OPENING} {rewritten}"
         assert result.stock_phrase_edits == 0
         assert mock_llm_router.generate.call_count == 1
 
@@ -722,6 +727,6 @@ class TestRewritePolish:
             "Fix tone",
             polish=False,
         )
-        assert result.content == rewritten
+        assert result.content == f"{APP_OPENING} {rewritten}"
         assert result.stock_phrase_edits == 0
         assert mock_llm_router.generate.call_count == 1
