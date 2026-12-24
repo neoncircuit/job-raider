@@ -856,7 +856,7 @@ automation/n8n/morning-digest.json
 Then do these steps:
 
 1. Open the Settings node. Set `telegram_chat_id` to your chat id. Leave `sources` empty to use the backend default. `min_score` is 50, `max_jobs` is 20, and `top_n` is 10.
-2. Create a data table named `job_raider_sent_jobs` with two text columns, `job_id` and `sent_on`. The workflow records each job it sends so the next morning skips it.
+2. Create a data table named `job_raider_sent_jobs` with two text columns, `job_id` and `sent_on`. The workflow records each job it sends so the next morning skips it. For each job, it adds one row with the job id and one row with the source, company, and title (`seen|source|company|title`). A job that comes back from another source with the same company and title is skipped. A job from the same source with a new id is sent, because agencies often post several openings with one title.
 3. Open the Digest webhook node. The path is `job-raider-digest` and the method is POST. The node uses the `Job Raider digest webhook` credential.
 4. Save the workflow and activate it.
 

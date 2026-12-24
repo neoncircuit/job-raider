@@ -196,7 +196,96 @@ def test_digest_drops_applied_and_sent_jobs() -> None:
     assert "Software Engineer" not in result["text"]
     assert "Data Engineer" not in result["text"]
     assert "1 new job" in result["text"]
-    assert [row["job_id"] for row in result["jobs"]] == ["b2"]
+    assert _sent_ids(result) == ["b2"]
+
+
+def _sent_ids(result: Dict[str, Any]) -> List[str]:
+    """
+    Return the job ids of a digest, without the company and title rows.
+
+    Args:
+        result: Output of the "Format digest" code.
+
+    Returns:
+        Job ids in digest order.
+    """
+    ids = [row["job_id"] for row in result["jobs"]]
+    return [job_id for job_id in ids if not job_id.startswith("seen|")]
+
+
+def _copy(
+    job_id: str,
+    source: str,
+    company: str = "MAVERICKS CONSULTING PTE. LTD.",
+    title: str = "Junior Full-Stack Developer",
+    score: int = 80,
+) -> Dict[str, Any]:
+    """
+    Build one shortlist job from a source.
+
+    Args:
+        job_id: The id that the source gives.
+        source: Source key.
+        company: Company name.
+        title: Job title.
+        score: Relevance score.
+
+    Returns:
+        The job row.
+    """
+    return {
+        "job_id": job_id,
+        "source": source,
+        "company": company,
+        "title": title,
+        "relevance_score": score,
+    }
+
+
+def test_job_from_another_source_is_not_sent_again() -> None:
+    """The next digest skips the copy, also when the first copy is gone."""
+    first = _format([_copy("js1", "jsearch")], sent=[])
+    recorded = [row["job_id"] for row in first["jobs"]]
+    again = _copy("mcf1", "mycareersfuture", "Mavericks Consulting", score=95)
+    other = _copy("mcf2", "mycareersfuture", title="Data Engineer")
+    result = _format([again, other], sent=recorded)
+    assert _sent_ids(result) == ["mcf2"]
+
+
+def test_copy_of_a_job_sent_before_this_rule_is_skipped() -> None:
+    """Old table rows have only the id; the shortlist gives the names."""
+    jobs = [_copy("js1", "jsearch"), _copy("li1", "linkedin")]
+    result = _format(jobs, sent=["js1"])
+    assert result["jobs"] == []
+
+
+def test_two_copies_in_one_digest_are_sent_once() -> None:
+    """The copy with the higher score stays."""
+    jobs = [_copy("js1", "jsearch", score=70), _copy("li1", "linkedin", score=75)]
+    assert _sent_ids(_format(jobs, sent=[])) == ["li1"]
+
+
+def test_same_title_from_the_same_source_is_a_new_job() -> None:
+    """Agencies post several openings with one title, so these stay."""
+    first = _format([_copy("mcf1", "mycareersfuture")], sent=[])
+    recorded = [row["job_id"] for row in first["jobs"]]
+    result = _format([_copy("mcf2", "mycareersfuture")], sent=recorded)
+    assert _sent_ids(result) == ["mcf2"]
+
+
+@pytest.mark.parametrize("missing", ["company", "title"])
+def test_jobs_without_a_name_are_not_compared(missing: str) -> None:
+    """An empty company or title says nothing about the job."""
+    jobs = [_copy("js1", "jsearch"), _copy("li1", "linkedin")]
+    result = _format([{**job, missing: ""} for job in jobs], sent=[])
+    assert _sent_ids(result) == ["js1", "li1"]
+
+
+def test_every_table_row_has_the_sent_date() -> None:
+    """The company and title rows use the same two columns."""
+    rows = _format([_copy("js1", "jsearch")], sent=[])["jobs"]
+    assert len(rows) == 2
+    assert all(set(row) == {"job_id", "sent_on"} and row["sent_on"] for row in rows)
 
 
 def test_digest_sources_with_errors_line() -> None:
