@@ -22,7 +22,12 @@ WEBHOOK_TIMEOUT_SEC="${DIGEST_WEBHOOK_TIMEOUT_SEC:-900}"
 # webhook, so a 404 just after a start is tried again: 36 x 5 s = 3 min.
 WEBHOOK_404_TRIES="${DIGEST_WEBHOOK_404_TRIES:-36}"
 WEBHOOK_RETRY_SEC="${DIGEST_WEBHOOK_RETRY_SEC:-5}"
+# A busy laptop can take minutes to start the backend: 9 x 300 s = 45 min.
+# The Windows task stops the script after 2 hours.
+BACKEND_WAIT_SEC="${DIGEST_BACKEND_WAIT_SEC:-300}"
+BACKEND_TRIES="${DIGEST_BACKEND_TRIES:-9}"
 STARTED_API=0
+BACKEND_READY=0
 
 mkdir -p "${STATE_DIR}" "${LOG_DIR}"
 LOG_FILE=""
@@ -120,11 +125,17 @@ wait_for_health() {
     sleep 1
   done
   log_line "${label} health did not reach 200"
-  return 0
+  return 1
 }
 
 start_backend() {
   local python_bin="${BACKEND_DIR}/.venv/bin/python"
+  local state
+  state="$(systemctl --user is-active "${API_UNIT}" || true)"
+  if [[ "${state}" == "active" || "${state}" == "activating" ]]; then
+    log_line "${API_UNIT} is still starting"
+    return 0
+  fi
   systemctl --user reset-failed "${API_UNIT}" >/dev/null 2>&1 || true
   if systemd-run --user --unit="${API_UNIT}" --collect \
     -p WorkingDirectory="${BACKEND_DIR}" \
@@ -141,16 +152,24 @@ start_backend() {
 }
 
 step_backend() {
-  local code
+  local url="http://127.0.0.1:8000/api/health"
+  local code try
   log_line "step: check backend"
-  code="$(health_code "http://127.0.0.1:8000/api/health")"
-  if [[ "${code}" == "200" ]]; then
-    log_line "backend already running"
-    return 0
-  fi
-  log_line "backend health ${code}"
-  start_backend
-  wait_for_health "http://127.0.0.1:8000/api/health" 90 "backend"
+  for ((try = 1; try <= BACKEND_TRIES; try++)); do
+    code="$(health_code "${url}")"
+    if [[ "${code}" == "200" ]]; then
+      log_line "backend is running"
+      BACKEND_READY=1
+      return 0
+    fi
+    log_line "backend health ${code} (try ${try} of ${BACKEND_TRIES})"
+    start_backend
+    if wait_for_health "${url}" "${BACKEND_WAIT_SEC}" "backend"; then
+      BACKEND_READY=1
+      return 0
+    fi
+  done
+  return 1
 }
 
 step_n8n() {
@@ -214,11 +233,14 @@ call_digest_webhook() {
     fi
   done
   rm -f "${header_file}"
-  if [[ "${code}" =~ ^2[0-9][0-9]$ ]]; then
+  if [[ ! "${code}" =~ ^2[0-9][0-9]$ ]]; then
+    log_line "webhook answered ${code}"
+  elif [[ "${BACKEND_READY}" -eq 1 ]]; then
     touch "$(marker_path)"
     log_line "webhook answered ${code}; marker written"
   else
-    log_line "webhook answered ${code}"
+    # n8n answers 200 also when it only sends the "not running" message.
+    log_line "webhook answered ${code}, but the backend was not running; no marker"
   fi
 }
 

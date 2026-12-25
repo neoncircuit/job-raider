@@ -188,9 +188,20 @@ for arg in "$@"; do
     http://*|https://*) url="$arg" ;;
   esac
 done
+nth_code() {{
+  # One code for each call to the URL part $1, in turn; the last code repeats.
+  local -a codes
+  local index
+  read -r -a codes <<<"$2"
+  index=$(($(grep -c "$1" "$LOG") - 1))
+  if ((index >= ${{#codes[@]}})); then
+    index=$((${{#codes[@]}} - 1))
+  fi
+  printf '%s' "${{codes[$index]}}"
+}}
 case "$url" in
   http://127.0.0.1:8000/api/health)
-    printf '%s' "${{FAKE_HEALTH_BACKEND:-503}}"
+    nth_code "8000/api/health" "${{FAKE_HEALTH_BACKEND:-503}}"
     exit 0
     ;;
   http://127.0.0.1:5678/healthz)
@@ -206,18 +217,7 @@ case "$url" in
       # Use the real sleep: the fake sleep on PATH waits for the test.
       PATH=/usr/bin:/bin command sleep "${{FAKE_CURL_SLEEP_SEC}}"
     fi
-    if [[ -n "${{FAKE_WEBHOOK_CODES:-}}" ]]; then
-      # One code for each call, in turn; the last code repeats.
-      read -r -a codes <<<"${{FAKE_WEBHOOK_CODES}}"
-      calls="$(grep -c 'webhook/job-raider-digest' "$LOG")"
-      index=$((calls - 1))
-      if ((index >= ${{#codes[@]}})); then
-        index=$((${{#codes[@]}} - 1))
-      fi
-      printf '%s' "${{codes[$index]}}"
-      exit 0
-    fi
-    printf '%s' "${{FAKE_WEBHOOK_CODE:-200}}"
+    nth_code "webhook/job-raider-digest" "${{FAKE_WEBHOOK_CODES:-${{FAKE_WEBHOOK_CODE:-200}}}}"
     exit 0
     ;;
 esac
@@ -240,7 +240,7 @@ case "$1" in
       printf '%s' "${{FAKE_N8N_STATE:-inactive}}"
       exit 0
     fi
-    printf 'inactive'
+    printf '%s' "${{FAKE_API_STATE:-inactive}}"
     ;;
   stop)
     echo "stop $2" >>"$LOG"
@@ -747,3 +747,65 @@ def test_morning_does_not_retry_other_errors(tmp_path: Path) -> None:
     )
     assert result.returncode == 0
     assert _webhook_calls(fake.curl_log) == 1
+
+
+def test_morning_waits_for_a_slow_backend(tmp_path: Path) -> None:
+    """A backend that answers late still gets a normal digest and a marker."""
+    result, log_path, fake = _run_morning(
+        tmp_path,
+        day=_MONDAY,
+        clock="10:00",
+        env_extra={
+            "FAKE_HEALTH_BACKEND": "000 000 200",
+            "DIGEST_BACKEND_WAIT_SEC": "0",
+            "DIGEST_BACKEND_TRIES": "3",
+        },
+    )
+    assert result.returncode == 0
+    assert _webhook_calls(fake.curl_log) == 1
+    assert (tmp_path / "state" / f"sent-{_MONDAY}").is_file()
+    assert "stop job-raider-api" in fake.systemd_log.read_text(encoding="utf-8")
+    assert "marker written" in log_path.read_text(encoding="utf-8")
+
+
+def test_morning_writes_no_marker_when_the_backend_never_answers(
+    tmp_path: Path,
+) -> None:
+    """The user gets the warning message, and a later run can still send."""
+    result, log_path, fake = _run_morning(
+        tmp_path,
+        day=_MONDAY,
+        clock="10:00",
+        env_extra={
+            "FAKE_HEALTH_BACKEND": "000",
+            "DIGEST_BACKEND_WAIT_SEC": "0",
+            "DIGEST_BACKEND_TRIES": "2",
+        },
+    )
+    assert result.returncode == 0
+    assert _webhook_calls(fake.curl_log) == 1
+    assert not (tmp_path / "state" / f"sent-{_MONDAY}").is_file()
+    text = log_path.read_text(encoding="utf-8")
+    assert "the backend was not running; no marker" in text
+    assert "marker written" not in text
+
+
+def test_morning_does_not_start_a_backend_that_is_still_starting(
+    tmp_path: Path,
+) -> None:
+    """A live unit that does not answer yet is waited for, not started again."""
+    result, log_path, fake = _run_morning(
+        tmp_path,
+        day=_MONDAY,
+        clock="10:00",
+        env_extra={
+            "FAKE_HEALTH_BACKEND": "000 200",
+            "FAKE_API_STATE": "active",
+            "DIGEST_BACKEND_WAIT_SEC": "0",
+            "DIGEST_BACKEND_TRIES": "2",
+        },
+    )
+    assert result.returncode == 0
+    assert "systemd-run" not in fake.systemd_log.read_text(encoding="utf-8")
+    assert "still starting" in log_path.read_text(encoding="utf-8")
+    assert (tmp_path / "state" / f"sent-{_MONDAY}").is_file()

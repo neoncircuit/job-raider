@@ -885,7 +885,9 @@ Two Windows tasks call the same script `automation/wake/morning.sh`. You import 
 | Job Raider morning digest | 09:50 Mon to Fri | Wakes the laptop when it is plugged in |
 | Job Raider digest catch-up | 10:00 Mon to Fri and at sign-in | Runs the digest when the laptop was off or asleep at 10:00, or on battery at 09:50 |
 
-The script runs at most one digest per calendar day. It writes a marker file after a successful webhook answer. It skips Saturday and Sunday, skips when the marker exists, and skips after the cut-off time (default 18:00). Before 10:00 it waits until 10:00, then checks the marker again.
+The script runs at most one digest per calendar day. It writes a marker file after a successful webhook answer, but only when the backend was running. It skips Saturday and Sunday, skips when the marker exists, and skips after the cut-off time (default 18:00). Before 10:00 it waits until 10:00, then checks the marker again.
+
+A busy laptop can start the backend slowly. The script waits up to 45 minutes for the backend (`DIGEST_BACKEND_TRIES=9` tries of `DIGEST_BACKEND_WAIT_SEC=300` seconds) and starts it again if it stopped. If the backend still does not answer, the script calls n8n, and n8n sends the message "the backend is not running". The script then writes no marker, so the next run on that day, for example at sign-in, tries again.
 
 Change the digest time or cut-off without editing the task files by setting environment variables for the WSL command (defaults are `DIGEST_AT=10:00` and `DIGEST_CUTOFF=18:00`). The task XML does not set these variables yet; add them in Task Scheduler if you need different values.
 
@@ -918,7 +920,11 @@ flowchart TD
     T -- yes --> W[Wait until DIGEST_AT]
     T -- no --> U[Start backend and n8n if needed]
     W --> U
-    U --> P[POST n8n digest webhook]
+    U --> H{Backend answers in 45 minutes?}
+    H -- yes --> P[POST n8n digest webhook]
+    H -- no --> Q[POST n8n digest webhook: n8n sends the not running message]
+    Q --> V[Write no marker, a later run tries again]
+    V --> S
     P -- 2xx --> K[Write sent marker]
     P -- error --> R[Log code, no marker]
     K --> S[Stop backend if this script started it]
