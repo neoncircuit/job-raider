@@ -1350,11 +1350,49 @@ The proofread also finds a letter that starts with "At <company>". Then the writ
 flowchart LR
     A[Model writes the letter] --> B[Remove headings and repeated role lines]
     B --> C[Add the first sentence of the app]
-    C --> D{Proofread}
+    C --> K[Remove figures that are not on the CV]
+    K --> G[Remove padding]
+    G --> D{Proofread}
     D -->|No problem| E[Show the letter]
     D -->|False claim or abrupt opening| F[Rewrite one time]
-    F --> E
+    F --> H{Project shown as job work?}
+    H -->|No| L{Too short?}
+    H -->|Yes| I[Split the paragraph and keep the first sentence]
+    I --> L
+    L -->|No| E
+    L -->|Yes| M[Write one new letter]
+    M --> E
 ```
+
+### Cover letter length and padding
+
+A modern letter has a target of 120 to 180 words. A classic letter has a target of 200 to 350 words.
+
+The app removes padding from a modern letter. Padding is a sentence, or the last clause of a sentence, that gives no new fact from the CV. Examples are "This experience aligns with your needs" and a fact that the letter gives two times. This step uses no model. It only deletes text, so it cannot add a false claim.
+
+The step does not change these parts:
+
+- The first sentence of the app and the last paragraph.
+- A sentence with a link or a new number. The proofread must report a false number.
+- A sentence that names a project or an employer for the first time.
+- A sentence with facts from the verified company brief.
+
+The step stops when the letter would have fewer than 100 words or fewer than 3 paragraphs. The proofread flags a modern letter that has fewer than 90 or more than 300 words. The limits for a classic letter are 150 and 400 words.
+
+When a modern letter has fewer than 90 words, the app writes one new letter. It uses the new letter only when that letter is long enough and has no serious error.
+
+### Figures in cover letters
+
+A model can invent a result, for example "reduced review time by 30%". The app compares each number in a modern letter with the numbers on the CV. When a number is not on the CV, the app removes the clause or the sentence. It also removes "doubled" and "from weeks to days" when the CV does not say this.
+
+The step has these limits:
+
+- It compares numbers only. It does not see that a CV number is used for the wrong fact.
+- It does not check small counts in words, such as "three projects".
+- The proofread, and not this step, compares "5 years" with the dates on the CV.
+- It does not change a classic letter.
+
+The proofread score does not prove that each claim is true. Read each letter before you send it.
 
 ### Model comparison (cover letters)
 

@@ -21,6 +21,7 @@ from .cover_letter_validator import (
     CoverLetterIssue,
     CoverLetterValidator,
 )
+from .letter_opening import add_role_opening, role_opening
 
 REPAIR_TEMPERATURE = 0.2
 REPAIR_MAX_TOKENS = 600
@@ -330,6 +331,9 @@ def repair_misattributed_sentences(
     hard-fail issue that was not there before. Otherwise the old paragraph
     stays.
 
+    The app's first sentence is taken out of the paragraph before the call and
+    put back after it, so that the model cannot drop it.
+
     Args:
         router: LLM router for the cover-letter writing task.
         content: The full content after a failed grounding rewrite.
@@ -357,13 +361,18 @@ def repair_misattributed_sentences(
     else:
         before_hard = _hard_fail_issues(content, profile, job, selection)
 
+    opening = role_opening(job.title, job.company)
     fixed = 0
     for index, paragraph_findings in groups.items():
+        paragraph = parts[index]
+        has_opening = bool(opening) and paragraph.startswith(opening)
+        if has_opening:
+            paragraph = paragraph[len(opening) :].strip()
         try:
             response = router.generate(
                 messages=_build_messages(
                     "".join(parts),
-                    parts[index],
+                    paragraph,
                     paragraph_findings,
                     employers,
                 ),
@@ -382,6 +391,10 @@ def repair_misattributed_sentences(
         if not _project_block_is_clean(project, employers):
             continue
         new_paragraph = PARAGRAPH_BREAK.join(part for part in (work, project) if part)
+        if has_opening:
+            new_paragraph = add_role_opening(
+                new_paragraph, job.title, job.company, employers
+            )
         trial_parts = list(parts)
         trial_parts[index] = new_paragraph
         trial = "".join(trial_parts)

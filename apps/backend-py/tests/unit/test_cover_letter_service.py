@@ -14,6 +14,7 @@ Date: 2026-07-08
 """
 
 import asyncio
+from dataclasses import replace
 from datetime import datetime
 from unittest.mock import MagicMock, patch
 
@@ -523,3 +524,38 @@ class TestGenerateCoverLetterService:
         assert details["applied"] is not keeps_draft
         expected_issues = ["abrupt_opening"] if keeps_draft else []
         assert response.validation.issues == expected_issues
+
+    @pytest.mark.parametrize(
+        ("second_issues", "uses_second"),
+        [
+            ([], True),
+            ([CoverLetterIssue.TOO_SHORT], False),
+            ([CoverLetterIssue.FABRICATED_TECHNOLOGY], False),
+        ],
+    )
+    def test_too_short_letter_is_written_one_more_time(
+        self,
+        sample_job,
+        sample_profile,
+        mock_writer,
+        mock_validator,
+        second_issues,
+        uses_second,
+    ):
+        """The second letter is used only when it is long enough and true."""
+        writer, first, second = mock_writer
+        writer.write.side_effect = [first, second]
+        base = mock_validator.validate.return_value
+        mock_validator.validate.side_effect = [
+            replace(base, issues=[CoverLetterIssue.TOO_SHORT], details={}),
+            replace(base, issues=second_issues, details={}),
+        ]
+
+        response = asyncio.run(
+            generate_cover_letter_for_profile(sample_job, sample_profile)
+        )
+
+        assert writer.write.call_count == 2
+        expected = second if uses_second else first
+        assert response.cover_letter["content"] == expected.content
+        assert response.validation.details["length_retry"] == {"applied": uses_second}

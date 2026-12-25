@@ -171,10 +171,11 @@ SAMPLE_COVER_LETTER = (
     "development and full-stack engineering can benefit TechStartup Inc. "
     "Thank you for considering my application."
 )
-# The first sentence of the model only repeats the application, so it goes.
+# The first sentence of the model only repeats the application, so it goes. The
+# clause with self-praise gives no new CV fact, so it goes also.
 SAMPLE_WITH_APP_OPENING = (
     f"{APP_OPENING} {SAMPLE_COVER_LETTER[SAMPLE_COVER_LETTER.index('With five'):]}"
-)
+).replace(", demonstrating both technical depth and a results-driven approach.", ".")
 
 
 class TestCoverLetterWriter:

@@ -201,6 +201,16 @@ class TestCoverLetterValidator:
         assert CoverLetterIssue.TOO_SHORT in result.issues
         assert result.structure_score < 80
 
+    def test_classic_letter_keeps_the_longer_minimum(self):
+        """A modern letter can be shorter than a classic letter."""
+        validator = CoverLetterValidator()
+        content = "\n\n".join(["word " * 40] * 3)
+
+        assert CoverLetterIssue.TOO_SHORT not in validator._check_structure(content)
+        assert CoverLetterIssue.TOO_SHORT in validator._check_structure(
+            content, "classic"
+        )
+
     def test_detects_missing_company(
         self, sample_job, sample_profile, sample_selection
     ):

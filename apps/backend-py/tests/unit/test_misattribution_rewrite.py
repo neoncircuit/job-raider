@@ -5,6 +5,8 @@ from __future__ import annotations
 from datetime import datetime
 from unittest.mock import Mock
 
+import pytest
+
 from src.generation.cover_letter_grounding import (
     flag_project_employer_misattribution,
 )
@@ -13,6 +15,7 @@ from src.generation.cover_letter_validator import (
     CoverLetterValidationResult,
     build_grounding_rewrite_critique,
 )
+from src.generation.letter_opening import role_opening
 from src.generation.misattribution_repair import (
     MisattributionRepairResult,
     _build_messages,
@@ -302,6 +305,32 @@ def test_work_none_leaves_only_the_project_paragraph() -> None:
     assert result.fixed >= 2
     assert "At Acme Securities, I built internal APIs." not in result.content
     assert "I built Project Atlas, a personal housing search tool." in result.content
+
+
+@pytest.mark.parametrize("work", ["I built internal APIs at Acme Securities.", "NONE"])
+def test_repair_keeps_the_first_sentence_of_the_app(work: str) -> None:
+    """The model does not see the opening in the paragraph and cannot drop it."""
+    job = make_job().model_copy(update={"company": "Northwind Labs"})
+    opening = role_opening(job.title, job.company)
+    letter = f"{opening} {WORK_PARAGRAPH}\n\nI would welcome a conversation."
+    router = Mock()
+    router.generate.return_value = Mock(
+        content=f"WORK: {work}\nPROJECT: I built Project Atlas, a housing search tool."
+    )
+
+    result = repair_misattributed_sentences(
+        router=router,
+        content=letter,
+        findings=flag_project_employer_misattribution(letter, make_profile(), job),
+        profile=make_profile(),
+        job=job,
+    )
+
+    assert result.fixed
+    assert result.content.startswith(f"{opening} I built")
+    assert result.content.count(opening) == 1
+    prompt = router.generate.call_args.kwargs["messages"][1].content
+    assert opening not in prompt.split("PARAGRAPH TO SPLIT:")[1]
 
 
 def test_project_block_that_names_the_employer_is_not_used() -> None:

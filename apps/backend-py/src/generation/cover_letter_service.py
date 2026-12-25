@@ -39,6 +39,7 @@ from .cover_letter_writer import (
     TEMPLATE_FALLBACK_MODEL,
     CoverLetterWriter,
     GeneratedCoverLetter,
+    clean_modern_letter,
 )
 from .misattribution_repair import repair_misattributed_sentences
 from .selector import ResumeSelector, SelectionOutput
@@ -503,10 +504,16 @@ def generate_cover_letter_sync(
                 selection=selection,
                 before_issues=before_hard_issues,
             )
+            repaired = repair.content
+            if repair.fixed and letter_style == "modern":
+                # A split can repeat a fact that another paragraph gives.
+                repaired = clean_modern_letter(
+                    repaired, job_listing, user_profile, mission_brief
+                )
             result = GeneratedCoverLetter(
-                content=repair.content,
+                content=repaired,
                 highlighted_experiences=result.highlighted_experiences,
-                word_count=len(repair.content.split()),
+                word_count=len(repaired.split()),
                 model_used=result.model_used,
                 provider_used=getattr(result, "provider_used", None),
                 prompt_tokens=getattr(result, "prompt_tokens", None),
@@ -558,6 +565,54 @@ def generate_cover_letter_sync(
                 "paragraphs": repair.paragraphs,
                 "ms": repair.ms,
             }
+
+    if (
+        CoverLetterIssue.TOO_SHORT in validation.issues
+        and letter_style == "modern"
+        and not short_answer_mode
+        and result.model_used != TEMPLATE_FALLBACK_MODEL
+    ):
+        # The clean-up can leave too little text. Write one new letter, and
+        # use it only when it is long enough and has no false claim.
+        retry_urls: Dict[str, Optional[str]] = {
+            kind: url for kind, url in inclusion_urls.items()
+        }
+        second = writer.write(
+            job_listing,
+            user_profile,
+            selection,
+            style="modern",
+            model=writer_model,
+            mission_brief=mission_brief,
+            inclusion_urls=retry_urls or None,
+        )
+        prompt_token_total, completion_token_total, tokens_used_total = (
+            _add_token_counts(
+                prompt_token_total,
+                completion_token_total,
+                tokens_used_total,
+                prompt_tokens=second.prompt_tokens,
+                completion_tokens=second.completion_tokens,
+                tokens_used=second.tokens_used,
+            )
+        )
+        check = validator.validate(
+            second,
+            job_listing,
+            user_profile,
+            selection,
+            style=letter_style,
+            detected_instructions=detected_instructions,
+            inclusion_urls=retry_urls,
+        )
+        use_second = (
+            second.model_used != TEMPLATE_FALLBACK_MODEL
+            and CoverLetterIssue.TOO_SHORT not in check.issues
+            and not collect_hard_fail_issues(check.issues)
+        )
+        if use_second:
+            result, validation = second, check
+        validation.details["length_retry"] = {"applied": use_second}
 
     if review_metadata:
         validation.details["review"] = review_metadata

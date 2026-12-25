@@ -241,7 +241,7 @@ def test_opening_note_still_asks_for_a_complete_letter() -> None:
     note = _opening_note(job, "modern")
 
     assert APP_OPENING in note
-    assert "200 to 280 words" in note
+    assert "120 to 180 words" in note
     assert "asks for a conversation" in note
     assert _opening_note(job, "classic") == ""
 

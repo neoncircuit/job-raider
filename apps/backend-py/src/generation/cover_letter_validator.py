@@ -369,10 +369,10 @@ class CoverLetterValidator:
     - Tone: professional language, no generic phrases, confidence
     """
 
-    MIN_WORDS = 150
-    MAX_WORDS = 400
-    IDEAL_MIN = 200
-    IDEAL_MAX = 300
+    # (shortest, longest) letter in words, for each style. A modern letter is
+    # shorter, because the writer removes its padding.
+    WORD_LIMITS = {"modern": (90, 300), "classic": (150, 400)}
+    IDEAL_WORDS = {"modern": (100, 200), "classic": (200, 300)}
     MIN_PARAGRAPHS = 3
 
     # Stock openings and other stock phrases come from ``generic_phrasing``.
@@ -449,7 +449,7 @@ class CoverLetterValidator:
         if short_answer_mode:
             structure_issues: List[CoverLetterIssue] = []
         else:
-            structure_issues = self._check_structure(content)
+            structure_issues = self._check_structure(content, letter_style)
             issues.extend(structure_issues)
 
         content_issues = self._check_content(
@@ -600,7 +600,9 @@ class CoverLetterValidator:
             structure_score = 100
             tone_score = 100
         else:
-            structure_score = self._calc_structure_score(content, structure_issues)
+            structure_score = self._calc_structure_score(
+                content, structure_issues, letter_style
+            )
             tone_score = self._calc_tone_score(
                 tone_issues, generic_count=len(other_hits)
             )
@@ -677,12 +679,15 @@ class CoverLetterValidator:
             details=details,
         )
 
-    def _check_structure(self, content: str) -> List[CoverLetterIssue]:
+    def _check_structure(
+        self, content: str, style: str = "modern"
+    ) -> List[CoverLetterIssue]:
         """
         Check structural quality of the cover letter.
 
         Args:
             content: Cover letter text
+            style: ``modern`` or ``classic``; each has its own length limits
 
         Returns:
             List of structural issues found
@@ -691,9 +696,10 @@ class CoverLetterValidator:
         word_count = len(content.split())
         paragraph_count = self._count_paragraphs(content)
 
-        if word_count < self.MIN_WORDS:
+        shortest, longest = self.WORD_LIMITS[style]
+        if word_count < shortest:
             issues.append(CoverLetterIssue.TOO_SHORT)
-        elif word_count > self.MAX_WORDS:
+        elif word_count > longest:
             issues.append(CoverLetterIssue.TOO_LONG)
 
         if paragraph_count < self.MIN_PARAGRAPHS:
@@ -1000,7 +1006,7 @@ class CoverLetterValidator:
         return len(paragraphs)
 
     def _calc_structure_score(
-        self, content: str, issues: List[CoverLetterIssue]
+        self, content: str, issues: List[CoverLetterIssue], style: str = "modern"
     ) -> int:
         """
         Calculate structure quality score.
@@ -1008,6 +1014,7 @@ class CoverLetterValidator:
         Args:
             content: Cover letter text
             issues: Structural issues found
+            style: ``modern`` or ``classic``; each has its own ideal length
 
         Returns:
             Score from 0-100
@@ -1025,7 +1032,8 @@ class CoverLetterValidator:
         if CoverLetterIssue.POOR_STRUCTURE in issues:
             score -= 20
 
-        if self.IDEAL_MIN <= word_count <= self.IDEAL_MAX:
+        ideal_min, ideal_max = self.IDEAL_WORDS[style]
+        if ideal_min <= word_count <= ideal_max:
             score = min(100, score + 5)
 
         if 3 <= paragraphs <= 5:

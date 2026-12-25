@@ -2,7 +2,7 @@
 Job Raider - Cover Letter Writer
 
 This module implements the large-model cover letter writing stage.
-Generates tailored cover letters (200-300 words) that connect the
+Generates tailored cover letters (120-180 words in the modern style) that connect the
 candidate's relevant experience to the target job requirements.
 
 Reuses the SelectionOutput from ResumeSelector to ensure the cover
@@ -28,7 +28,9 @@ from .cover_letter_grounding import (
     normalize_tech_name,
     redact_unsupported_technologies,
 )
+from .letter_figures import remove_unsupported_figures
 from .letter_opening import add_role_opening, role_opening
+from .letter_padding import remove_padding
 from .letter_voice import remove_section_labels
 from .selector import SelectionOutput
 from .stock_phrase_polish import polish_stock_phrases, remove_em_dashes
@@ -41,7 +43,7 @@ TEMPLATE_FALLBACK_MODEL = "template_fallback"
 # Shared drafting rules for write + rewrite so grounding constraints stay aligned.
 _COVER_LETTER_RULES = (
     "RULES:\n"
-    "1. The letter MUST be between 200 and 300 words\n"
+    "1. The letter MUST be between 120 and 180 words\n"
     "2. Connect 2-3 specific experiences from the candidate's "
     "background only to job requirements that also appear on the "
     "resume. If a requirement is absent from the resume, omit it. "
@@ -99,7 +101,9 @@ _COVER_LETTER_RULES = (
     "17. Prefer 3-5 short paragraphs: (1) the strongest matching "
     "resume fact, (2-3) one grounded evidence paragraph each, "
     "(final) brief CTA that restates facts already used. Do not pad "
-    "with soft-sell filler\n"
+    "with soft-sell filler. Do not explain that a fact aligns with, "
+    "is relevant to, or demonstrates something for the job. When the profile "
+    "gives no result for a fact, state the fact and give no result\n"
     "18. Return ONLY the letter body as plain text, no JSON\n"
     "19. Never use square brackets or placeholders. Write the real "
     "company, role, and project names as plain text\n"
@@ -294,26 +298,31 @@ def _opening_note(job: JobListing, style: CoverLetterStyle) -> str:
         return ""
     return (
         f"\n\nFIRST SENTENCE (already written, do not repeat it):\n{opening}\n\n"
-        "Write the rest of the complete letter: 4 paragraphs with a total of "
-        "200 to 280 words, separated by blank lines. Paragraph 1 continues "
+        "Write the rest of the complete letter: 4 short paragraphs with a total "
+        "of 120 to 180 words, separated by blank lines. Paragraph 1 continues "
         "after the sentence above and begins with 'I' or 'My' and one concrete "
         "fact from the candidate profile. Paragraphs 2 and 3 each give one "
-        "more experience or project. Paragraph 4 asks for a conversation "
-        "about the role."
+        "more experience or project. Paragraph 4 is one sentence that asks for "
+        "a conversation about the role."
     )
 
 
-def _with_role_opening(
-    content: str, job: JobListing, profile: UserProfile, style: CoverLetterStyle
+def finish_modern_letter(
+    content: str,
+    job: JobListing,
+    profile: UserProfile,
+    style: CoverLetterStyle,
+    mission_brief: Optional[str] = None,
 ) -> str:
     """
-    Add the app's first sentence to a modern letter.
+    Add the app's first sentence, then remove false figures and padding.
 
     Args:
         content: Letter text from the model.
         job: Target job listing.
         profile: Candidate profile, for the employers on the CV.
         style: ``modern`` or ``classic``. A classic letter is not changed.
+        mission_brief: Optional verified company brief. Its words count as facts.
 
     Returns:
         The letter text.
@@ -321,7 +330,37 @@ def _with_role_opening(
     if style != "modern":
         return content
     employers = [item.company for item in profile.experience]
-    return add_role_opening(content, job.title, job.company, employers)
+    content = add_role_opening(content, job.title, job.company, employers)
+    return clean_modern_letter(content, job, profile, mission_brief)
+
+
+def clean_modern_letter(
+    content: str,
+    job: JobListing,
+    profile: UserProfile,
+    mission_brief: Optional[str] = None,
+) -> str:
+    """
+    Remove the figures that are not on the CV, and then the padding.
+
+    Args:
+        content: Letter text with the app's first sentence.
+        job: Target job listing.
+        profile: Candidate profile.
+        mission_brief: Optional verified company brief.
+
+    Returns:
+        The letter text. Text is only removed, except for a neutral closing
+        sentence when the closing had a false figure.
+    """
+    opening = role_opening(job.title, job.company)
+    brief = mission_brief or ""
+    requirements = " ".join(item.text for item in job.requirements or [])
+    job_text = f"{job.description or ''}\n{requirements}\n{brief}"
+    content = remove_unsupported_figures(
+        content, profile, job.company, opening, job_text
+    )
+    return remove_padding(content, profile, job.company, opening, brief)
 
 
 @dataclass
@@ -368,7 +407,7 @@ class CoverLetterWriter:
     Generate tailored cover letters using a large model.
 
     Takes the same SelectionOutput used for resume generation and produces
-    a concise cover letter (200-300 words) that connects 2-3 relevant
+    a concise cover letter (120-180 words) that connects 2-3 relevant
     experiences to the job requirements.
     """
 
@@ -472,7 +511,7 @@ class CoverLetterWriter:
                 self.llm_router, content, style=style, model=model
             )
             content = remove_em_dashes(remove_section_labels(polish.content))
-            content = _with_role_opening(content, job, profile, style)
+            content = finish_modern_letter(content, job, profile, style, brief)
             word_count = len(content.split())
             model_used = (
                 response.model
@@ -819,7 +858,7 @@ class CoverLetterWriter:
                 content = outcome.content
                 edits = outcome.replaced
             content = remove_em_dashes(remove_section_labels(content))
-            content = _with_role_opening(content, job, profile, style)
+            content = finish_modern_letter(content, job, profile, style, brief)
             word_count = len(content.split())
             model_used = (
                 response.model
