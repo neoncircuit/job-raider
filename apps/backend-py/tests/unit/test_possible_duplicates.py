@@ -8,7 +8,9 @@ from __future__ import annotations
 
 from typing import Any, Dict, List, Optional
 
-from src.models.duplicates import normalize_company_name
+import pytest
+
+from src.models.duplicates import drop_own_acronym, normalize_company_name
 from src.models.job_listing import JobListing, JobListingCollection
 
 
@@ -512,3 +514,41 @@ def test_suffix_is_a_whole_word() -> None:
     assert flags["disco-a"] == []
     assert flags["disco-b"] == []
     assert normalize_company_name("Disco") == "disco"
+
+
+@pytest.mark.parametrize(
+    ("company", "expected"),
+    [
+        (
+            "Centre for Strategic Infocomm Technologies (CSIT)",
+            "Centre for Strategic Infocomm Technologies",
+        ),
+        (
+            "Oakmere on Silver Marsh Company Pte Ltd (OSMC)",
+            "Oakmere on Silver Marsh Company Pte Ltd",
+        ),
+        ("Bureau of Harbour Trade (BoHT)", "Bureau of Harbour Trade"),
+        # The brackets hold more than the initials, so they stay.
+        (
+            "MHB - Harbour Safety Department (HSD)",
+            "MHB - Harbour Safety Department (HSD)",
+        ),
+        ("Oakmere Works (Singapore)", "Oakmere Works (Singapore)"),
+        ("Oakmere Works (OW)", "Oakmere Works (OW)"),
+        ("(CSIT)", "(CSIT)"),
+        ("Oakmere Works", "Oakmere Works"),
+        ("", ""),
+    ],
+)
+def test_drop_own_acronym(company: str, expected: str) -> None:
+    """
+    Only a bracketed ending that repeats the initials of the name is dropped.
+
+    Args:
+        company: Company name from a source.
+        expected: Name after the ending is dropped, or the same name.
+
+    Returns:
+        None.
+    """
+    assert drop_own_acronym(company) == expected

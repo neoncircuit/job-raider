@@ -289,6 +289,11 @@ Removes a listing only when it has the same job ID as an earlier
 listing. Other listings stay. Possible duplicates get a flag with a
 reason (the same cleaned URL, or the same company, title, and location).
 
+Before the comparison, the stage removes a bracketed ending from a company
+name when the ending is only the initials of that name. For example,
+"Alpha Beta Council (ABC)" becomes "Alpha Beta Council". Thus one employer has
+one name for all sources.
+
 ### Stage 3: Filter Scams
 
 Flags potential scam listings using 10 indicators. The default action is
@@ -1273,7 +1278,19 @@ The source keeps a job when both of these are true:
 
 SmartRecruiters boards do not give a job description in their list. For those boards, the source checks the title only.
 
-A company-site job and the same job on MyCareersFuture become one job after the deduplicate stage.
+A company-site job and the same job on a job portal become one job after the deduplicate stage. The portal job stays. The company name, the title, and the location must agree.
+
+The company name of a board is the first of these that the app finds:
+
+```mermaid
+flowchart LR
+    User["Name that you typed"] --> Stored["Name from the board service, stored"]
+    Stored --> Known["Known name in the app, for a board link that is only initials"]
+    Known --> Ask["Name from the board service, asked now"]
+    Ask --> Slug["Text from the board link"]
+```
+
+The known names are in `apps/backend-py/src/scrapers/company_sites/company_name.py`. Add a name there when a board shows only initials and the job portals show the full name.
 
 On the **Jobs** page, a job from this source has the badge **Company site**. In job detail, the apply button is **Apply on company site**. **Find company site** is not shown for these jobs.
 

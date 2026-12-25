@@ -89,6 +89,37 @@ def test_tidy_slug_rules() -> None:
     assert tidy_board_slug("OpenAI") == "OpenAI"
 
 
+def test_known_board_shows_the_full_employer_name() -> None:
+    """A slug that is only initials shows the name that other sources use."""
+    fetch = MagicMock()
+    board = _board(provider=AtsProvider.LEVER, slug="csit", company="csit")
+    name, updated = resolve_board_display_name(board, fetch=fetch, run_cache={})
+    assert name == "Centre for Strategic Infocomm Technologies"
+    assert updated is None
+    fetch.assert_not_called()
+
+
+def test_user_name_wins_over_the_known_board_name() -> None:
+    """The name that the user typed stays, also for a known board."""
+    board = _board(
+        provider=AtsProvider.LEVER,
+        slug="csit",
+        company="My CSIT",
+        source=BoardSource.TARGET,
+        origin=CompanyNameOrigin.USER,
+    )
+    name, _ = resolve_board_display_name(board, fetch=MagicMock(), run_cache={})
+    assert name == "My CSIT"
+
+
+def test_known_name_is_only_for_that_service() -> None:
+    """The same slug on another service can be another employer."""
+    fetch = MagicMock(return_value=(404, ""))
+    board = _board(provider=AtsProvider.GREENHOUSE, slug="csit", company="csit")
+    name, _ = resolve_board_display_name(board, fetch=fetch, run_cache={})
+    assert name == "Csit"
+
+
 def test_resolve_user_name_without_provider_fetch() -> None:
     """Case 1: a user target name never calls the provider."""
     board = _board(

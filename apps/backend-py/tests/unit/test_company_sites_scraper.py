@@ -358,6 +358,25 @@ def _copy(
     )
 
 
+def test_one_employer_has_one_name_after_the_dedupe_stage(
+    sample_user_profile, tmp_path: Path
+) -> None:
+    """A name with its own initials in brackets equals the name without them."""
+    full = "Centre for Strategic Infocomm Technologies"
+    title = "Software Engineer"
+    listings = [
+        _copy(JobSource.LINKEDIN, "li-1", f"{full} (CSIT)", title, "Singapore"),
+        _copy(JobSource.CAREERSATGOV, "gov-1", full, "Data Engineer", "Singapore"),
+        _copy(JobSource.COMPANY_SITE, "cs-lever-csit-1", full, title, "Singapore"),
+    ]
+    kept = _dedupe(sample_user_profile, tmp_path, listings)
+    assert [(job.job_id, job.company) for job in kept] == [
+        ("li-1", full),
+        ("gov-1", full),
+    ]
+    assert listings[0].company == f"{full} (CSIT)"
+
+
 def test_portal_copy_matches_when_both_locations_are_singapore(
     sample_user_profile, tmp_path: Path
 ) -> None:

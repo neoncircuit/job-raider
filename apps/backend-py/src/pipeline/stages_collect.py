@@ -8,7 +8,7 @@ scrape, deduplicate, scam filter, and profile filter.
 from datetime import datetime
 from typing import Any, List, Optional, Tuple
 
-from ..models.duplicates import summarize_duplicate_flags
+from ..models.duplicates import summarize_duplicate_flags, with_plain_company_name
 from ..models.job_listing import JobListing, JobListingCollection, JobSource
 from ..scoring.scam_detector import (
     DEFAULT_SCAM_ACTION,
@@ -127,8 +127,10 @@ class CollectStages(StageBase):
         try:
             self.logger.info(f"Deduplicating {len(listings)} listings")
 
-            # Use collection's deduplicate method
-            collection = JobListingCollection(listings=listings)
+            # One employer must have one name before copies are compared.
+            collection = JobListingCollection(
+                listings=[with_plain_company_name(job) for job in listings]
+            )
             deduplicated_collection = collection.deduplicate()
             deduplicated = drop_company_site_portal_copies(
                 deduplicated_collection.listings

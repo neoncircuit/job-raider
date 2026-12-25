@@ -1,8 +1,8 @@
 """
 Resolve a display company name for an ATS board row.
 
-User names win, then a stored provider name, then a one-time provider lookup,
-then a tidied slug.
+User names win, then a stored provider name, then a known board name, then a
+one-time provider lookup, then a tidied slug.
 """
 
 from __future__ import annotations
@@ -15,6 +15,12 @@ from typing import Callable
 from ._common import load_json_response
 from .board_models import CompanySiteBoard
 from .types import AtsProvider, CompanyNameOrigin, FetchFn
+
+# Boards with a slug that is only initials, on a service that gives no company
+# name. Use the name that the job portals use, so that copies are recognized.
+_KNOWN_BOARD_NAMES: dict[str, str] = {
+    "lever:csit": "Centre for Strategic Infocomm Technologies",
+}
 
 
 def tidy_board_slug(slug: str) -> str:
@@ -161,6 +167,11 @@ def resolve_board_display_name(
         name = board.company.strip() or tidy_board_slug(board.slug)
         run_cache[key] = name
         return name, None
+
+    known_name = _KNOWN_BOARD_NAMES.get(key)
+    if known_name:
+        run_cache[key] = known_name
+        return known_name, None
 
     provider_name = _fetch_provider_name(board.provider, board.slug, fetch)
     if provider_name:

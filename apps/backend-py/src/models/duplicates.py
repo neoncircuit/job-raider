@@ -38,7 +38,9 @@ LEGAL_SUFFIXES: Tuple[str, ...] = (
     "co",
     "bhd",
 )
+JOINING_WORDS: frozenset[str] = frozenset({"and", "at", "for", "in", "of", "on", "the"})
 _PUNCT = re.compile(r"[^\w\s+#]+", flags=re.UNICODE)
+_TRAILING_ACRONYM = re.compile(r"(?P<name>.*\S)\s*\((?P<acronym>[A-Za-z]{3,})\)")
 
 FlagRow = Dict[str, str]
 FlagMap = Dict[str, List[FlagRow]]
@@ -99,6 +101,47 @@ def normalize_company_name(value: Optional[str]) -> str:
                 changed = True
                 break
     return text
+
+
+def drop_own_acronym(company: str) -> str:
+    """
+    Drop a bracketed ending that only repeats the initials of the name.
+
+    One source writes ``Alpha Beta Council (ABC)`` and another writes
+    ``Alpha Beta Council``. Joining words and a legal suffix do not have to
+    be in the initials. Brackets with other text stay.
+
+    Args:
+        company: Company name from a source.
+
+    Returns:
+        The name without the ending, or the same name.
+    """
+    found = _TRAILING_ACRONYM.fullmatch(company.strip())
+    if found is None:
+        return company
+    words = normalize_company_name(found["name"]).split()
+    all_initials = "".join(word[0] for word in words)
+    main_initials = "".join(word[0] for word in words if word not in JOINING_WORDS)
+    if found["acronym"].lower() not in {all_initials, main_initials}:
+        return company
+    return found["name"]
+
+
+def with_plain_company_name(listing: JobListing) -> JobListing:
+    """
+    Return the listing with ``drop_own_acronym`` applied to its company.
+
+    Args:
+        listing: One listing.
+
+    Returns:
+        A copy when the name changes, otherwise the same listing.
+    """
+    company = drop_own_acronym(listing.company)
+    if company == listing.company:
+        return listing
+    return listing.model_copy(update={"company": company})
 
 
 def clean_match_url(raw: Optional[str]) -> Optional[str]:
