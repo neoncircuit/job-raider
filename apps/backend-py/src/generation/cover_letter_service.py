@@ -41,6 +41,7 @@ from .cover_letter_writer import (
     GeneratedCoverLetter,
     clean_modern_letter,
 )
+from .letter_salutation import add_salutation
 from .misattribution_repair import repair_misattributed_sentences
 from .selector import ResumeSelector, SelectionOutput
 
@@ -658,11 +659,15 @@ def generate_cover_letter_sync(
         token_usage["total_tokens"],
     )
 
+    content = result.content
+    if letter_style == "modern" and not short_answer_mode:
+        content = add_salutation(content, job_listing.company, user_profile.name)
+
     return CoverLetterResponse(
         success=True,
         job_id=job_listing.job_id,
         cover_letter={
-            "content": result.content,
+            "content": content,
             "word_count": result.word_count,
             "model_used": result.model_used,
             "provider_used": getattr(result, "provider_used", None),

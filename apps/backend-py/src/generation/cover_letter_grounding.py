@@ -3248,6 +3248,8 @@ _PAST_CLAIM_VERBS: frozenset[str] = frozenset(
 
 _LEADING_GREETING_RE = re.compile(
     r"^(?:"
+    r"dear\s[^\n]{0,120}?\bhiring\s+team,\s*"
+    r"|"
     r"dear\s+[a-z]+(?:\s+[a-z]+){0,3}\s*,\s*"
     r"|"
     r"(?:hello|hi|hey|good\s+(?:day|morning|afternoon|evening))"

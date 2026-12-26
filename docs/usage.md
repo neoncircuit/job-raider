@@ -1353,16 +1353,26 @@ flowchart LR
     C --> K[Remove figures that are not on the CV]
     K --> G[Remove padding]
     G --> D{Proofread}
-    D -->|No problem| E[Show the letter]
+    D -->|No problem| L
     D -->|False claim or abrupt opening| F[Rewrite one time]
     F --> H{Project shown as job work?}
     H -->|No| L{Too short?}
     H -->|Yes| I[Split the paragraph and keep the first sentence]
     I --> L
-    L -->|No| E
+    L -->|No| N[Add the greeting and the sign-off]
     L -->|Yes| M[Write one new letter]
-    M --> E
+    M --> N
+    N --> E[Show the letter]
 ```
+
+### Cover letter greeting and sign-off
+
+The app adds these parts to a modern letter as the last step. The model does not write them.
+
+- The greeting is "Dear <company> Hiring Team,". The app leaves out legal endings such as "Pte. Ltd." and notes in brackets. When the company is not known, the greeting is "Dear Hiring Team,".
+- The sign-off is "Yours sincerely," with your name from the profile on the next line.
+
+When the job advertisement gives a contact name, change the greeting to that name before you send the letter. The word count on the proofread card does not include the greeting and the sign-off. A classic letter keeps its own greeting and sign-off. A short answer has none.
 
 ### Cover letter length and padding
 

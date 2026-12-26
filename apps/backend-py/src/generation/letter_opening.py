@@ -103,6 +103,21 @@ def role_opening(title: str, company: str) -> str:
     )
 
 
+def plain_company_name(company: str) -> str:
+    """
+    Return a company name without brackets and legal endings.
+
+    Args:
+        company: Company name from the job.
+
+    Returns:
+        The short name, or "" when the company is missing or unknown.
+    """
+    name = " ".join(_BRACKET_NOTE_RE.sub("", company or "").split())
+    name = _COMPANY_SUFFIX_RE.sub("", name).strip(" ,")
+    return "" if name.lower() == "unknown" else name
+
+
 def _mask(text: str, name: str, mark: str) -> str:
     """
     Replace each use of a name with a mark.

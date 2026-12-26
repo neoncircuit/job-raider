@@ -27,6 +27,7 @@ from src.generation.cover_letter_validator import (
     CoverLetterValidationResult,
 )
 from src.generation.cover_letter_writer import GeneratedCoverLetter
+from src.generation.letter_salutation import add_salutation
 from src.generation.selector import SelectionOutput
 from src.models.job_listing import JobListing, JobRequirement, JobSource
 from src.models.job_listing import Skill as JobSkill
@@ -217,6 +218,19 @@ def patch_dependencies(mock_selector, mock_writer, mock_validator):
         }
 
 
+def framed(draft):
+    """
+    Return the text of a draft with the app's greeting and sign-off.
+
+    Args:
+        draft: A generated letter.
+
+    Returns:
+        The text that the service returns for a modern letter.
+    """
+    return add_salutation(draft.content, "TechStartup Inc", "John Doe")
+
+
 class TestGenerateCoverLetterService:
     """Test suite for generate_cover_letter_for_profile."""
 
@@ -248,7 +262,7 @@ class TestGenerateCoverLetterService:
             generate_cover_letter_for_profile(sample_job, sample_profile, review=True)
         )
 
-        assert response.cover_letter["content"] == original_draft.content
+        assert response.cover_letter["content"] == framed(original_draft)
         writer.rewrite.assert_not_called()
         assert response.validation.details["review"]["critique"] == "Looks good."
         assert response.validation.details["review"]["rewrite_needed"] is False
@@ -275,7 +289,7 @@ class TestGenerateCoverLetterService:
             generate_cover_letter_for_profile(sample_job, sample_profile, review=True)
         )
 
-        assert response.cover_letter["content"] == rewritten_draft.content
+        assert response.cover_letter["content"] == framed(rewritten_draft)
         writer.rewrite.assert_called_once()
         assert response.validation.details["review"]["rewrite_needed"] is True
         assert response.validation.details["review"]["rewrite_count"] == 1
@@ -339,7 +353,7 @@ class TestGenerateCoverLetterService:
             generate_cover_letter_for_profile(sample_job, sample_profile, review=True)
         )
 
-        assert response.cover_letter["content"] == original_draft.content
+        assert response.cover_letter["content"] == framed(original_draft)
         assert response.validation.details["review"]["error"] == "Review unavailable"
 
     def test_generate_with_deep_and_review(
@@ -416,7 +430,7 @@ class TestGenerateCoverLetterService:
         writer.rewrite.assert_called_once()
         critique = writer.rewrite.call_args.args[4]
         assert "tensorflow" in critique.lower()
-        assert response.cover_letter["content"] == rewritten_draft.content
+        assert response.cover_letter["content"] == framed(rewritten_draft)
         assert response.validation.details["grounding_rewrite"]["applied"] is True
 
     def test_analogical_hard_fail_triggers_grounding_rewrite(
@@ -469,7 +483,7 @@ class TestGenerateCoverLetterService:
         writer.rewrite.assert_called_once()
         critique = writer.rewrite.call_args.args[4]
         assert "analogize" in critique.lower() or "work orders" in critique.lower()
-        assert response.cover_letter["content"] == rewritten_draft.content
+        assert response.cover_letter["content"] == framed(rewritten_draft)
         assert response.validation.details["grounding_rewrite"]["applied"] is True
 
     @pytest.mark.parametrize(
@@ -519,7 +533,7 @@ class TestGenerateCoverLetterService:
 
         writer.rewrite.assert_called_once()
         expected = original_draft if keeps_draft else rewritten_draft
-        assert response.cover_letter["content"] == expected.content
+        assert response.cover_letter["content"] == framed(expected)
         details = response.validation.details["grounding_rewrite"]
         assert details["applied"] is not keeps_draft
         expected_issues = ["abrupt_opening"] if keeps_draft else []
@@ -557,5 +571,19 @@ class TestGenerateCoverLetterService:
 
         assert writer.write.call_count == 2
         expected = second if uses_second else first
-        assert response.cover_letter["content"] == expected.content
+        assert response.cover_letter["content"] == framed(expected)
         assert response.validation.details["length_retry"] == {"applied": uses_second}
+
+    def test_classic_letter_keeps_its_own_greeting(
+        self, sample_job, sample_profile, mock_writer
+    ):
+        """The app adds the greeting and the sign-off to modern letters only."""
+        _writer, draft, _rewritten = mock_writer
+
+        response = asyncio.run(
+            generate_cover_letter_for_profile(
+                sample_job, sample_profile, style="classic"
+            )
+        )
+
+        assert response.cover_letter["content"] == draft.content

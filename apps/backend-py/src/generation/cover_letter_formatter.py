@@ -75,6 +75,35 @@ class FormattedCoverLetter:
     errors: List[str] = field(default_factory=list)
 
 
+def recipient_name(content: str) -> str:
+    """
+    Return who the letter is addressed to, so that it agrees with the greeting.
+
+    Args:
+        content: Cover letter body.
+
+    Returns:
+        "Hiring Team" when the greeting names the hiring team, else
+        "Hiring Manager".
+    """
+    greeting = content.lstrip().split("\n", 1)[0].strip().lower()
+    is_team = greeting.startswith("dear ") and greeting.endswith("hiring team,")
+    return "Hiring Team" if is_team else "Hiring Manager"
+
+
+def pdf_paragraph_text(paragraph: str) -> str:
+    """
+    Keep the line breaks of a paragraph in the PDF.
+
+    Args:
+        paragraph: One paragraph of the letter.
+
+    Returns:
+        The text with a break tag for each new line.
+    """
+    return paragraph.strip().replace("\n", "<br/>")
+
+
 class CoverLetterFormatter:
     """
     Format a cover letter as DOCX and/or PDF.
@@ -220,7 +249,7 @@ class CoverLetterFormatter:
         doc.add_paragraph(date_str)
 
         # Recipient
-        recipient = f"Hiring Manager\n{company}"
+        recipient = f"{recipient_name(content)}\n{company}"
         doc.add_paragraph(recipient)
 
         # Subject
@@ -289,14 +318,14 @@ class CoverLetterFormatter:
 
         story.append(Paragraph(date_str, normal))
         story.append(Spacer(1, 0.1 * inch))
-        story.append(Paragraph(f"Hiring Manager<br/>{company}", normal))
+        story.append(Paragraph(f"{recipient_name(content)}<br/>{company}", normal))
         story.append(Spacer(1, 0.2 * inch))
         story.append(Paragraph(f"<b>Subject:</b> {subject}", subject_style))
         story.append(Spacer(1, 0.15 * inch))
 
         paragraphs = [p for p in content.split("\n\n") if p.strip()]
         for paragraph_text in paragraphs:
-            story.append(Paragraph(paragraph_text.strip(), normal))
+            story.append(Paragraph(pdf_paragraph_text(paragraph_text), normal))
             story.append(Spacer(1, 0.1 * inch))
 
         doc.build(story)
