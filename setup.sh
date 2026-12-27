@@ -621,7 +621,7 @@ install_playwright() {
     print_status "Installing Playwright Chromium browser..."
     if "$py" -m playwright install chromium; then
         print_status "Playwright Chromium installed [OK]"
-        record_check "OK" "Playwright Chromium"
+        record_check "PASS" "Playwright Chromium"
     else
         print_warning "Playwright browser install failed."
         record_check "WARN" "Playwright Chromium"
