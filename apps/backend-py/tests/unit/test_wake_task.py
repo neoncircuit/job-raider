@@ -118,7 +118,12 @@ def test_wake_scripts_have_no_host_path_or_secret() -> None:
     """The wake scripts hold no secret-shaped string and no full host path."""
     find_host_paths = _host_path_finder()
     find_secret_issues = _secret_finder()
-    for path in (MORNING_PATH, TASK_SCRIPT_PATH, DIGEST_KEY_SCRIPT):
+    for path in (
+        MORNING_PATH,
+        TASK_SCRIPT_PATH,
+        DIGEST_KEY_SCRIPT,
+        WAKE_DIR / "device.sh",
+    ):
         text = path.read_text(encoding="utf-8")
         assert find_secret_issues(text) == []
         assert find_host_paths(text) == []
@@ -554,6 +559,8 @@ def test_generated_xml_wakes_on_weekdays_without_a_password(tmp_path: Path) -> N
     env = os.environ.copy()
     env["PATH"] = "/usr/bin:/bin"
     env["WAKE_OUT_DIR"] = str(tmp_path)
+    # The saved choice of this computer must not change the test.
+    env["DIGEST_STATE_DIR"] = str(tmp_path / "state")
     # CI runs outside WSL, where WSL_DISTRO_NAME is not set.
     env["WSL_DISTRO_NAME"] = "TestDistro"
     result = subprocess.run(
@@ -632,6 +639,8 @@ def test_catch_up_task_xml(tmp_path: Path) -> None:
     env = os.environ.copy()
     env["PATH"] = "/usr/bin:/bin"
     env["WAKE_OUT_DIR"] = str(tmp_path)
+    # The saved choice of this computer must not change the test.
+    env["DIGEST_STATE_DIR"] = str(tmp_path / "state")
     env["WSL_DISTRO_NAME"] = "TestDistro"
     result = subprocess.run(
         ["bash", str(TASK_SCRIPT_PATH), "--out", str(tmp_path)],

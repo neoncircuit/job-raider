@@ -21,6 +21,12 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
+if [[ "$(bash "${SCRIPT_DIR}/device.sh")" == "desktop" ]]; then
+  echo "This computer is set as the desktop, so it does not send the digest." >&2
+  echo "To change that, run: make device DEVICE=laptop" >&2
+  exit 1
+fi
+
 mkdir -p "${OUT_DIR}"
 WAKE_FILE="${OUT_DIR}/job-raider-digest.xml"
 CATCH_UP_FILE="${OUT_DIR}/job-raider-digest-catch-up.xml"

@@ -16,6 +16,7 @@ board work. We do not invent earlier `v0.0.x` tags for that history.
 
 ## [Unreleased]
 
+- `setup.sh` asks if the computer is the laptop or the desktop. Only the laptop sends the morning digest. `make device` shows or changes the choice.
 - Company-site jobs use the Greenhouse board title when it is available, a stored name on the board row, or a tidied slug. The Telegram digest writes "Open 1 day" for a single day open.
 - Run status and the Pipeline Live Monitor show per-source scrape health (searches, failed, skipped, listings, first error). The morning digest adds a "Sources with errors" line when a source fails or is skipped.
 - Default discover sources exclude JobStreet; Careers@Gov is on by default when its feed is available. JSearch stops further searches after HTTP 403 or 429. MyCareersFuture runs serially and retries 504 and time-outs. `make sources-check` probes each source with one small search.

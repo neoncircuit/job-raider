@@ -130,7 +130,8 @@ Job Raider is a Python-centric backend with a Next.js dashboard. The stack is ch
 git clone https://github.com/neoncircuit/job-raider.git
 cd job-raider
 
-# Run setup (installs llmfit for hardware fit; add --no-llmfit to skip it)
+# Run setup (asks if this is the laptop or the desktop; only the laptop sends the
+# morning digest). It installs llmfit for hardware fit; add --no-llmfit to skip it.
 ./setup.sh
 
 # Pull Ollama models

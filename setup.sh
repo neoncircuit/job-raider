@@ -19,6 +19,9 @@ REQUIREMENTS="$BACKEND_DIR/requirements.txt"
 # Optional and recommended packages (llmfit); --no-llmfit skips them
 OPTIONAL_REQUIREMENTS="$BACKEND_DIR/requirements-optional.txt"
 INSTALL_LLMFIT=true
+# "laptop" or "desktop" from --device; empty means ask one time
+DEVICE=""
+DEVICE_SCRIPT="$PROJECT_ROOT/automation/wake/device.sh"
 # Node.js major version for the frontend; .nvmrc is the one source (CI reads it too)
 REQUIRED_NODE_MAJOR="$(tr -dc '0-9' < "$PROJECT_ROOT/.nvmrc")"
 # Python: the version in .python-version or newer (find_python, python_install_help)
@@ -338,8 +341,10 @@ install_dependencies() {
 
 # Print how to call this script
 usage() {
-    echo "Usage: ./setup.sh [--no-llmfit]"
+    echo "Usage: ./setup.sh [--device=laptop|desktop] [--no-llmfit]"
     echo ""
+    echo "  --device=...  Set the computer type without a question."
+    echo "                Only the laptop sends the morning digest."
     echo "  --no-llmfit   Do not install llmfit (optional and recommended)."
     echo "                Without it, Settings shows no hardware fit."
     echo "  -h, --help    Show this help."
@@ -350,6 +355,7 @@ parse_args() {
     for arg in "$@"; do
         case "$arg" in
             --no-llmfit) INSTALL_LLMFIT=false ;;
+            --device=laptop|--device=desktop) DEVICE="${arg#--device=}" ;;
             -h|--help) usage; exit 0 ;;
             *)
                 print_error "Unknown option: $arg"
@@ -358,6 +364,43 @@ parse_args() {
                 ;;
         esac
     done
+}
+
+# Return success when a person can answer a question
+has_terminal() {
+    [ -t 0 ]
+}
+
+# Ask which computer this is and save the answer. Only the laptop sends the
+# morning digest, so two computers do not send two digests.
+choose_device() {
+    local saved answer
+    saved="$(bash "$DEVICE_SCRIPT")"
+    if [ -z "$DEVICE" ] && [ -n "$saved" ]; then
+        print_status "This computer is set as the $saved. To change it: make device DEVICE=laptop (or desktop)"
+        record_check "PASS" "This computer: $saved"
+        return 0
+    fi
+    if [ -z "$DEVICE" ] && has_terminal; then
+        echo "Which computer is this?"
+        echo "  1) Laptop  - runs the app and can send the morning digest"
+        echo "  2) Desktop - runs the app only, sends no digest"
+        while [ -z "$DEVICE" ]; do
+            read -r -p "Type 1 or 2: " answer || break
+            case "$answer" in
+                1) DEVICE="laptop" ;;
+                2) DEVICE="desktop" ;;
+                *) echo "Please type 1 or 2." ;;
+            esac
+        done
+    fi
+    if [ -z "$DEVICE" ]; then
+        print_warning "Computer type not chosen. Run: make device DEVICE=laptop (or desktop)"
+        record_check "WARN" "This computer: not chosen (make device DEVICE=laptop or desktop)"
+        return 0
+    fi
+    print_status "$(bash "$DEVICE_SCRIPT" "$DEVICE")"
+    record_check "PASS" "This computer: $DEVICE"
 }
 
 # Install llmfit (optional and recommended): it tells which local models fit
@@ -679,6 +722,9 @@ print_summary() {
     echo "  5. Or:  make dev              (both together)"
     echo "  6. Docker: docker compose up -d"
     echo "  7. Hardware fit: Settings > Local models (llmfit; docs/hardware-fit.md)"
+    if [ "$(bash "$DEVICE_SCRIPT")" = "laptop" ]; then
+        echo "  8. Morning digest: see \"Morning digest with n8n\" in docs/usage.md"
+    fi
     echo ""
     echo -e "Disk space warning:"
     echo "  - Docker Desktop stores ALL data on C: drive (see docs/docker-storage.md)"
@@ -693,6 +739,7 @@ print_summary() {
 # Main execution
 main() {
     parse_args "$@"
+    choose_device
 
     # System prerequisites
     check_disk_space

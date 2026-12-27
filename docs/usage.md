@@ -881,6 +881,55 @@ Read the service log:
 journalctl --user -u job-raider-n8n
 ```
 
+### Use the app on two computers
+
+Only one computer sends the morning digest. Each computer keeps its own list of sent jobs, so two computers would send two digests. `setup.sh` asks one time if the computer is the laptop or the desktop.
+
+| Computer | App | Morning digest |
+| --- | --- | --- |
+| Laptop | Yes | Yes, after you set up n8n and import the Windows tasks |
+| Desktop | Yes | No. `make wake-task` and `morning.sh` stop with a message |
+
+```mermaid
+flowchart TD
+    S[setup.sh] --> Q{Which computer?}
+    Q -- laptop --> L[Save laptop]
+    Q -- desktop --> D[Save desktop]
+    L --> A[morning.sh can send the digest]
+    D --> N[morning.sh sends nothing]
+```
+
+Show the saved choice:
+
+```bash
+make device
+```
+
+Set this computer as the desktop:
+
+```bash
+make device DEVICE=desktop
+```
+
+Set this computer as the laptop:
+
+```bash
+make device DEVICE=laptop
+```
+
+Choose the computer without a question during setup:
+
+```bash
+./setup.sh --device=desktop
+```
+
+The choice has these limits:
+
+- A computer with no saved choice works as the laptop. An earlier installation continues to send the digest.
+- The choice stays on the computer and is not in Git. If you set the two computers as laptops and import the tasks on both, you get two digests.
+- The choice does not stop a digest that you start by hand in n8n.
+- The profile, the settings, the found jobs, the letters, and the application records are not shared between the computers.
+
 ### Run the digest from Windows
 
 Two Windows tasks call the same script `automation/wake/morning.sh`. You import the tasks yourself. This repository does not create the tasks and does not change Windows power settings.

@@ -259,6 +259,10 @@ step_stop_backend() {
 
 should_skip_today() {
   local weekday now cutoff_at
+  if [[ "$(DIGEST_STATE_DIR="${STATE_DIR}" bash "${SCRIPT_DIR}/device.sh")" == "desktop" ]]; then
+    log_line "this computer is set as the desktop; the laptop sends the digest"
+    return 0
+  fi
   weekday="$(weekday_num)"
   if [[ "${weekday}" == "6" || "${weekday}" == "7" ]]; then
     log_line "weekend; no digest"

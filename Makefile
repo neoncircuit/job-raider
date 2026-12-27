@@ -3,7 +3,7 @@
 
 .PHONY: help dev dev-api dev-frontend dev-deps app install install-frontend test lint format clean \
         docker-build docker-up docker-down docker-logs docker-restart type-check \
-        n8n-install n8n-up n8n-down digest-key wake-task sources-check
+        n8n-install n8n-up n8n-down digest-key wake-task device sources-check
 
 # Default target
 help:
@@ -30,6 +30,7 @@ help:
 	@echo "  make n8n-down         - Stop the local n8n service"
 	@echo "  make digest-key       - Create the digest webhook key file when it is missing"
 	@echo "  make wake-task        - Write the Windows task files for the morning digest"
+	@echo "  make device           - Show the computer type (DEVICE=laptop or desktop sets it)"
 	@echo ""
 	@echo "Backend:"
 	@echo "  make install          - Install / update Python dependencies"
@@ -133,6 +134,9 @@ digest-key:
 
 wake-task:
 	bash automation/wake/make_task.sh
+
+device:
+	@bash automation/wake/device.sh $(DEVICE)
 
 sources-check:
 	apps/backend-py/.venv/bin/python apps/backend-py/scripts/sources_check.py
