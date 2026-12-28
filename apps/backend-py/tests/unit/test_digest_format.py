@@ -424,6 +424,54 @@ def test_digest_leaves_out_a_missing_or_other_source(source: Optional[str]) -> N
     assert _meta_line(source) == "Score 80 · Open 2 days"
 
 
+def _block_lines(**fields: Any) -> List[str]:
+    """
+    Return the lines of a one-job digest block.
+
+    Args:
+        **fields: Extra job fields, for example ``required_years``.
+
+    Returns:
+        The lines of the job block.
+    """
+    job = {"job_id": "y1", "title": "Analyst", "company": "Co", "relevance_score": 80}
+    text = _format([{**job, **fields}], sent=[])["text"]
+    return text.split("\n\n")[1].split("\n")
+
+
+@pytest.mark.parametrize(
+    ("fields", "line"),
+    [
+        ({"required_years": 3.0, "required_years_max": None}, "Asks for 3+ years"),
+        ({"required_years": 1.0, "required_years_max": 5.0}, "Asks for 1-5 years"),
+        ({"required_years": 0.0, "required_years_max": 2.0}, "Asks for 0-2 years"),
+        ({"required_years": 2.5, "required_years_max": None}, "Asks for 2.5+ years"),
+        ({"fresh_grad_friendly": True}, "Graduates welcome"),
+        (
+            {"required_years": 2.0, "fresh_grad_friendly": True},
+            "Asks for 2+ years · Graduates welcome",
+        ),
+    ],
+)
+def test_digest_shows_what_the_ad_says_about_experience(
+    fields: Dict[str, Any], line: str
+) -> None:
+    """The years and the graduate label come between the company and the score."""
+    lines = _block_lines(**fields)
+    assert lines[1:3] == ["Co", line]
+    assert lines[3].startswith("Score 80")
+
+
+@pytest.mark.parametrize(
+    "fields", [{}, {"required_years": None, "fresh_grad_friendly": False}]
+)
+def test_digest_has_no_experience_line_when_the_ad_states_none(
+    fields: Dict[str, Any],
+) -> None:
+    """A job with no stated years keeps the three-line block."""
+    assert _block_lines(**fields) == ["<b>1. Analyst</b>", "Co", "Score 80"]
+
+
 def test_send_digest_turns_off_link_previews() -> None:
     """Telegram shows no preview card for the first link."""
     fields = _node("Send digest")["parameters"].get("additionalFields", {})

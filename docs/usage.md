@@ -865,6 +865,8 @@ Then do these steps:
 3. Open the Digest webhook node. The path is `job-raider-digest` and the method is POST. The node uses the `Job Raider digest webhook` credential.
 4. Save the workflow and activate it.
 
+When a job ad states the years of experience, the digest shows them on a line below the company, for example "Asks for 1-5 years". "Graduates welcome" shows when the ad says that fresh graduates can apply. A job with no such line states neither.
+
 The backend must answer on port 8000 when the digest runs. The script in the next section starts it when it is not already running. If `make app` moved the backend off port 8000, change `backend_url` in the Settings node.
 
 ### Stop n8n and read the log
