@@ -24,7 +24,7 @@ matplotlib>=3.8.0             # Plotting library
 kaggle>=1.6.0                 # Kaggle dataset download CLI
 
 # === Resume Parsing & Generation ===
-pypdf>=4.0.0                  # PDF parsing
+pypdf>=7.2.0                  # PDF parsing; 7.2.0 fixes a memory problem with crafted PDFs
 python-docx>=1.1.0            # DOCX reading/writing
 reportlab>=4.0.0              # PDF generation
 
@@ -69,6 +69,10 @@ pytest-cov>=4.1.0             # Coverage reporting
 chromadb>=1.0.0                   # Embedded vector store for the local RAG pipeline
 rank-bm25>=0.2.2                  # BM25 sparse retrieval for hybrid search
 sentence-transformers>=2.6.0      # Cross-encoder reranking (optional, lazy-loaded)
+# Not imported directly: sentence-transformers and torch install these two.
+# The lowest versions here are the first ones with the security fixes.
+transformers>=5.25.0
+filelock>=4.3.0
 
 # === MLOps ===
 mlflow>=2.0.0                   # Experiment tracking and model performance logging
