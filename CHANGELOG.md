@@ -16,6 +16,7 @@ board work. We do not invent earlier `v0.0.x` tags for that history.
 
 ## [Unreleased]
 
+- The Telegram digest skips a job when a job with the same company and title was sent in the last 30 days, also from the same source with a new id.
 - Each job in the Telegram digest shows the years of experience that the job ad asks for, and "Graduates welcome" when the ad says so.
 - `setup.sh` asks if the computer is the laptop or the desktop. Only the laptop sends the morning digest. `make device` shows or changes the choice.
 - Company-site jobs use the Greenhouse board title when it is available, a stored name on the board row, or a tidied slug. The Telegram digest writes "Open 1 day" for a single day open.

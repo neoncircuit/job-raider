@@ -14,8 +14,10 @@ import json
 import re
 import shutil
 import subprocess
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, Dict, List, Optional
+from zoneinfo import ZoneInfo
 
 import pytest
 
@@ -101,6 +103,7 @@ def _format(
     sent: List[str],
     *,
     source_health: Optional[List[Dict[str, Any]]] = None,
+    sent_on: str = "",
 ) -> Dict[str, Any]:
     """
     Run the "Format digest" code with sample jobs.
@@ -108,6 +111,8 @@ def _format(
     Args:
         jobs: The shortlist jobs that the "Read shortlist" node returns.
         sent: The job ids already in the sent-jobs data table.
+        source_health: Source rows of the run status.
+        sent_on: The date of those table rows.
 
     Returns:
         The ``json`` of the first item that the code returns.
@@ -121,7 +126,7 @@ def _format(
         "Settings": {"top_n": 10},
         "Read shortlist": {"jobs": jobs},
         "Read run status": {"body": status_payload, **status_payload},
-        "sent": [{"job_id": job_id} for job_id in sent],
+        "sent": [{"job_id": job_id, "sent_on": sent_on} for job_id in sent],
     }
     result = subprocess.run(
         [str(NODE), "-e", HARNESS, json.dumps(data)],
@@ -265,12 +270,51 @@ def test_two_copies_in_one_digest_are_sent_once() -> None:
     assert _sent_ids(_format(jobs, sent=[])) == ["li1"]
 
 
-def test_same_title_from_the_same_source_is_a_new_job() -> None:
-    """Agencies post several openings with one title, so these stay."""
-    first = _format([_copy("mcf1", "mycareersfuture")], sent=[])
+def _days_ago(days: int) -> str:
+    """
+    Return a past date in the form of the table column ``sent_on``.
+
+    Args:
+        days: Number of days before today in Singapore.
+
+    Returns:
+        The date as YYYY-MM-DD.
+    """
+    today = datetime.now(ZoneInfo("Asia/Singapore"))
+    return (today - timedelta(days=days)).strftime("%Y-%m-%d")
+
+
+@pytest.mark.parametrize(("days", "kept"), [(1, []), (29, []), (32, ["js2"])])
+def test_repost_from_the_same_source_waits_30_days(days: int, kept: List[str]) -> None:
+    """A repost gets a new id, so the company and title decide for 30 days."""
+    first = _format([_copy("js1", "jsearch")], sent=[])
     recorded = [row["job_id"] for row in first["jobs"]]
-    result = _format([_copy("mcf2", "mycareersfuture")], sent=recorded)
-    assert _sent_ids(result) == ["mcf2"]
+    again = _copy("js2", "jsearch", "Mavericks Consulting")
+    result = _format([again], sent=recorded, sent_on=_days_ago(days))
+    assert _sent_ids(result) == kept
+
+
+def test_copy_from_another_source_is_skipped_after_30_days() -> None:
+    """The 30 days are only for the same source."""
+    first = _format([_copy("js1", "jsearch")], sent=[])
+    recorded = [row["job_id"] for row in first["jobs"]]
+    result = _format([_copy("li1", "linkedin")], sent=recorded, sent_on=_days_ago(90))
+    assert result["jobs"] == []
+
+
+def test_two_openings_with_one_name_in_one_digest_are_sent_once() -> None:
+    """The opening with the higher score stays, also from one source."""
+    jobs = [_copy("js1", "jsearch", score=70), _copy("js2", "jsearch", score=75)]
+    assert _sent_ids(_format(jobs, sent=[])) == ["js2"]
+
+
+def test_other_title_from_the_same_company_is_sent() -> None:
+    """The company alone does not make a repeat."""
+    first = _format([_copy("js1", "jsearch")], sent=[])
+    recorded = [row["job_id"] for row in first["jobs"]]
+    other = _copy("js2", "jsearch", title="Data Engineer")
+    result = _format([other], sent=recorded, sent_on=_days_ago(1))
+    assert _sent_ids(result) == ["js2"]
 
 
 @pytest.mark.parametrize("missing", ["company", "title"])
