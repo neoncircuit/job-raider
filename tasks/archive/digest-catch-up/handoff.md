@@ -1,6 +1,6 @@
 # Handoff: Catch-Up Digest When the Laptop Starts Late
 
-Read `task.md` first, then `tasks/active/digest-wake/task.md` and its `notes.md` (W2 failure). Work on the branch `task/digest-catch-up`. Do not make a clone or a worktree. Commit only the files that this handoff names. Never use `git add -A`.
+Read `task.md` first, then `tasks/archive/digest-wake/task.md` and its `notes.md` (W2 failure). Work on the branch `task/digest-catch-up`. Do not make a clone or a worktree. Commit only the files that this handoff names. Never use `git add -A`.
 
 ```mermaid
 flowchart LR
@@ -40,7 +40,7 @@ flowchart LR
 6. C5, documentation and checks:
    - `docs/usage.md`: the digest section and its diagram (one schedule, the catch-up, the key, the cut-off, how to change the two times).
    - CHANGELOG line under Unreleased.
-   - `tasks/active/digest-wake/notes.md` is not yours to change.
+   - `tasks/archive/digest-wake/notes.md` is not yours to change.
    - Checks: black, ruff, mypy gate (never `--update`), full pytest. R3 and R4 results in `notes.md`.
 
 ## Decision table (R1)
@@ -63,4 +63,4 @@ Also test: the key does not appear in the log or in the arguments of the fake `c
 
 ## Report
 
-Write the results in `tasks/active/digest-catch-up/notes.md`, under a section named for the attempt: red and green counts, checks, R1 to R4, the 0x800710E0 finding, and the steps the user must do (new key in n8n, replace the trigger in their n8n copy, import both task files). If a rule of `task.md` fails, report the numbers and stop; do not tune after the run.
+Write the results in `tasks/archive/digest-catch-up/notes.md`, under a section named for the attempt: red and green counts, checks, R1 to R4, the 0x800710E0 finding, and the steps the user must do (new key in n8n, replace the trigger in their n8n copy, import both task files). If a rule of `task.md` fails, report the numbers and stop; do not tune after the run.

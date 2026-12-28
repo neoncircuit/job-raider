@@ -1,6 +1,6 @@
 # Handoff: "Applied" Buttons in the Telegram Digest
 
-Read `task.md` first, then `tasks/active/n8n-digest/task.md`. Start after `digest-catch-up` and `company-names` are on `main`. Work on the branch `task/digest-applied-buttons`. Do not make a clone or a worktree. Commit only the files that this handoff names. Never use `git add -A`.
+Read `task.md` first, then `tasks/archive/n8n-digest/task.md`. Start after `digest-catch-up` and `company-names` are on `main`. Work on the branch `task/digest-applied-buttons`. Do not make a clone or a worktree. Commit only the files that this handoff names. Never use `git add -A`.
 
 ```mermaid
 flowchart LR

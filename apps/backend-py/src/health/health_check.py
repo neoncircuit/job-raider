@@ -459,7 +459,6 @@ class ConfigurationCheck(HealthCheck):
         self.required_configs = [
             "model_config.yaml",
             "prompt_templates.yaml",
-            "scoring_config.yaml",
             "logging_config.yaml",
         ]
 

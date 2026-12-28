@@ -53,7 +53,7 @@ Out of scope: the follow-up reminder workflow (a later task), any change to scor
 - [x] (2026-12-13: one message, 10 jobs, scores 82 to 91; 10 rows recorded in the data table) L1. The user runs the workflow once by hand: one Telegram message arrives with at most 10 jobs, and no job in it has `already_applied`.
 - [x] (2026-12-13: 10 new jobs, scores 70 to 82, none from the first message; 20 distinct job_ids in the data table) L2. The user runs it a second time: the message has only jobs that the first message did not have, or says that there are no new jobs.
 - [x] (2026-12-13: the backend-down message arrived; the run took 1.4 s and stopped) L3. With the backend stopped, a run sends the "backend not running" message within 2 minutes and stops.
-- [ ] L4. The schedule fires once at the chosen time on a working day, and the message arrives. (Moved to `tasks/active/digest-wake/` as W3 on 2026-12-13: the schedule needs the wake task first.)
+- [x] (2026-12-16: passed with the Windows task and the webhook, not with an n8n schedule) L4. The schedule fires once at the chosen time on a working day, and the message arrives. (Moved to `tasks/archive/digest-wake/` as W3 on 2026-12-13: the schedule needs the wake task first.)
 
 ## Status
 `applied` (2026-12-13, merged to main. L1 to L3 passed on 2026-12-13. L4 moved to digest-wake as W3.)

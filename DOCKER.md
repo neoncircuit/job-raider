@@ -144,7 +144,6 @@ Key variables:
 All non-sensitive configuration lives in YAML files in `apps/backend-py/config/`. The backend image copies them at build time:
 - `app_config.yaml`: General settings, paths, monitoring
 - `model_config.yaml`: LLM model selection and routing
-- `scoring_config.yaml`: Scoring weights and thresholds
 - `logging_config.yaml`: Logging configuration
 
 Configuration changes take effect after a rebuild. `make docker-up` rebuilds the images that changed.

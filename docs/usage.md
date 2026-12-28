@@ -1686,22 +1686,15 @@ python scripts/check_ollama_models.py
 
 ### Custom Configuration
 
-Edit `apps/backend-py/config/scoring_config.yaml` to customize:
+Set the search keywords and locations on the Pipeline page, or save job targets in your profile.
 
-```yaml
-# Adjust scoring weights
-weights:
-  keywords: 30
-  skills: 40
-  experience: 20
-  location: 10
+The scoring weights and thresholds are constants of `JobMatcher` in `apps/backend-py/src/scoring/matcher.py`. No configuration file changes them:
 
-# Set default keywords
-default_keywords:
-  - python
-  - software engineer
-  - remote
-```
+| Constant | Use |
+|---|---|
+| `DEFAULT_WEIGHTS` | Points for each category in standard mode, total 100 |
+| `FRESH_GRAD_WEIGHTS` | Points for each category in fresh graduate mode, total 100 |
+| `DEFAULT_THRESHOLD`, `FRESH_GRAD_THRESHOLD` | The lowest score that passes |
 
 ### Programmatic Usage
 

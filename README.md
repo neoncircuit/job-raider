@@ -548,8 +548,7 @@ job-raider/                      # Project root (monorepo)
 │   │   ├── logging_config.yaml
 │   │   ├── model_config.yaml
 │   │   ├── prompt_templates.yaml
-│   │   ├── rag_config.yaml
-│   │   └── scoring_config.yaml
+│   │   └── rag_config.yaml
 │   ├── src/                     # Source code
 │   │   ├── agents/              # Multi-agent system (coordinator, communication bus, career coach)
 │   │   ├── api/                 # FastAPI REST API (routes, models, websocket)
@@ -681,7 +680,6 @@ All non-sensitive configuration lives in YAML files under `apps/backend-py/confi
 | `app_config.yaml` | General settings (paths, development flags, monitoring) |
 | `model_config.yaml` | LLM model selection, routing, caching, rate limits |
 | `rag_config.yaml` | RAG pipeline configuration (embeddings, chunking, vector store) |
-| `scoring_config.yaml` | Scoring weights, thresholds, skill categories |
 | `logging_config.yaml` | Logging levels and output configuration |
 | `prompt_templates.yaml` | LLM prompt templates |
 

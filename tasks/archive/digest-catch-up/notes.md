@@ -62,3 +62,6 @@ cd apps/backend-py && .venv/bin/black --check src tests && .venv/bin/ruff check 
 - Two new tests failed, and one of them could hang WSL. The fake `sleep` in `test_wake_task.py` called `sleep` again inside its wait loop, which started the fake again without end. The fake `curl` also called the fake `sleep`, so the lock test (R2) waited for a release file that no step wrote. Fix: both fakes now call the real `sleep`, and the wait loop stops with an error after 30 s. The decision-table test also made its fake bin folder without parent folders; it now uses `mkdir(parents=True)`.
 - Checks after the fix: black and ruff clean, mypy gate 177 known and 0 new, full pytest 2927 passed, path guard 21 passed.
 - R3 pass. The real `morning.sh` ran twice in WSL against a local stand-in webhook on port 5699 (temporary key, state and log folders, `DIGEST_CUTOFF=23:59`). Run 1: backend started, n8n started, one webhook call with the right key, marker written, backend stopped. Run 2: "digest marker exists for today", no call. The key is not in the log, and no curl config file stays in `/tmp`.
+
+## Closure (2026-12-28)
+- All checks passed. The catch-up run also sent the digest of 2026-12-28 after the crash of that morning.

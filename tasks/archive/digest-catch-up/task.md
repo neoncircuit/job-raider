@@ -4,7 +4,7 @@
 On a working day, the user gets the morning digest once, also when the laptop is off, asleep, or on battery at 10:00. When the user starts or wakes the laptop later that day (before the cut-off time), the digest runs then. The script starts the digest; n8n no longer has its own timer.
 
 ## Problem
-- Live check W2 of `tasks/active/digest-wake/` failed on 2026-12-14: the laptop was shut down (Fast Startup), and a wake timer cannot start a laptop that is shut down. The user started the laptop at 10:45 and got no digest.
+- Live check W2 of `tasks/archive/digest-wake/` failed on 2026-12-14: the laptop was shut down (Fast Startup), and a wake timer cannot start a laptop that is shut down. The user started the laptop at 10:45 and got no digest.
 - The n8n Schedule Trigger fires at 10:00 only. n8n does not run a missed schedule later.
 - The wake task does not start on battery (`DisallowStartIfOnBatteries`, the bag rule). If the user uses the laptop on battery at 09:50, there is no digest.
 - On 2026-12-14 at 10:51, Task Scheduler tried the wake task once after the start and refused it (Last Result 0x800710E0). The cause is not known.
@@ -43,14 +43,14 @@ The steps are in `handoff.md` (C0 to C5).
 
 ## Acceptance Criteria
 - [x] Tests first (cases in `handoff.md`); record the red count.
-- [ ] Backend checks pass: black, ruff, mypy gate (0 new errors), full pytest.
+- [x] (2026-12-15, after the review fix: 2927 passed) Backend checks pass: black, ruff, mypy gate (0 new errors), full pytest.
 - [x] R1. Decision table: each row of the table in `handoff.md` gives the expected action, with a fake clock, a fake `curl`, and a fake `systemctl` (no real backend, n8n, or network).
 - [x] R2. Lock: two copies that start at the same time make one webhook call.
 - [x] R3. Real run in WSL, reviewer: with n8n running and a stand-in webhook workflow, the script calls the webhook once, writes the marker, and a second run makes no call. The key does not appear in the log.
 - [x] R4. Task files: `make wake-task` writes two well-formed UTF-16 task files. Wake: as today. Catch-up: Mon to Fri 10:00 with `StartWhenAvailable` true, a logon trigger for the current user, `WakeToRun` false, `DisallowStartIfOnBatteries` false, `InteractiveToken`, no password.
-- [ ] L1 (user). Laptop shut down or asleep at 10:00; the user starts it before 18:00 and signs in; the digest arrives within 10 minutes. A second sign-in that day sends nothing.
-- [ ] L2 (user). Digest-wake W2 again: laptop asleep and plugged in; the digest arrives once, about 10:00.
-- [ ] L3 (user). A Saturday sign-in sends nothing.
+- [x] (2026-12-28: sign-in at about 11:16, digest at 11:22; 2026-12-21: sign-ins at 11:47 and 19:31 found the marker and sent nothing) L1 (user). Laptop shut down or asleep at 10:00; the user starts it before 18:00 and signs in; the digest arrives within 10 minutes. A second sign-in that day sends nothing.
+- [x] (2026-12-16) L2 (user). Digest-wake W2 again: laptop asleep and plugged in; the digest arrives once, about 10:00.
+- [x] (2026-12-26: "weekend; no digest") L3 (user). A Saturday sign-in sends nothing.
 - If a rule fails, report the numbers and stop; do not tune after the run.
 
 ## Status

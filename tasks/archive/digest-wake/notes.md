@@ -181,3 +181,6 @@ The user carries the laptop in a bag during a commute. A wake on battery can mak
 
 ## Blockers / Questions
 - None.
+
+## Closure (2026-12-28)
+- All checks passed. Known limit: on 2026-12-28 Windows crashed about 3 minutes after the wake (bug check 0x9F, a driver power problem; the driver is not identified). The user now keeps the laptop awake and locked at night.

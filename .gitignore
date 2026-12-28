@@ -56,6 +56,7 @@ build/
 
 # MLflow
 mlflow-data/
+/apps/backend-py/mlflow.db
 
 # Jupyter
 .ipynb_checkpoints/

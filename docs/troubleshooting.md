@@ -779,12 +779,7 @@ Scoring complete: 0 listings above threshold
    ```
 
 2. **Adjust scoring weights:**
-   ```yaml
-   # Edit apps/backend-py/config/scoring_config.yaml
-   weights:
-     skills: 50  # Increase skills weight
-     keywords: 20  # Decrease keyword weight
-   ```
+   The weights are constants in `apps/backend-py/src/scoring/matcher.py`: `DEFAULT_WEIGHTS`, and `FRESH_GRAD_WEIGHTS` for fresh graduate mode. Keep the total at 100, then restart the backend.
 
 3. **Refine keywords:**
    ```bash

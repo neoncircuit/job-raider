@@ -147,7 +147,7 @@ This release rolls up the LinkedIn Profile Analyzer feature plus the frontend an
 - **Fresh Graduate Scoring Mode** - Optimized for entry-level candidates
   - Projects (35%), Skills (30%), Education (20%), Experience (10%), Location (5%)
   - Lower threshold (50 vs 60) to increase opportunities
-  - Dedicated weight configuration in `scoring_config.yaml`
+  - Separate weights in `apps/backend-py/src/scoring/matcher.py`
   - `fresh_grad_mode` parameter in job search API
 - **DISC Personality Assessment** - Industry-standard assessment format
   - Most/Least forced-choice format (24 questions across 4 categories)
@@ -454,7 +454,6 @@ NEXT_PUBLIC_WS_URL=ws://localhost:8000  # WebSocket for live pipeline progress
 
 - `apps/backend-py/config/model_config.yaml` - Model endpoints and settings
 - `apps/backend-py/config/prompt_templates.yaml` - LLM prompts
-- `apps/backend-py/config/scoring_config.yaml` - Scoring weights and thresholds
 - `apps/backend-py/config/logging_config.yaml` - Logging configuration
 
 ## Support

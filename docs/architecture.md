@@ -454,9 +454,8 @@ For entry-level candidates with limited work experience, Job Raider offers a fre
 
 **Configuration:**
 - Enable via `--fresh-grad` CLI flag or `fresh_grad_mode: true` in API requests
-- Weights configured in `apps/backend-py/config/scoring_config.yaml`
-- Projects prioritized: academic capstone (20pts), personal (15pts), hackathon (10pts), research (15pts)
-- Quality boosters: GitHub stars/forks (+3), deployed application (+3), blog posts (+2)
+- The weights and thresholds are constants of `JobMatcher` in `apps/backend-py/src/scoring/matcher.py`
+- Project points come from the relevance of each project to the job text
 
 ## Assessment Components
 
