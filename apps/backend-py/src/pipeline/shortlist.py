@@ -20,6 +20,7 @@ from ..rag.ranker import RAGMatchScore
 from ..scoring.experience_signals import (
     job_is_fresh_grad_friendly,
     job_required_years_range,
+    structured_required_years,
 )
 from ..scoring.matcher import MatchScore
 from ..scoring.posting_age import posting_signals
@@ -110,19 +111,22 @@ def _age_fields(listing: JobListing) -> Dict[str, Any]:
 
 def _years_fields(listing: JobListing) -> Dict[str, Optional[float]]:
     """
-    The years label fields: the range that the posting text states.
+    The years label fields: the range in the posting text, and the form value.
 
     Args:
         listing: Job listing.
 
     Returns:
         ``required_years`` (minimum) and ``required_years_max`` (maximum),
-        each None when the text does not state it.
+        each None when the text does not state it, and ``form_required_years``
+        (the minimum in the job board form, None when the form gives none).
+        The form value can differ from the text, so it has its own field.
     """
     found = job_required_years_range(listing)
     return {
         "required_years": found[0] if found else None,
         "required_years_max": found[1] if found else None,
+        "form_required_years": structured_required_years(listing),
     }
 
 

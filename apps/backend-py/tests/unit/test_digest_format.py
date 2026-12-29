@@ -178,11 +178,12 @@ def test_digest_has_a_header_and_one_block_per_job() -> None:
     first = blocks[1].split("\n")
     assert first[0] == "<b>1. Full Stack Developer &lt;AI&gt;</b>"
     assert first[1] == "Basil Technologies"
-    assert first[2].startswith("Score 85 · Open 19 days · Reposted 1x · ")
+    assert first[2] == "Years not known (ad text not loaded)"
+    assert first[3].startswith("Score 85 · Open 19 days · Reposted 1x · ")
     second = blocks[2].split("\n")
     assert second[0] == "<b>2. Software Engineer</b>"
     assert second[1] == "Kopi &amp; Co"
-    assert second[2].startswith("Score 83 · Open 3 days · ")
+    assert second[3].startswith("Score 83 · Open 3 days · ")
 
 
 def test_digest_links_say_view_job_and_hide_the_address() -> None:
@@ -430,14 +431,14 @@ def _meta_line(source: Optional[str]) -> str:
         source: The ``source`` value of the job, or None to leave it out.
 
     Returns:
-        The third line of the job block.
+        The last line of the job block.
     """
     job: Dict[str, Any] = {"job_id": "s1", "title": "Analyst", "company": "Co"}
     job.update({"relevance_score": 80, "open_days": 2})
     if source is not None:
         job["source"] = source
     text = _format([job], sent=[])["text"]
-    return text.split("\n\n")[1].split("\n")[2]
+    return text.split("\n\n")[1].split("\n")[-1]
 
 
 @pytest.mark.parametrize(
@@ -495,6 +496,20 @@ def _block_lines(**fields: Any) -> List[str]:
             {"required_years": 2.0, "fresh_grad_friendly": True},
             "Asks for 2+ years · Graduates welcome",
         ),
+        (
+            {"required_years": 3.0, "form_required_years": 5.0},
+            "Asks for 3+ years",
+        ),
+        (
+            {"required_years": None, "form_required_years": 5.0},
+            "5+ years in the job board form, not in the ad",
+        ),
+        (
+            {"required_years": None, "description": "Build APIs."},
+            "Years not stated in the ad",
+        ),
+        ({"description": " "}, "Years not known (ad text not loaded)"),
+        ({}, "Years not known (ad text not loaded)"),
     ],
 )
 def test_digest_shows_what_the_ad_says_about_experience(
@@ -504,16 +519,6 @@ def test_digest_shows_what_the_ad_says_about_experience(
     lines = _block_lines(**fields)
     assert lines[1:3] == ["Co", line]
     assert lines[3].startswith("Score 80")
-
-
-@pytest.mark.parametrize(
-    "fields", [{}, {"required_years": None, "fresh_grad_friendly": False}]
-)
-def test_digest_has_no_experience_line_when_the_ad_states_none(
-    fields: Dict[str, Any],
-) -> None:
-    """A job with no stated years keeps the three-line block."""
-    assert _block_lines(**fields) == ["<b>1. Analyst</b>", "Co", "Score 80"]
 
 
 def test_send_digest_turns_off_link_previews() -> None:

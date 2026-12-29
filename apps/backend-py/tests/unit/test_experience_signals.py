@@ -97,11 +97,11 @@ def variant(
 
 
 def test_labelled_set_is_complete() -> None:
-    """The set has 46 cases with unique IDs, years, ranges, fresh-grad cases, and traps."""
+    """The set has 58 cases with unique IDs, years, ranges, fresh-grad cases, and traps."""
     cases = load_cases()
 
-    assert len(cases) == 46
-    assert len({c["case_id"] for c in cases}) == 46
+    assert len(cases) == 58
+    assert len({c["case_id"] for c in cases}) == 58
     assert sum(c["years"] is not None for c in cases) >= 25
     assert sum(c["years_max"] is not None for c in cases) >= 5
     assert sum(c["fresh_grad"] for c in cases) >= 10
@@ -191,9 +191,11 @@ def test_serializer_sends_required_years_and_fresh_grad(
 
     assert plain_data["required_years"] is None
     assert plain_data["required_years_max"] is None
+    assert plain_data["form_required_years"] is None
     assert plain_data["fresh_grad_friendly"] is False
     assert friendly_data["required_years"] == 1
     assert friendly_data["required_years_max"] == 5
+    assert friendly_data["form_required_years"] == 3
     assert friendly_data["fresh_grad_friendly"] is True
 
 

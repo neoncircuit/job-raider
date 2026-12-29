@@ -865,7 +865,7 @@ Then do these steps:
 3. Open the Digest webhook node. The path is `job-raider-digest` and the method is POST. The node uses the `Job Raider digest webhook` credential.
 4. Save the workflow and activate it.
 
-When a job ad states the years of experience, the digest shows them on a line below the company, for example "Asks for 1-5 years". "Graduates welcome" shows when the ad says that fresh graduates can apply. A job with no such line states neither.
+When a job ad states the years of experience, the digest shows them on a line below the company, for example "Asks for 1-5 years". "Graduates welcome" shows when the ad says that fresh graduates can apply. When the ad text gives no years but the MyCareersFuture form does, the line is "5+ years in the job board form, not in the ad"; this value does not change the score. "Years not stated in the ad" shows when the ad gives neither, and "Years not known (ad text not loaded)" shows when the source gave no ad text.
 
 The backend must answer on port 8000 when the digest runs. The script in the next section starts it when it is not already running. If `make app` moved the backend off port 8000, change `backend_url` in the Settings node.
 

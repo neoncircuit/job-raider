@@ -7,8 +7,9 @@ job card shows both as labels. In fresh graduate mode, a fresh-grad-friendly
 posting is not capped for its required years.
 
 The years come from the posting text only, as a range when the text states
-one (change F): the MyCareersFuture form field is stored but not used, because
-it can differ from what the employer wrote. The labelled set ``tests/fixtures/eval/experience_signals``
+one (change F): the MyCareersFuture form field is not used here, because
+it can differ from what the employer wrote. The digest shows it under its own
+name (``form_required_years``). The labelled set ``tests/fixtures/eval/experience_signals``
 checks the text rules.
 
 Author: Job Raider
@@ -40,10 +41,33 @@ _NUMBER = r"(\d+(?:\.\d+)?|" + "|".join(NUMBER_WORDS) + r")(?:\s*\(\d+\))?"
 # A number of years, then "experience" within a few words: "3+ years of
 # experience", "3-5 years of relevant experience", "8 or more years of
 # full stack web development experience", "2 yrs experience".
-YEARS_RE = re.compile(
+_YEARS = (
     rf"\b{_NUMBER}\s*(?:\+|plus)?\s*(?:(?:-|–|to)\s*{_NUMBER}\s*)?(?:\+\s*)?"
-    r"(?:or\s+more\s+)?(?:years?|yrs?)\b(?:\W+[\w-]+){0,6}?\W+experience",
+    r"(?:or\s+more\s+)?(?:years?|yrs?)\b"
+)
+YEARS_RE = re.compile(
+    _YEARS + r"(?:\W+[\w-]+){0,6}?\W+experience",
     re.IGNORECASE,
+)
+# "Experience" first: "Experience: 3 years", "experience of at least 2 years".
+EXPERIENCE_FIRST_RE = re.compile(
+    r"\bexperience\b\W+(?:(?:of|required|needed|level|at\s+least|minimum|min)\W+){0,3}"
+    + _YEARS,
+    re.IGNORECASE,
+)
+# Years of work without the word "experience": "3+ years building web apps".
+WORK_YEARS_RE = re.compile(
+    _YEARS + r"['’]?\s+(?:in|as|building|developing|designing|working|writing|coding|"
+    r"programming)\b(?!\s+(?:business|operation|existence|the\s+market|a\s+row))",
+    re.IGNORECASE,
+)
+# Such a phrase counts only as a requirement ("3+", "2-4", "at least 3",
+# "minimum 3"), and not in a sentence about the company or the contract.
+REQUIREMENT_CUE_RE = re.compile(
+    r"\b(?:at\s+least|minimum(?:\s+of)?|min\.?)\s*$", re.IGNORECASE
+)
+NOT_CANDIDATE_RE = re.compile(
+    r"\b(?:our|us|we\s+have|founded|company|contract|old)\b", re.IGNORECASE
 )
 # Sentences that make the years optional.
 OPTIONAL_RE = re.compile(
@@ -99,13 +123,39 @@ def _number(token: str) -> float:
     return float(NUMBER_WORDS[word]) if word in NUMBER_WORDS else float(token)
 
 
+def _years_matches(sentence: str) -> List[re.Match[str]]:
+    """
+    Find the phrases of a sentence that ask for years of experience.
+
+    Args:
+        sentence: One sentence of the posting text.
+
+    Returns:
+        The matches; group 1 is the minimum, group 2 the maximum or None.
+    """
+    matches = [
+        *YEARS_RE.finditer(sentence),
+        *EXPERIENCE_FIRST_RE.finditer(sentence),
+    ]
+    if matches or NOT_CANDIDATE_RE.search(sentence):
+        return matches
+    return [
+        match
+        for match in WORK_YEARS_RE.finditer(sentence)
+        if match.group(2)
+        or re.search(r"\+|plus|or\s+more", match.group(0), re.IGNORECASE)
+        or REQUIREMENT_CUE_RE.search(sentence[: match.start()])
+    ]
+
+
 def years_range_from_text(text: str) -> Optional[YearsRange]:
     """
     Find the range of years of experience that a posting text states.
 
-    A phrase counts only when "experience" follows the years within a few
-    words, and when its sentence does not make it optional ("preferred",
-    "advantage", "a plus", "bonus", "nice to have"). "1 to 5 years" gives
+    A phrase counts when "experience" is next to the years ("3 years of
+    experience", "experience: 3 years"), or when it asks for years of work
+    ("3+ years building web apps"). Its sentence must not make it optional
+    ("preferred", "advantage", "a plus", "bonus", "nice to have"). "1 to 5 years" gives
     (1, 5), "5+ years" gives (5, None), and "up to 2 years" gives (0, 2).
     When the text states several phrases, the one with the largest minimum
     counts.
@@ -120,7 +170,7 @@ def years_range_from_text(text: str) -> Optional[YearsRange]:
     for sentence in _sentences(text or ""):
         if OPTIONAL_RE.search(sentence):
             continue
-        for match in YEARS_RE.finditer(sentence):
+        for match in _years_matches(sentence):
             low = _number(match.group(1))
             high = _number(match.group(2)) if match.group(2) else None
             if UP_TO_RE.search(sentence[: match.start()]):

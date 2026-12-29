@@ -44,3 +44,15 @@
 {"case_id": "es-44", "text": "Up to two years of experience, including internships, is fine.", "years": 0, "years_max": 2, "fresh_grad": false, "note": "up to N years: 0 to N"}
 {"case_id": "es-45", "text": "Software engineer with 5 to 8 years of experience in Java.", "years": 5, "years_max": 8, "fresh_grad": false, "note": "range starting at 5"}
 {"case_id": "es-46", "text": "At least 3 years of experience in Python; experience with Go is a plus.", "years": 3, "years_max": null, "fresh_grad": false, "note": "minimum only; the plus clause is its own sentence"}
+{"case_id": "es-47", "text": "Experience: 3 years", "years": 3, "years_max": null, "fresh_grad": false, "note": "experience first, with a colon"}
+{"case_id": "es-48", "text": "Candidates need working experience of at least 2 years.", "years": 2, "years_max": null, "fresh_grad": false, "note": "experience first, of at least"}
+{"case_id": "es-49", "text": "Experience required: 2 - 4 years.", "years": 2, "years_max": 4, "fresh_grad": false, "note": "experience first, range"}
+{"case_id": "es-50", "text": "3+ years building web applications with React.", "years": 3, "years_max": null, "fresh_grad": false, "note": "years of work, N+ building"}
+{"case_id": "es-51", "text": "At least 4 years in software development.", "years": 4, "years_max": null, "fresh_grad": false, "note": "years of work, at least N in"}
+{"case_id": "es-52", "text": "Minimum 2 years working as a data engineer.", "years": 2, "years_max": null, "fresh_grad": false, "note": "years of work, minimum"}
+{"case_id": "es-53", "text": "You have 2-5 years as a backend engineer.", "years": 2, "years_max": 5, "fresh_grad": false, "note": "years of work, range"}
+{"case_id": "es-54", "text": "Our team has 20+ years in engineering services. You will write Java.", "years": null, "years_max": null, "fresh_grad": false, "note": "trap: company history with N+"}
+{"case_id": "es-55", "text": "With 10+ years in business, the firm serves banks.", "years": null, "years_max": null, "fresh_grad": false, "note": "trap: N+ years in business"}
+{"case_id": "es-56", "text": "This is a contract of at least 2 years in Singapore.", "years": null, "years_max": null, "fresh_grad": false, "note": "trap: contract length with at least"}
+{"case_id": "es-57", "text": "Two years working abroad is part of the programme.", "years": null, "years_max": null, "fresh_grad": false, "note": "trap: no requirement cue"}
+{"case_id": "es-58", "text": "3+ years building mobile apps is a plus.", "years": null, "years_max": null, "fresh_grad": false, "note": "trap: optional years of work"}
