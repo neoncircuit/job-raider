@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import logging
 import re
+import unicodedata
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
 from typing import Any, Callable, Dict, List, Optional, Sequence, Set, Tuple
@@ -115,6 +116,7 @@ class CompanySiteResult:
             network error), so the outcome is not a real answer and is not cached.
         pages_attempted: Number of candidate pages that were fetched.
         pages_loaded: Number of those pages that loaded (returned content).
+        in_singapore: True when the page host or the page itself says Singapore.
     """
 
     level: str
@@ -126,6 +128,7 @@ class CompanySiteResult:
     search_failed: bool = False
     pages_attempted: int = 0
     pages_loaded: int = 0
+    in_singapore: bool = False
 
     def to_dict(self) -> Dict[str, Any]:
         """
@@ -141,13 +144,17 @@ def _words(text: str) -> List[str]:
     """
     Split text into lowercase alphanumeric words.
 
+    Letters with accents become plain letters, so "Crédit" stays one word.
+
     Args:
         text: Any text.
 
     Returns:
         The words in order.
     """
-    return re.findall(r"[a-z0-9]+", (text or "").lower())
+    decomposed = unicodedata.normalize("NFKD", text or "")
+    plain = "".join(char for char in decomposed if not unicodedata.combining(char))
+    return re.findall(r"[a-z0-9]+", plain.lower())
 
 
 def clean_company_name(name: str) -> str:
@@ -207,6 +214,36 @@ def is_ats_url(url: str) -> bool:
     """
     host = _host(url)
     return any(host == s or host.endswith("." + s) for s in _ATS_SUFFIXES)
+
+
+def is_singapore_host(url: str) -> bool:
+    """
+    Tell whether a URL is on a Singapore domain.
+
+    Args:
+        url: Absolute URL.
+
+    Returns:
+        True when the host ends in ``.sg``.
+    """
+    return _host(url).endswith(".sg")
+
+
+def is_official_url(url: str, company: str) -> bool:
+    """
+    Tell whether a URL is on the company's own domain or on a known ATS.
+
+    Args:
+        url: Absolute URL.
+        company: Company name from the job listing.
+
+    Returns:
+        True for an ATS host or a host with the full company name, unless the
+        host is a job portal.
+    """
+    if is_portal_url(url):
+        return False
+    return is_ats_url(url) or _is_full_name_domain(url, clean_company_name(company))
 
 
 _ACRONYM_STOPWORDS: Set[str] = {"of", "and", "the"}
@@ -621,6 +658,9 @@ def find_company_site(
                 _skip(url, "company not named")
                 continue
 
+            in_singapore = is_singapore_host(url) or "singapore" in _words(
+                f"{page_title} {text}"
+            )
             host_note = f"host {_host(url)} is an ATS" if ats else "company domain"
             if _title_matches(job_title, page_title):
                 return CompanySiteResult(
@@ -636,6 +676,7 @@ def find_company_site(
                     query=active_query,
                     pages_attempted=attempted,
                     pages_loaded=loaded,
+                    in_singapore=in_singapore,
                 )
             careers_slot = careers_q1 if active_query == query else careers_q2
             if own_domain and careers_slot is None and _careers_marker(url, page_title):
@@ -648,6 +689,7 @@ def find_company_site(
                     query=active_query,
                     pages_attempted=attempted,
                     pages_loaded=loaded,
+                    in_singapore=in_singapore,
                 )
                 if active_query == query:
                     careers_q1 = candidate

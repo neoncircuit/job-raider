@@ -800,7 +800,8 @@ flowchart LR
     P --> R[Start discover, dry run]
     R --> Wt[Wait and read run status]
     Wt --> D[Drop applied and already sent jobs]
-    D --> T[Telegram: up to 10 jobs]
+    D --> C[Find company site links]
+    C --> T[Telegram: up to 15 jobs]
 ```
 
 The n8n service stops when WSL stops. The script starts the backend and n8n when they are not healthy, then calls the webhook.
@@ -883,6 +884,23 @@ flowchart LR
     E -->|No, or after the first 5| G[Other top matches: 10 jobs, AI jobs first]
     F --> H[Telegram digest]
     G --> H
+```
+
+**Company site links.** Before the digest is sent, the app looks for each job on the employer's own site. When it finds a page, the job gets one more link:
+
+- "Apply on company site": the page is the job page, and the page or its address says Singapore.
+- "Careers page": the page is on a Singapore address (`.sg`), but the app did not confirm that it is the page of this job. Search for the job there.
+
+Many jobs have no such link, because the app shows a link only when it is sure of the company. A job from Company site or Careers@Gov has no such link, because "View job" already opens the official site. One digest uses at most 20 web searches and 90 seconds. If the search fails or is too slow, the digest is sent without these links. The setting for "Find company site" also controls this search.
+
+```mermaid
+flowchart LR
+    A[Digest text] --> B[Search the company site of each job]
+    B --> C{Page verified?}
+    C -->|Yes| D[Add the link to the job]
+    C -->|No, or an error| E[Keep the job as it is]
+    D --> F[Telegram digest]
+    E --> F
 ```
 
 The backend must answer on port 8000 when the digest runs. The script in the next section starts it when it is not already running. If `make app` moved the backend off port 8000, change `backend_url` in the Settings node.

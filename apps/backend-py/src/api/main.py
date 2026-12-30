@@ -38,6 +38,7 @@ from .routes import (
     agents,
     applications,
     assessment,
+    company_links,
     cover_letter,
     evaluation,
     hardware,
@@ -343,6 +344,9 @@ app.include_router(
     profile.router, prefix="/api/profile", tags=["Profile"], dependencies=_auth
 )
 app.include_router(jobs.router, prefix="/api/jobs", tags=["Jobs"], dependencies=_auth)
+app.include_router(
+    company_links.router, prefix="/api/jobs", tags=["Jobs"], dependencies=_auth
+)
 app.include_router(
     cover_letter.router,
     prefix="/api/cover-letter",

@@ -510,12 +510,55 @@
       }
     },
     {
+      "id": "21212121-2121-4121-8121-212121212121",
+      "name": "Find company links",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3900,
+        240
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Settings').first().json.backend_url }}/api/jobs/company-links",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 100000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ job_ids: ($json.jobs || []).map((row) => String(row.job_id)).filter((id) => !id.startsWith('seen|')).slice(0, 15) }) }}"
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "name": "Job Raider API key"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "23232323-2323-4323-8323-232323232323",
+      "name": "Add company links",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4160,
+        240
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const digest = $('Format digest').first().json;\nconst reply = $input.first().json;\n\n// Find company links can fail or give no links. Then the text does not change.\nconst links = new Map(\n  (Array.isArray(reply.links) ? reply.links : [])\n    .filter((link) => link && /^https?:\\/\\//.test(String(link.url ?? \"\")))\n    .map((link) => [String(link.job_id), link]),\n);\n\n// The table rows hold the job ids in the order of the message.\nconst ids = (digest.jobs || []).map((row) => String(row.job_id)).filter((id) => !id.startsWith(\"seen|\"));\n\nfunction esc(value) {\n  return String(value).replace(/&/g, \"&amp;\").replace(/</g, \"&lt;\").replace(/>/g, \"&gt;\").replace(/\"/g, \"&quot;\");\n}\n\n// A job block starts with its number, for example \"<b>3. AI Engineer</b>\".\nconst text = digest.text\n  .split(\"\\n\\n\")\n  .map((block) => {\n    const number = /^<b>(\\d+)\\. /.exec(block);\n    const link = number && links.get(ids[Number(number[1]) - 1]);\n    if (!link) return block;\n    const label = link.kind === \"job\" ? \"Apply on company site\" : \"Careers page\";\n    return block + ' \u00b7 <a href=\"' + esc(link.url) + '\">' + label + \"</a>\";\n  })\n  .join(\"\\n\\n\");\n\nreturn [{ json: { ...digest, text } }];"
+      }
+    },
+    {
       "id": "17171717-1717-4717-8717-171717171717",
       "name": "Has jobs to record",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
       "position": [
-        3900,
+        4420,
         240
       ],
       "parameters": {
@@ -547,7 +590,7 @@
       "type": "n8n-nodes-base.splitOut",
       "typeVersion": 1,
       "position": [
-        4160,
+        4680,
         120
       ],
       "parameters": {
@@ -561,7 +604,7 @@
       "type": "n8n-nodes-base.dataTable",
       "typeVersion": 1.1,
       "position": [
-        4420,
+        4940,
         120
       ],
       "parameters": {
@@ -608,12 +651,12 @@
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1.2,
       "position": [
-        4680,
+        5200,
         360
       ],
       "parameters": {
         "chatId": "={{ $('Settings').first().json.telegram_chat_id }}",
-        "text": "={{ $('Format digest').first().json.text }}",
+        "text": "={{ $('Add company links').first().json.text }}",
         "additionalFields": {
           "appendAttribution": false,
           "parse_mode": "HTML",
@@ -830,6 +873,28 @@
       ]
     },
     "Format digest": {
+      "main": [
+        [
+          {
+            "node": "Find company links",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find company links": {
+      "main": [
+        [
+          {
+            "node": "Add company links",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Add company links": {
       "main": [
         [
           {
