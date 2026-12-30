@@ -16,6 +16,7 @@ board work. We do not invent earlier `v0.0.x` tags for that history.
 
 ## [Unreleased]
 
+- n8n for the morning digest is updated from 2.50.9 to 2.50.20.
 - Each job in the Telegram digest now has an experience line, also when the ad states no years. The years rule also reads "Experience: 3 years" and "3+ years building web apps", for the job cards and the years cap too.
 - `scoring_config.yaml` is removed. No code read it, so a change in it had no effect. The documentation now names the real location of the scoring weights.
 - Security updates for Next.js, pypdf, transformers and filelock.
