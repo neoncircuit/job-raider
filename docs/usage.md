@@ -867,6 +867,24 @@ Then do these steps:
 
 When a job ad states the years of experience, the digest shows them on a line below the company, for example "Asks for 1-5 years". "Graduates welcome" shows when the ad says that fresh graduates can apply. When the ad text gives no years but the MyCareersFuture form does, the line is "5+ years in the job board form, not in the ad"; this value does not change the score. "Years not stated in the ad" shows when the ad gives neither, and "Years not known (ad text not loaded)" shows when the source gave no ad text.
 
+**Jobs that invite fresh graduates.** The digest adds up to 5 jobs that invite fresh graduates to apply, in their own section at the top. A job is in this section when its title names graduates, or when its title or text says that fresh graduates can apply or that no experience is necessary. These jobs are added to the usual `top_n` jobs, so they do not remove a job from that list.
+
+**AI jobs first.** In both sections, jobs with an AI title come first (for example "AI Engineer" or "Machine Learning Engineer"). The score sets the order of the AI jobs, and then of the other jobs. Only the title counts. The score of a job does not change.
+
+To find these jobs, a fresh graduate run also searches the jobs that MyCareersFuture marks "Fresh/entry level". It reads a maximum of 40 of these jobs for each keyword. If this extra search fails, the run keeps the usual jobs and does not try the extra search again.
+
+```mermaid
+flowchart LR
+    A[Usual search] --> C[Filter and score]
+    B[Entry-level search on MyCareersFuture] --> C
+    C --> D[Remove jobs that were sent before]
+    D --> E{Invites fresh graduates?}
+    E -->|Yes, first 5| F[Fresh graduates invited: AI jobs first]
+    E -->|No, or after the first 5| G[Other top matches: 10 jobs, AI jobs first]
+    F --> H[Telegram digest]
+    G --> H
+```
+
 The backend must answer on port 8000 when the digest runs. The script in the next section starts it when it is not already running. If `make app` moved the backend off port 8000, change `backend_url` in the Settings node.
 
 ### Stop n8n and read the log

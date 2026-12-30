@@ -481,7 +481,8 @@ def _block_lines(**fields: Any) -> List[str]:
     """
     job = {"job_id": "y1", "title": "Analyst", "company": "Co", "relevance_score": 80}
     text = _format([{**job, **fields}], sent=[])["text"]
-    return text.split("\n\n")[1].split("\n")
+    block = next(part for part in text.split("\n\n") if part.startswith("<b>1. "))
+    return block.split("\n")
 
 
 @pytest.mark.parametrize(
@@ -525,3 +526,127 @@ def test_send_digest_turns_off_link_previews() -> None:
     """Telegram shows no preview card for the first link."""
     fields = _node("Send digest")["parameters"].get("additionalFields", {})
     assert fields.get("disable_web_page_preview") is True
+
+
+def _invited(job_id: str, title: str, score: int, **extra: Any) -> Dict[str, Any]:
+    """
+    Build a job whose ad invites fresh graduates.
+
+    Args:
+        job_id: The job id.
+        title: The job title.
+        score: The relevance score.
+        **extra: More job fields.
+
+    Returns:
+        The shortlist job.
+    """
+    return {
+        "job_id": job_id,
+        "title": title,
+        "company": f"Company {job_id}",
+        "relevance_score": score,
+        "fresh_grad_friendly": True,
+        "description": "Text",
+        **extra,
+    }
+
+
+def _usual(count: int) -> List[Dict[str, Any]]:
+    """
+    Build high-scoring jobs that do not invite fresh graduates.
+
+    Args:
+        count: The number of jobs.
+
+    Returns:
+        The jobs, best score first; the last one is an AI job.
+    """
+    return [
+        {
+            "job_id": f"u{index}",
+            "title": "AI Engineer" if index == count - 1 else f"Developer {index}",
+            "company": f"Usual {index}",
+            "relevance_score": 90 - index,
+        }
+        for index in range(count)
+    ]
+
+
+def _titles(text: str) -> List[str]:
+    """
+    Read the numbered job titles of a digest, in order.
+
+    Args:
+        text: The digest message.
+
+    Returns:
+        The titles without their numbers.
+    """
+    return re.findall(r"<b>\d+\. (.*?)</b>", text)
+
+
+def test_jobs_that_invite_graduates_are_added_to_the_usual_ten() -> None:
+    """The invited job comes on top of ten usual jobs; the AI job in tenth place stays."""
+    usual = _usual(10)
+    result = _format([*usual, _invited("g1", "Junior Developer", 55)], sent=[])
+    assert _titles(result["text"]) == [
+        "Junior Developer",
+        "AI Engineer",
+        *[job["title"] for job in usual[:9]],
+    ]
+    assert "11 new jobs" in result["text"]
+    assert {"g1", "u9"} <= {row["job_id"] for row in result["jobs"]}
+
+
+def test_invited_ai_jobs_come_first_and_at_most_five_are_added() -> None:
+    """AI titles lead the graduate section, then the score decides; five is the limit."""
+    invited = [
+        _invited("g1", "Java Developer", 79),
+        _invited("g2", "Web Developer", 78),
+        _invited("g3", "Backend Developer", 77),
+        _invited("g4", "Cloud Developer", 76),
+        _invited("g5", "Mobile Developer", 60),
+        _invited("g6", "Machine Learning Engineer", 58),
+        _invited("g7", "Generative AI Engineer", 65),
+    ]
+    text = _format([*_usual(10), *invited], sent=[])["text"]
+    assert _titles(text)[:5] == [
+        "Generative AI Engineer",
+        "Machine Learning Engineer",
+        "Java Developer",
+        "Web Developer",
+        "Backend Developer",
+    ]
+    assert len(_titles(text)) == 15
+
+
+def test_ai_jobs_come_first_in_the_usual_list() -> None:
+    """An AI job in twelfth place by score leads the list; the score orders the rest."""
+    text = _format(_usual(12), sent=[])["text"]
+    assert _titles(text) == ["AI Engineer", *[f"Developer {n}" for n in range(9)]]
+
+
+def test_an_ai_title_needs_the_whole_word() -> None:
+    """ "Maintenance" and "Retail" contain the letters "ai" but are not AI jobs."""
+    jobs = [
+        _invited("g1", "Retail Maintenance Developer", 60),
+        _invited("g2", "Developer", 70),
+    ]
+    assert _titles(_format(jobs, sent=[])["text"])[0] == "Developer"
+
+
+def test_the_two_sections_have_headings_only_when_there_are_invited_jobs() -> None:
+    """Without invited jobs the message has no section heading, as before."""
+    with_invited = _format([*_usual(1), _invited("g1", "Developer", 55)], sent=[])
+    assert "<b>Fresh graduates invited</b>" in with_invited["text"]
+    assert "<b>Other top matches</b>" in with_invited["text"]
+    only_invited = _format([_invited("g1", "Developer", 55)], sent=[])["text"]
+    assert "Other top matches" not in only_invited
+    assert "Fresh graduates invited" not in _format(_usual(2), sent=[])["text"]
+
+
+def test_a_sent_invited_job_is_not_added_again() -> None:
+    """The repeat rules also apply to jobs that invite graduates."""
+    jobs = [*_usual(1), _invited("g1", "Developer", 55)]
+    assert "Fresh graduates invited" not in _format(jobs, sent=["g1"])["text"]

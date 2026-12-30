@@ -86,6 +86,17 @@ NO_EXPERIENCE_RE = re.compile(
     r"(?:required|needed|necessary)\b",
     re.IGNORECASE,
 )
+# A title that names graduates ("AI Engineer Graduate - 2027 Start"). Study
+# offices and university student posts are not graduate jobs.
+GRADUATE_TITLE_RE = re.compile(
+    r"\b(?:fresh|new|recent)\s+grad(?:uate)?s?\b"
+    r"|(?<!post-)(?<!under-)\bgraduate\b"
+    r"(?!\s+(?:school|studies|student|admission|education|diploma|research|assistant))",
+    re.IGNORECASE,
+)
+NO_EXPERIENCE_TITLE_RE = re.compile(
+    r"\bno\s+exp(?:erience)?\s+(?:required|needed|necessary)\b", re.IGNORECASE
+)
 # "Up to N years" just before a match: the range is 0 to N.
 UP_TO_RE = re.compile(r"\bup\s+to\s*$", re.IGNORECASE)
 YearsRange = Tuple[float, Optional[float]]
@@ -223,6 +234,24 @@ def is_fresh_grad_friendly(text: str) -> bool:
     return False
 
 
+def title_invites_graduates(title: str) -> bool:
+    """
+    Check whether a job title invites fresh graduates.
+
+    Args:
+        title: The job title.
+
+    Returns:
+        True when the title names graduates, or says that no experience is
+        required, and has no negation ("not for fresh graduates").
+    """
+    if NO_EXPERIENCE_TITLE_RE.search(title or ""):
+        return True
+    return bool(
+        GRADUATE_TITLE_RE.search(title or "") and not NEGATION_RE.search(title or "")
+    )
+
+
 def structured_required_years(job: Any) -> Optional[float]:
     """
     Return the largest structured required years of a job.
@@ -308,6 +337,8 @@ def job_is_fresh_grad_friendly(job: Any) -> bool:
         job: The job listing.
 
     Returns:
-        True when the posting text welcomes fresh graduates.
+        True when the title or the posting text welcomes fresh graduates.
     """
-    return is_fresh_grad_friendly(job_signal_text(job))
+    return title_invites_graduates(
+        getattr(job, "title", "") or ""
+    ) or is_fresh_grad_friendly(job_signal_text(job))

@@ -15,7 +15,7 @@ import os
 import re
 import time
 from datetime import datetime
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 import requests
 
@@ -43,6 +43,12 @@ MCF_PUBLIC_JOB_BASE = "https://www.mycareersfuture.gov.sg/job"
 DEFAULT_PAGE_SIZE = 20
 MAX_PAGES = 1
 MAX_RESULTS = 20
+
+# The extra entry-level search (fresh graduate mode). These jobs are few (37 of
+# 1,003 for "Software Engineer"), so the usual page almost never has them.
+ENTRY_LEVEL_POSITION = "Fresh/entry level"
+ENTRY_LEVEL_MAX_PAGES = 2
+ENTRY_LEVEL_MAX_RESULTS = 40
 
 # Detail rows kept for the life of the scraper, so a job that two keywords
 # find is fetched once. The backend starts fresh for each morning run.
@@ -84,6 +90,8 @@ class MyCareersFutureScraper(BaseScraper):
         kwargs.setdefault("timeout", 30)
         super().__init__(**kwargs)
         self._detail_cache: Dict[str, Dict[str, Any]] = {}
+        # A failed search can take about 100 seconds, so one failure is enough.
+        self._entry_level_failed = False
         self._session = requests.Session()
         self._session.headers.update(
             {
@@ -134,6 +142,9 @@ class MyCareersFutureScraper(BaseScraper):
         """
         Search MyCareersFuture for jobs matching the keywords.
 
+        With ``include_entry_level``, a second search reads the jobs that the
+        board marks "Fresh/entry level". An error there keeps the first jobs.
+
         Args:
             params: Keywords, optional location, and result limit.
 
@@ -169,6 +180,55 @@ class MyCareersFutureScraper(BaseScraper):
         page_size = min(DEFAULT_PAGE_SIZE, limit)
         max_pages = min(MAX_PAGES, (limit + page_size - 1) // page_size)
 
+        listings, total, pages_fetched = self._search_pages(
+            query, limit=limit, page_size=page_size, max_pages=max_pages
+        )
+
+        logger.info(
+            "MyCareersFuture returned %d jobs for query=%r (total=%s)",
+            len(listings),
+            query,
+            total,
+        )
+        if params.include_entry_level and not self._entry_level_failed:
+            listings = self._with_entry_level(query, listings)
+        return JobListingCollection(
+            listings=listings,
+            source=self.source_name,
+            metadata={
+                "search_params": params.model_dump(),
+                "mcf_query": query,
+                "searched_at": datetime.now().isoformat(),
+                "total_results": total,
+                "pages_fetched": pages_fetched,
+            },
+        )
+
+    def _search_pages(
+        self,
+        query: str,
+        *,
+        limit: int,
+        page_size: int,
+        max_pages: int,
+        entry_level: bool = False,
+    ) -> Tuple[List[JobListing], Optional[int], int]:
+        """
+        Read the result pages of one search.
+
+        Args:
+            query: Keyword search string.
+            limit: Maximum number of jobs.
+            page_size: Results per page.
+            max_pages: Maximum number of pages.
+            entry_level: Whether to ask only for entry-level jobs.
+
+        Returns:
+            The jobs, the total that the board reports, and the pages read.
+
+        Raises:
+            ScrapingException: When a page fails.
+        """
         listings: List[JobListing] = []
         total: Optional[int] = None
         pages_fetched = 0
@@ -177,7 +237,9 @@ class MyCareersFutureScraper(BaseScraper):
             if len(listings) >= limit:
                 break
             self._rate_limit_wait()
-            payload = self._fetch_page(query=query, page=page, page_size=page_size)
+            payload = self._fetch_page(
+                query=query, page=page, page_size=page_size, entry_level=entry_level
+            )
             pages_fetched += 1
             if total is None:
                 total = payload.get("total")
@@ -191,24 +253,49 @@ class MyCareersFutureScraper(BaseScraper):
                     listings.append(self._parse_job(self._with_details(raw)))
                 except Exception as exc:  # noqa: BLE001 — skip bad rows
                     logger.warning("Skipping MCF job parse error: %s", exc)
+            if len(results) < page_size:
+                break
+        return listings, total, pages_fetched
 
+    def _with_entry_level(
+        self, query: str, listings: List[JobListing]
+    ) -> List[JobListing]:
+        """
+        Add the entry-level jobs of a search to its usual jobs.
+
+        Args:
+            query: Keyword search string.
+            listings: The jobs of the usual search.
+
+        Returns:
+            The usual jobs, then the entry-level jobs that are not in them.
+            The usual jobs alone when the entry-level search fails.
+        """
+        try:
+            entry, total, _ = self._search_pages(
+                query,
+                limit=ENTRY_LEVEL_MAX_RESULTS,
+                page_size=DEFAULT_PAGE_SIZE,
+                max_pages=ENTRY_LEVEL_MAX_PAGES,
+                entry_level=True,
+            )
+        except ScrapingException as exc:
+            self._entry_level_failed = True
+            logger.warning(
+                "MCF entry-level search failed for %r; no more in this run: %s",
+                query,
+                exc,
+            )
+            return listings
+        known = {job.job_id for job in listings}
+        added = [job for job in entry if job.job_id not in known]
         logger.info(
-            "MyCareersFuture returned %d jobs for query=%r (total=%s)",
-            len(listings),
+            "MyCareersFuture entry-level search added %d jobs for query=%r (total=%s)",
+            len(added),
             query,
             total,
         )
-        return JobListingCollection(
-            listings=listings,
-            source=self.source_name,
-            metadata={
-                "search_params": params.model_dump(),
-                "mcf_query": query,
-                "searched_at": datetime.now().isoformat(),
-                "total_results": total,
-                "pages_fetched": pages_fetched,
-            },
-        )
+        return [*listings, *added]
 
     def _with_details(self, raw: Dict[str, Any]) -> Dict[str, Any]:
         """
@@ -281,7 +368,9 @@ class MyCareersFutureScraper(BaseScraper):
         raw = self._fetch_job_raw(job_id.removeprefix("mcf-"))
         return self._parse_job(raw) if raw is not None else None
 
-    def _fetch_page(self, *, query: str, page: int, page_size: int) -> Dict[str, Any]:
+    def _fetch_page(
+        self, *, query: str, page: int, page_size: int, entry_level: bool = False
+    ) -> Dict[str, Any]:
         """
         Fetch one page of MCF search results.
 
@@ -292,6 +381,7 @@ class MyCareersFutureScraper(BaseScraper):
             query: Keyword search string.
             page: Zero-based page index.
             page_size: Results per page.
+            entry_level: Whether to ask only for entry-level jobs.
 
         Returns:
             Parsed JSON body.
@@ -306,7 +396,10 @@ class MyCareersFutureScraper(BaseScraper):
                 time.sleep(delay)
             try:
                 return self._fetch_page_once(
-                    query=query, page=page, page_size=page_size
+                    query=query,
+                    page=page,
+                    page_size=page_size,
+                    entry_level=entry_level,
                 )
             except ScrapingException as exc:
                 last_exc = exc
@@ -336,7 +429,7 @@ class MyCareersFutureScraper(BaseScraper):
         return "timed out" in text or "timeout" in text
 
     def _fetch_page_once(
-        self, *, query: str, page: int, page_size: int
+        self, *, query: str, page: int, page_size: int, entry_level: bool = False
     ) -> Dict[str, Any]:
         """
         Perform one GET for a page of MCF search results.
@@ -345,6 +438,7 @@ class MyCareersFutureScraper(BaseScraper):
             query: Keyword search string.
             page: Zero-based page index.
             page_size: Results per page.
+            entry_level: Whether to ask only for entry-level jobs.
 
         Returns:
             Parsed JSON body.
@@ -352,13 +446,16 @@ class MyCareersFutureScraper(BaseScraper):
         Raises:
             ScrapingException: On HTTP or network failure.
         """
+        body: Dict[str, Any] = {"search": query}
+        if entry_level:
+            body["positionLevels"] = [ENTRY_LEVEL_POSITION]
         # The site's own search. ``GET /v2/jobs?search=`` runs a slow database
         # query (6 to 9 s a page) that times out (HTTP 503) in the morning.
         try:
             response = self._session.post(
                 f"{MCF_API_BASE}/search",
                 params={"limit": page_size, "page": page},
-                json={"search": query},
+                json=body,
                 timeout=self.timeout,
             )
             response.raise_for_status()

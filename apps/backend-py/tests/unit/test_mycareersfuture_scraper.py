@@ -13,6 +13,7 @@ from typing import Any, Dict, List
 from unittest.mock import MagicMock, patch
 
 import pytest
+import requests
 
 from src.models.job_listing import ExperienceLevel, JobSource, JobType, WorkMode
 from src.scrapers.base import ScrapingException, SearchParams
@@ -413,3 +414,84 @@ def test_requests_are_spaced_by_the_rate_limit(monkeypatch: pytest.MonkeyPatch) 
     scraper._rate_limit_wait()
     assert len(sleeps) == 1
     assert sleeps[0] > 0.5
+
+
+class TestEntryLevelSearch:
+    """The extra search for "Fresh/entry level" jobs."""
+
+    @staticmethod
+    def _scraper(
+        monkeypatch: pytest.MonkeyPatch, *, entry_fails: bool = False
+    ) -> tuple[MyCareersFutureScraper, List[Dict[str, Any]]]:
+        """
+        Build a scraper with a stub for the search call.
+
+        Args:
+            monkeypatch: The pytest patch helper.
+            entry_fails: Whether the entry-level search raises an error.
+
+        Returns:
+            The scraper and the list that records each request body.
+        """
+        scraper = MyCareersFutureScraper(rate_limit=0)
+        bodies: List[Dict[str, Any]] = []
+
+        def post(_url: str, **kwargs: Any) -> MagicMock:
+            """Return two usual rows, or 30 entry-level rows on two pages."""
+            body, page = kwargs["json"], kwargs["params"]["page"]
+            bodies.append(body)
+            entry = "positionLevels" in body
+            if entry and entry_fails:
+                raise requests.exceptions.ConnectionError("down")
+            names = [f"e{n}" for n in range(30)] if entry else ["u0", "e0"]
+            size = kwargs["params"]["limit"]
+            rows = [
+                {"uuid": name, "title": "Developer", "description": "Text"}
+                for name in names[page * size : (page + 1) * size]
+            ]
+            response = MagicMock()
+            response.json.return_value = {"results": rows, "total": len(names)}
+            return response
+
+        monkeypatch.setattr(scraper._session, "post", post)
+        return scraper, bodies
+
+    def test_entry_level_jobs_are_added_once(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Both entry-level pages are read, and a job in both searches is kept once."""
+        scraper, bodies = self._scraper(monkeypatch)
+        found = scraper.search(
+            SearchParams(keywords=["Developer"], limit=17, include_entry_level=True)
+        )
+        assert len(found.listings) == 31
+        assert len({job.job_id for job in found.listings}) == 31
+        assert bodies[1] == {
+            "search": "Developer",
+            "positionLevels": ["Fresh/entry level"],
+        }
+
+    def test_the_usual_search_does_not_ask_for_a_level(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Without the option there is one request and no level filter."""
+        scraper, bodies = self._scraper(monkeypatch)
+        found = scraper.search(SearchParams(keywords=["Developer"], limit=17))
+        assert len(found.listings) == 2
+        assert bodies == [{"search": "Developer"}]
+
+    def test_a_failed_entry_level_search_keeps_the_usual_jobs(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """An error keeps the first jobs, and the run does not try the extra search again."""
+        monkeypatch.setattr(
+            "src.scrapers.mycareersfuture_scraper.time.sleep", MagicMock()
+        )
+        scraper, bodies = self._scraper(monkeypatch, entry_fails=True)
+        params = SearchParams(
+            keywords=["Developer"], limit=17, include_entry_level=True
+        )
+        assert len(scraper.search(params).listings) == 2
+        first_run = len(bodies)
+        assert len(scraper.search(params).listings) == 2
+        assert len(bodies) == first_run + 1

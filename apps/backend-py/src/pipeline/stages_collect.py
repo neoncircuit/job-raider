@@ -68,6 +68,9 @@ class CollectStages(StageBase):
                 location=locations[0] if locations else None,
                 # The scoring stage opens the job pages of the best jobs only.
                 fetch_details=False,
+                include_entry_level=bool(
+                    self.context.config.get("fresh_grad_mode", False)
+                ),
             )
             collection = self.scraper_manager.search_all(params, sources=source_enums)
             listings = collection.listings

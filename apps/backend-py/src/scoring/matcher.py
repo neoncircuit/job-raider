@@ -19,8 +19,9 @@ from ..models.user_profile import Project, UserProfile
 from ..utils.logger import Components, get_logger
 from ..utils.source_geography import listing_matches_requested_locations
 from .experience_signals import (
-    job_is_fresh_grad_friendly,
+    is_fresh_grad_friendly,
     job_required_years,
+    job_signal_text,
     structured_required_years,
 )
 from .filter import JobFilter
@@ -133,8 +134,9 @@ def asks_too_many_years(job: JobListing) -> bool:
     Return True when a job asks for ``FRESH_GRAD_MAX_YEARS`` years or more.
 
     The minimum years that the posting text states count (change F, user
-    decision 2026-11-16); the form field alone never caps. A posting that
-    welcomes fresh graduates does not count, whatever years it asks for.
+    decision 2026-11-16); the form field alone never caps. A posting whose text
+    welcomes fresh graduates does not count, whatever years it asks for. The
+    word "Graduate" in the title alone does not lift the cap.
 
     Args:
         job: The job listing.
@@ -145,7 +147,7 @@ def asks_too_many_years(job: JobListing) -> bool:
     years = job_required_years(job)
     if years is None or years < FRESH_GRAD_MAX_YEARS:
         return False
-    return not job_is_fresh_grad_friendly(job)
+    return not is_fresh_grad_friendly(job_signal_text(job))
 
 
 def term_in_text(term: str, text: str) -> bool:

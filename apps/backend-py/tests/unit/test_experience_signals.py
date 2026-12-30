@@ -25,6 +25,7 @@ from src.evaluation.suites.ranking import load_ranking_set
 from src.models.job_listing import ExperienceLevel, JobListing, JobRequirement
 from src.pipeline.shortlist import serialize_listing
 from src.scoring.distribution import score_distribution
+from src.scoring.experience_signals import job_is_fresh_grad_friendly
 from src.scoring.matcher import JobMatcher
 
 CASES_PATH = (
@@ -50,10 +51,11 @@ def load_cases() -> List[Dict[str, Any]]:
 
 @pytest.fixture(scope="module")
 def fresh_ml() -> SimpleNamespace:
-    """The `fresh_ml` profile and the ranking job rk-001 (a graduate ML job)."""
+    """The `fresh_ml` profile and the ranking job rk-001, with no "Graduate" in its title."""
     data = load_ranking_set()
     job = next(job for job in data.jobs if job.job_id == "rk-001")
-    return SimpleNamespace(profile=data.profiles["fresh_ml"], job=job)
+    plain = job.model_copy(update={"title": "Machine Learning Engineer"})
+    return SimpleNamespace(profile=data.profiles["fresh_ml"], job=plain)
 
 
 def variant(
@@ -271,3 +273,26 @@ def test_distribution_counts_fresh_grad_friendly_jobs(
     pairs = [(job, matcher.score_job(job, fresh_ml.profile)) for job in jobs]
 
     assert score_distribution(pairs)["fresh_grad_friendly"] == 2
+
+
+@pytest.mark.parametrize(
+    ("title", "invites"),
+    [
+        ("Generative AI Engineer - Fresh Graduate", True),
+        ("Software Engineer (Fresh Grads Welcome)", True),
+        ("AI Engineer (LLM) Graduate - 2027 Start", True),
+        ("2027 Graduate Talent Program - Technology", True),
+        ("Software Engineer (No Exp required)", True),
+        ("Software Engineer", False),
+        ("Junior Developer", False),
+        ("Software Engineer, Undergraduate Portal", False),
+        ("Post-Graduate Systems Engineer", False),
+        ("Engineer, Graduate Studies Office", False),
+        ("Graduate Research Assistant", False),
+        ("Software Engineer (not for fresh graduates)", False),
+    ],
+)
+def test_a_title_can_invite_fresh_graduates(title: str, invites: bool) -> None:
+    """A title that names graduates or no experience counts as an invitation."""
+    job = SimpleNamespace(title=title, description="Build services.", requirements=[])
+    assert job_is_fresh_grad_friendly(job) is invites

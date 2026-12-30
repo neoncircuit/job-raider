@@ -56,6 +56,8 @@ class SearchParams(BaseModel):
     limit: int = 100
     # False: LinkedIn returns search cards only and does not open job pages.
     fetch_details: bool = True
+    # True: a source with a level filter also searches its entry-level jobs.
+    include_entry_level: bool = False
 
 
 class BaseScraper(ABC):

@@ -207,6 +207,18 @@ def test_pipeline_search_does_not_ask_for_job_pages(stages: PipelineStages) -> N
     assert search.call_args.args[0].fetch_details is False
 
 
+@pytest.mark.parametrize("fresh_grad_mode", [True, False])
+def test_fresh_grad_mode_asks_for_entry_level_jobs(
+    stages: PipelineStages, fresh_grad_mode: bool
+) -> None:
+    """Only a fresh graduate run does the extra entry-level search."""
+    search = MagicMock(return_value=JobListingCollection(listings=[]))
+    stages.scraper_manager.search_all = search  # type: ignore[method-assign]
+    stages.context.config["fresh_grad_mode"] = fresh_grad_mode
+    stages.stage_scrape(keywords=["Developer"], locations=["Singapore"])
+    assert search.call_args.args[0].include_entry_level is fresh_grad_mode
+
+
 @pytest.mark.parametrize(("fetch_details", "expected"), [(True, 1), (False, 0)])
 def test_linkedin_search_follows_fetch_details(
     monkeypatch: pytest.MonkeyPatch, fetch_details: bool, expected: int
