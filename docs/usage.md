@@ -891,7 +891,7 @@ flowchart LR
 - "Apply on company site": the page is the job page, and the page or its address says Singapore.
 - "Careers page": the page is on a Singapore address (`.sg`), but the app did not confirm that it is the page of this job. Search for the job there.
 
-Many jobs have no such link, because the app shows a link only when it is sure of the company. A job from Company site or Careers@Gov has no such link, because "View job" already opens the official site. One digest uses at most 20 web searches and 90 seconds. If the search fails or is too slow, the digest is sent without these links. The setting for "Find company site" also controls this search.
+Many jobs have no such link, because the app shows a link only when it is sure of the company. A job from Company site or Careers@Gov has no such link, because "View job" already opens the official site. A job from a recruitment agency has no such link either, because the site of the agency is not the site of the employer. One digest uses at most 20 web searches and 90 seconds. If the search fails or is too slow, the digest is sent without these links. The setting for "Find company site" also controls this search.
 
 ```mermaid
 flowchart LR

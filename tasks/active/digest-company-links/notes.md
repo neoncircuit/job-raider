@@ -41,6 +41,21 @@ The current finder ran on the 10 jobs of the morning digest. It wrote nothing to
 - The two nodes also ran in n8n 2.50.20 with a temporary data folder and a local test server. A good reply added the link to the correct job. HTTP 422, a time-out, and a stopped backend gave the same text as before.
 - Not tested: the full morning run with the real backend and Telegram (L1).
 
+### Live run, 2026-12-31
+- The digest was sent once, 5 minutes 37 seconds after the start. The link step took 17.9 seconds and 20 searches.
+- L1 failed. The only link opened the graduate program of Recruit Express, a recruitment agency. The job was for a different employer.
+- Correction to R1: Flintex Consulting is an agency too (industry code 78104). Its page has the same text as the ad, but it is not the site of the employer. So R1 had 1 link that is not direct, and only 2 direct links.
+- User decision: a company link must go to the employer and not to an agency.
+- MyCareersFuture gives the industry code of each company. Code 78 is employment activities. For the other job boards, the rule uses the licence number in the ad and the company name.
+- Tests first: 12 new tests failed before the change and pass after it.
+
+| Group | Agency jobs removed | Links | Searches | Time |
+|---|---|---|---|---|
+| Digest jobs of 2026-12-31 (15) | Maestro, Recruit Express, Talentsis | NUS careers site | 16 | 14.3 s |
+| Next 15 jobs | Flintex, Jobster, Talentsis | Vertis Digital job page, same text as the ad | 17 | 9.3 s |
+
+- A job from an agency on a different job board, with no licence number and no sign in its name, can still pass the rule.
+
 ### Causes of missed sites (not in this task)
 - NTU: the name ends in "Singapore", so the initials become "ntus". A general removal of "Singapore" damages "National University of Singapore".
 - CA-CIB: the host has the initials of a part of the name.
@@ -50,4 +65,4 @@ The current finder ran on the 10 jobs of the morning digest. It wrote nothing to
 - A search during the pipeline run: rejected. The backend does not know which jobs the digest already sent, so it wastes searches.
 
 ## Blockers / Questions
-- None. L1 waits for the next morning run.
+- None. L1 repeats at the next morning run.

@@ -12,6 +12,7 @@ Date: 2026-12-30
 
 from __future__ import annotations
 
+import re
 import threading
 from concurrent.futures import ThreadPoolExecutor, wait
 from dataclasses import dataclass, field
@@ -44,6 +45,15 @@ SEARCHES_PER_JOB = 2
 
 KIND_JOB = "job"
 KIND_CAREERS = "careers"
+
+# Singapore law makes an agency show its licence number (99C4599) or the
+# registration number of its consultant (R2197058) in a job ad.
+_AGENCY_LICENCE = re.compile(r"\b(?:\d{2}[CS]\d{4}|R\d{7})\b")
+_AGENCY_NAME = re.compile(
+    r"\b(?:recruit(?:ment|ers?|ing)?|personnel|staffing|manpower|headhunt(?:ers?|ing)?"
+    r"|human resources?|executive search|employment agency)\b",
+    re.IGNORECASE,
+)
 
 _OFFICIAL_SOURCES = frozenset({JobSource.COMPANY_SITE, JobSource.CAREERSATGOV})
 
@@ -153,6 +163,27 @@ def _is_official(listing: JobListing) -> bool:
     return bool(url) and is_official_url(url, listing.company)
 
 
+def _is_agency(listing: JobListing) -> bool:
+    """
+    Tell whether a recruitment agency posted the job for another employer.
+
+    The site of an agency is not the site of the employer, so such a job gets
+    no link. The job board mark is the best sign; the licence number and the
+    name cover the other job boards.
+
+    Args:
+        listing: Stored job.
+
+    Returns:
+        True when one of the signs is present.
+    """
+    return bool(
+        (listing.metadata or {}).get("mcf_agency") is True
+        or _AGENCY_LICENCE.search(listing.description or "")
+        or _AGENCY_NAME.search(listing.company)
+    )
+
+
 def _link_from_payload(
     job_id: str, payload: Dict[str, Any]
 ) -> Optional[Dict[str, str]]:
@@ -241,7 +272,8 @@ def find_company_links(
     """
     Find the company site links for the jobs of one digest.
 
-    Jobs that are already on an official site are left out. A job that is not
+    Jobs that are already on an official site, and jobs from recruitment
+    agencies, are left out. A job that is not
     ready at the time limit has no link.
 
     Args:
@@ -262,7 +294,7 @@ def find_company_links(
     futures = [
         pool.submit(_find_one, listing, store, budget, fetch)
         for listing in listings
-        if not _is_official(listing)
+        if not _is_official(listing) and not _is_agency(listing)
     ]
     done, late = wait(futures, timeout=time_limit_s)
     budget.stop()

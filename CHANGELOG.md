@@ -16,7 +16,7 @@ board work. We do not invent earlier `v0.0.x` tags for that history.
 
 ## [Unreleased]
 
-- A job in the Telegram digest shows "Apply on company site" or "Careers page" when the app finds and verifies the page of the employer. If the search fails, the digest does not change. "Find company site" now reads company names with accents correctly.
+- A job in the Telegram digest shows "Apply on company site" or "Careers page" when the app finds and verifies the page of the employer. A job from a recruitment agency has no such link, because the site of the agency is not the site of the employer. If the search fails, the digest does not change. "Find company site" now reads company names with accents correctly.
 - The Telegram digest adds up to 5 jobs that invite fresh graduates, on top of the usual 10. AI jobs come first in both lists. A fresh graduate run also searches the entry-level jobs on MyCareersFuture. A title such as "AI Engineer Graduate" or "No Exp required" now counts as "Graduates welcome".
 - n8n for the morning digest is updated from 2.50.9 to 2.50.20.
 - Each job in the Telegram digest now has an experience line, also when the ad states no years. The years rule also reads "Experience: 3 years" and "3+ years building web apps", for the job cards and the years cap too.

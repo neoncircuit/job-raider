@@ -601,10 +601,29 @@ class MyCareersFutureScraper(BaseScraper):
                     if isinstance(c, dict) and c.get("category")
                 ],
                 "mcf_uen": company_obj.get("uen"),
+                "mcf_agency": self._is_agency(company_obj, metadata),
                 "sg_board_overseas": bool(address.get("isOverseas")),
                 **self._posting_age_metadata(metadata),
             },
         )
+
+    @staticmethod
+    def _is_agency(company: Dict[str, Any], metadata: Dict[str, Any]) -> bool:
+        """
+        Tell whether a recruitment agency posted the job for another employer.
+
+        Group 78 of the Singapore industry codes (SSIC) is employment
+        activities, such as employment agencies and labour supply.
+
+        Args:
+            company: The ``postedCompany`` object of one MCF result row.
+            metadata: The ``metadata`` object of the same row.
+
+        Returns:
+            True for an agency, or a job that is posted on behalf of a company.
+        """
+        code = str(company.get("ssicCode2020") or company.get("ssicCode") or "")
+        return code.startswith("78") or metadata.get("isPostedOnBehalf") is True
 
     @classmethod
     def _posting_age_metadata(cls, metadata: Dict[str, Any]) -> Dict[str, Any]:

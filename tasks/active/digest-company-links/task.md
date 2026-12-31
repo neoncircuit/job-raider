@@ -15,7 +15,9 @@ flowchart TD
     A[Format digest: selects the jobs and writes the full text] --> B[Find company links: one POST to the backend]
     B --> C{Job already from an official site?}
     C -- yes --> N[No search, no link]
-    C -- no --> D{Result in the cache?}
+    C -- no --> P{Job from a recruitment agency?}
+    P -- yes --> N
+    P -- no --> D{Result in the cache?}
     D -- yes --> F
     D -- no --> E[Search and verify the page<br/>limits: 90 seconds, 20 searches]
     E --> F{Page passes the Singapore rule?}
@@ -35,6 +37,7 @@ flowchart TD
 ### Part B: backend
 1. New route: `POST /api/jobs/company-links`. The body is a list of 1 to 15 job ids. The reply has one entry for each job with a link: `job_id`, `url`, and `kind` (`job` or `careers`).
 2. No search for jobs from Company site or Careers@Gov, or for jobs whose link already opens the company domain or its applicant system. They are already on an official site.
+   - No search and no link for a job from a recruitment agency (added on 2026-12-31). The signs are: the MyCareersFuture industry code starts with 78, the job is posted on behalf of a company, the ad shows an agency licence or registration number, or the company name says it is an agency.
 3. A link of the type `job` needs an exact job page with `in_singapore` true. A link of the type `careers` needs a careers page on a host that ends in `.sg`.
 4. Limits for one call: 3 jobs at the same time, 90 seconds, and 20 web searches. A job starts only when at least 2 searches are left. A job without a result at the limit has no link.
 5. The route uses the existing cache and the existing setting `enable_company_site_search`. A cached result without `in_singapore` counts as false.
@@ -71,9 +74,10 @@ The limits are set before the measurement. If a rule fails, report the numbers a
 - [x] R3. Time and cost: each R1 call takes at most 95 seconds and uses at most 20 searches.
 - [x] R4. Tests: a page of a company with the same name in another country gives no link; a job from an official site starts no search; the time and search limits stop the work; the disabled setting gives no links.
 - [x] R5. Digest tests: with an error or an empty reply, the text is identical to the text without this feature; each link is at the correct job; 15 jobs with 15 links stay below 4,096 visible characters.
-- [ ] Checks pass: black, ruff, mypy gate (0 new errors), full pytest.
+- [x] Checks pass: black, ruff, mypy gate (0 new errors), full pytest.
 - [x] The published workflow is identical to the repository file.
-- [ ] L1. Live: the next morning run sends the digest once, and each company link opens the correct page.
+- [ ] L1. Live: the next morning run sends the digest once, and each company link opens the correct page. The run of 2026-12-31 failed this check: see `notes.md`. Repeat it at the next run.
+- [x] L2. No link goes to a recruitment agency, a different company, or a different job, for the digest jobs of 2026-12-31 and the next 15 jobs.
 - [x] `docs/usage.md` and `CHANGELOG.md` describe the change.
 
 ## Order of Work
@@ -83,4 +87,4 @@ The limits are set before the measurement. If a rule fails, report the numbers a
 4. The live check at the next morning run.
 
 ## Status
-`in-progress` (Parts A and B are built and R1 to R4 passed on 2026-12-30; Part C is built and published; L1, the live check, is at the next morning run)
+`in-progress` (Parts A and B are built and R1 to R4 passed on 2026-12-30; Part C is built and published; L1 failed on 2026-12-31 because of an agency link; the agency rule is built, and L1 repeats at the next morning run)

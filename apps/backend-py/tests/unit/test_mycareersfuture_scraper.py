@@ -110,6 +110,30 @@ class TestParseJob:
         assert "- Build agents" in (job.description or "")
         assert "\n" in (job.description or "")
 
+    @pytest.mark.parametrize(
+        "company, metadata, expected",
+        [
+            ({"ssicCode2020": "78104", "ssicCode": None}, {}, True),
+            ({"ssicCode2020": None, "ssicCode": "78300"}, {}, True),
+            ({"ssicCode2020": "62011"}, {"isPostedOnBehalf": True}, True),
+            ({"ssicCode2020": "62011"}, {"isPostedOnBehalf": False}, False),
+            ({}, {}, False),
+        ],
+    )
+    def test_marks_recruitment_agencies(
+        self, company: Dict[str, Any], metadata: Dict[str, Any], expected: bool
+    ) -> None:
+        """Industry group 78, or a post on behalf of a company, is an agency."""
+        job = MyCareersFutureScraper()._parse_job(
+            {
+                "uuid": "a" * 32,
+                "title": "Data Engineer",
+                "postedCompany": {"name": "Acme", **company},
+                "metadata": metadata,
+            }
+        )
+        assert job.metadata["mcf_agency"] is expected
+
     def test_missing_uuid_raises(self) -> None:
         """Rows without uuid are rejected."""
         scraper = MyCareersFutureScraper(rate_limit=0)

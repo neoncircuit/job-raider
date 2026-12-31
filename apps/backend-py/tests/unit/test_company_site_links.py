@@ -293,3 +293,48 @@ def test_route_rejects_a_wrong_number_of_jobs(client: TestClient, count: int) ->
     ids = [f"job-{n}" for n in range(count)]
     response = client.post("/api/jobs/company-links", json={"job_ids": ids})
     assert response.status_code == 422
+
+
+@pytest.mark.parametrize(
+    "company, metadata, description",
+    [
+        ("Lumen Pte. Ltd.", {"mcf_agency": True}, None),
+        ("Lumen Pte. Ltd.", {}, "Apply now. EA Licence No: 99C4599"),
+        ("Lumen Pte. Ltd.", {}, "Lumen (18S9180)"),
+        ("Lumen Pte. Ltd.", {}, "Consultant registration R2197058"),
+        ("Lumen Recruitment Pte. Ltd.", {}, None),
+        ("Lumen Human Resource Pte. Ltd.", {}, None),
+    ],
+)
+def test_recruitment_agency_gets_no_link_and_no_search(
+    tmp_path: Path, company: str, metadata: Dict[str, bool], description: str | None
+) -> None:
+    """The site of an agency is not the site of the employer."""
+    listing = _listing(company=company).model_copy(
+        update={"metadata": metadata, "description": description}
+    )
+    pages = {JOB_PAGE: ("Data Engineer | Lumen", "Lumen is hiring in Singapore")}
+    result, queries = _run(tmp_path, [listing], pages)
+    assert result.links == []
+    assert queries == []
+
+
+def test_employer_that_mentions_clients_keeps_its_link(tmp_path: Path) -> None:
+    """Consulting firms and banks write "our client" too; they are employers."""
+    listing = _listing().model_copy(
+        update={
+            "metadata": {"mcf_agency": False},
+            "description": "Work with our client on recruitment tools. Ref 2026C.",
+        }
+    )
+    pages = {JOB_PAGE: ("Data Engineer | Lumen", "Lumen is hiring")}
+    result, _ = _run(tmp_path, [listing], pages)
+    assert [link["kind"] for link in result.links] == ["job"]
+
+
+def test_kept_result_of_an_agency_gives_no_link(tmp_path: Path) -> None:
+    """A link that is already in the cache does not bypass the agency rule."""
+    pages = {JOB_PAGE: ("Data Engineer | Lumen", "Lumen is hiring")}
+    assert _run(tmp_path, [_listing()], pages)[0].links
+    agency = _listing().model_copy(update={"metadata": {"mcf_agency": True}})
+    assert _run(tmp_path, [agency], pages)[0].links == []
