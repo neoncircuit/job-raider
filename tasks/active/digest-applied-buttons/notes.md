@@ -2,15 +2,29 @@
 
 ## Observations
 - 2026-12-15: the digest showed an Alphaeus role (MyCareersFuture) that the user applied for on MyCareersFuture on 2026-12-14. The user did not mark it in Job Raider, so `AppliedGuard` did not know it.
-- `AppliedGuard` (`apps/backend-py/src/submission/applied_guard.py`) matches on job id, then listing URL, then company and title. `POST /api/applications/external` records an application made elsewhere and syncs the applied tracker; the Jobs page "I applied elsewhere" uses it.
-- Telegram keeps an update for 24 hours. A tap made when the laptop stays off for more than 24 hours can be lost. Each recorded tap gets a confirmation, so the user can see when a tap was not recorded.
-- The digest data table is `job_raider_sent_jobs` (`job_id`, `sent_on`). n8n stays running after the digest; the wake script stops only the backend that it started.
+- `AppliedGuard` (`apps/backend-py/src/submission/applied_guard.py`) matches on job id, then listing URL, then company and title when one side has no URL. The `external` route also writes the applied tracker, which has no URL. So a repost with a new id and a new URL is recognized (checked on 2027-01-01 with false jobs).
+- `POST /api/applications/external` records an application made elsewhere, joins it with an existing row, and updates the applied tracker. The Jobs page "I applied elsewhere" uses it.
+- The digest webhook replies with the output of its last node. For a digest, that is the Telegram reply with `message_id`, `chat`, `text` and `entities`. `morning.sh` deletes this reply now.
 
-## A0 answers
--
+## Checks of 2027-01-01 (reviewer)
+- Sent digest of that day: 14 jobs, 14 numbered bold titles, 16 links (14 listings and 2 company links), 2,225 characters.
+- Job ids in the catalog have up to 414 bytes (JSearch), and 70 of 2,067 have more than 61. Telegram permits 64 bytes of button data. So the button has the job number and not the job id.
+- Button list in the Telegram node, n8n 2.50.20, false token, local server, 12 buttons:
+
+| Form of the button parameter | Result |
+|---|---|
+| One expression for the full list | No buttons |
+| One expression for the rows | No buttons |
+| One expression for each row | No buttons |
+| One expression for the buttons of each row | Buttons without text |
+
+## Attempted Approaches
+- Tap workflow in n8n with `getUpdates`: rejected, see `task.md`.
+- One Send node for each number of jobs, with fixed buttons: rejected. It needs 15 nodes, and n8n still cannot read the taps.
+- Token in the URL of an HTTP Request node: rejected. The token is then visible in the workflow and its run history.
 
 ## Results
 -
 
 ## Blockers / Questions
--
+- Not checked: if the bot has a webhook. `getUpdates` then gives error 409. The reviewer sees this in R7.
