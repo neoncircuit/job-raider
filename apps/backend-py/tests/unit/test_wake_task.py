@@ -187,10 +187,22 @@ def _install_fake_wake_bin(tmp_path: Path) -> _FakeWakeBin:
 set -euo pipefail
 LOG="{taps_log}"
 echo "$*" >>"$LOG"
-if [[ "$3" == "sync" ]]; then
+echo "taps-runner $*"
+if [[ "$2" == "sync" ]]; then
+  if [[ -n "${{FAKE_TAPS_SYNC_SLEEP:-}}" ]]; then
+    PATH=/usr/bin:/bin command sleep "${{FAKE_TAPS_SYNC_SLEEP}}"
+  fi
   exit "${{FAKE_TAPS_SYNC_EXIT:-0}}"
 fi
-if [[ "$3" == "attach" ]]; then
+if [[ "$2" == "attach" ]]; then
+  if [[ -f "${{DIGEST_STATE_DIR}}/sent-$(date +%Y-%m-%d)" ]] || ls "${{DIGEST_STATE_DIR}}"/sent-* >/dev/null 2>&1; then
+    echo "marker-present-at-attach" >>"$LOG"
+  else
+    echo "marker-missing-at-attach" >>"$LOG"
+  fi
+  if [[ -n "${{FAKE_TAPS_ATTACH_SLEEP:-}}" ]]; then
+    PATH=/usr/bin:/bin command sleep "${{FAKE_TAPS_ATTACH_SLEEP}}"
+  fi
   exit "${{FAKE_TAPS_ATTACH_EXIT:-0}}"
 fi
 exit 0
@@ -269,12 +281,33 @@ if [[ "$1" == "--user" ]]; then
 fi
 case "$1" in
   is-active)
-    echo "is-active $2" >>"$LOG"
-    if [[ "$2" == "job-raider-n8n" ]]; then
+    unit="$2"
+    if [[ "$unit" == "--quiet" ]]; then
+      unit="$3"
+    fi
+    echo "is-active $unit" >>"$LOG"
+    if [[ "$unit" == "job-raider-n8n" ]]; then
       printf '%s' "${{FAKE_N8N_STATE:-inactive}}"
       exit 0
     fi
+    if [[ "$unit" == "job-raider-taps" ]]; then
+      state="${{FAKE_TAPS_STATE:-inactive}}"
+      printf '%s' "$state"
+      if [[ "$state" == "active" ]]; then
+        exit 0
+      fi
+      exit 3
+    fi
     printf '%s' "${{FAKE_API_STATE:-inactive}}"
+    ;;
+  start)
+    echo "start $2" >>"$LOG"
+    ;;
+  enable)
+    echo "enable $2" >>"$LOG"
+    ;;
+  daemon-reload)
+    echo "daemon-reload" >>"$LOG"
     ;;
   stop)
     echo "stop $2" >>"$LOG"
@@ -381,6 +414,7 @@ def _run_morning(
     env.setdefault("FAKE_HEALTH_BACKEND", "200")
     env.setdefault("FAKE_N8N_STATE", "active")
     env["JOB_RAIDER_TAPS_RUNNER"] = str(fake.taps_runner)
+    env["XDG_CONFIG_HOME"] = str(tmp_path / "xdg")
     if env_extra:
         env.update(env_extra)
     result = subprocess.run(
@@ -560,6 +594,58 @@ def test_morning_attaches_buttons_after_webhook(tmp_path: Path) -> None:
     assert result.returncode == 0
     taps_text = fake.taps_log.read_text(encoding="utf-8")
     assert " attach " in taps_text or taps_text.rstrip().endswith("attach")
+
+
+def test_morning_writes_marker_before_attach(tmp_path: Path) -> None:
+    """Script correction 1: the day marker exists before attach runs."""
+    result, _, fake = _run_morning(tmp_path, day=_MONDAY, clock="10:45")
+    assert result.returncode == 0
+    log_text = fake.taps_log.read_text(encoding="utf-8")
+    assert "marker-present-at-attach" in log_text
+    assert "marker-missing-at-attach" not in log_text
+
+
+def test_morning_logs_taps_output(tmp_path: Path) -> None:
+    """Script correction 2: sync and attach output is in the day log."""
+    result, log_path, _ = _run_morning(tmp_path, day=_MONDAY, clock="10:45")
+    assert result.returncode == 0
+    log_text = log_path.read_text(encoding="utf-8")
+    assert "taps-runner" in log_text
+
+
+def test_morning_starts_taps_service_when_token_exists(tmp_path: Path) -> None:
+    """Script correction 3: morning.sh starts the tap listener when it is down."""
+    token = tmp_path / "telegram-bot-token"
+    token.write_text("not-a-real-token", encoding="utf-8")
+    result, _, fake = _run_morning(
+        tmp_path,
+        day=_MONDAY,
+        clock="10:45",
+        env_extra={
+            "TELEGRAM_BOT_TOKEN_FILE": str(token),
+            "FAKE_TAPS_STATE": "inactive",
+        },
+    )
+    assert result.returncode == 0
+    systemd_text = fake.systemd_log.read_text(encoding="utf-8")
+    assert "start job-raider-taps" in systemd_text
+
+
+def test_morning_taps_hang_still_one_digest(tmp_path: Path) -> None:
+    """R4: a hung sync or attach still yields one webhook call and a marker."""
+    result, _, fake = _run_morning(
+        tmp_path,
+        day=_MONDAY,
+        clock="10:45",
+        env_extra={
+            "FAKE_TAPS_SYNC_SLEEP": "8",
+            "FAKE_TAPS_ATTACH_SLEEP": "8",
+            "DIGEST_TAPS_TIMEOUT_SEC": "1",
+        },
+    )
+    assert result.returncode == 0
+    assert _webhook_calls(fake.curl_log) == 1
+    assert (tmp_path / "state" / f"sent-{_MONDAY}").is_file()
 
 
 def test_morning_taps_errors_still_one_digest(tmp_path: Path) -> None:

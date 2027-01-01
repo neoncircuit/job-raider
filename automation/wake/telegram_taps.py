@@ -8,43 +8,71 @@ Runs with the backend virtualenv. The bot token lives outside the repository.
 from __future__ import annotations
 
 import argparse
+import fcntl
 import hashlib
+import http.client
 import json
 import logging
 import os
 import re
-import resource
 import sys
 import tempfile
 import time
 import urllib.error
 import urllib.request
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
-from html.parser import HTMLParser
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Dict, Iterator, List, Optional, Sequence, Tuple
+from zoneinfo import ZoneInfo
 
 logger = logging.getLogger("telegram_taps")
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
+BACKEND_ROOT = REPO_ROOT / "apps" / "backend-py"
 STATE_DIR = Path(
-    os.environ.get("TELEGRAM_TAPS_STATE_DIR", REPO_ROOT / "automation" / "wake/state")
+    os.environ.get(
+        "TELEGRAM_TAPS_STATE_DIR", REPO_ROOT / "automation" / "wake" / "state"
+    )
 )
 STATE_FILE = STATE_DIR / "taps.json"
+LOCK_FILE = STATE_DIR / "taps.lock"
 SENT_RETENTION_DAYS = 60
 BUTTONS_PER_ROW = 5
 LONG_POLL_SEC = 50
 AP_PREFIX = "ap:"
 UNDO_PREFIX = "ud:"
+SENT_PREFIX = "st:"
+SINGAPORE = ZoneInfo("Asia/Singapore")
+ERROR_WAIT_START = 1.0
+ERROR_WAIT_MAX = 60.0
+NETWORK_ERRORS = (
+    TimeoutError,
+    http.client.HTTPException,
+    OSError,
+    urllib.error.URLError,
+    urllib.error.HTTPError,
+)
 
 
 def _config_home() -> Path:
+    """
+    Return the user configuration folder.
+
+    Returns:
+        Path to the configuration folder.
+    """
     return Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config"))
 
 
 def token_file_path() -> Path:
-    """Return the bot token file path."""
+    """
+    Return the bot token file path.
+
+    Returns:
+        Path to the token file.
+    """
     return Path(
         os.environ.get(
             "TELEGRAM_BOT_TOKEN_FILE",
@@ -54,6 +82,12 @@ def token_file_path() -> Path:
 
 
 def _read_token() -> Optional[str]:
+    """
+    Read the bot token from its file.
+
+    Returns:
+        The token, or None when the file is missing or empty.
+    """
     path = token_file_path()
     if not path.is_file():
         logger.error("telegram bot token file is missing")
@@ -66,13 +100,48 @@ def _read_token() -> Optional[str]:
 
 
 def _api_root() -> str:
+    """
+    Return the Job Raider API root URL.
+
+    Returns:
+        Base URL without a trailing slash.
+    """
     return os.environ.get("JOB_RAIDER_API_BASE", "http://127.0.0.1:8000").rstrip("/")
 
 
 def _telegram_api_base() -> str:
+    """
+    Return the Telegram Bot API root, including ``/bot``.
+
+    Returns:
+        Base URL without a trailing slash.
+    """
     return os.environ.get("TELEGRAM_API_BASE", "https://api.telegram.org/bot").rstrip(
         "/"
     )
+
+
+def listings_dir() -> Path:
+    """
+    Return the absolute listings folder of the backend.
+
+    Returns:
+        Path to the catalog folder.
+    """
+    override = os.environ.get("JOB_RAIDER_LISTINGS_DIR", "").strip()
+    if override:
+        return Path(override)
+    return BACKEND_ROOT / "data" / "listings"
+
+
+def singapore_today() -> str:
+    """
+    Return today's date in Singapore.
+
+    Returns:
+        ISO date string.
+    """
+    return datetime.now(SINGAPORE).date().isoformat()
 
 
 def utf16_len(text: str) -> int:
@@ -86,86 +155,6 @@ def utf16_len(text: str) -> int:
         Length Telegram uses for entity offsets.
     """
     return len(text.encode("utf-16-le")) // 2
-
-
-def utf16_slice(text: str, start: int, end: int) -> str:
-    """
-    Slice text by UTF-16 code unit offsets.
-
-    Args:
-        text: Full message text.
-        start: Start offset in UTF-16 units.
-        end: End offset in UTF-16 units.
-
-    Returns:
-        The substring.
-    """
-    encoded = text.encode("utf-16-le")
-    byte_start = start * 2
-    byte_end = end * 2
-    return encoded[byte_start:byte_end].decode("utf-16-le")
-
-
-class _TelegramHtmlParser(HTMLParser):
-    """Convert digest HTML to Telegram text and entities."""
-
-    def __init__(self) -> None:
-        super().__init__(convert_charrefs=True)
-        self.text = ""
-        self.entities: List[Dict[str, Any]] = []
-        self._bold_start: Optional[int] = None
-        self._link_href: Optional[str] = None
-        self._link_start: Optional[int] = None
-
-    def handle_starttag(self, tag: str, attrs: List[Tuple[str, Optional[str]]]) -> None:
-        if tag == "b":
-            self._bold_start = utf16_len(self.text)
-        elif tag == "a":
-            href = dict(attrs).get("href")
-            if href:
-                self._link_href = href
-                self._link_start = utf16_len(self.text)
-
-    def handle_endtag(self, tag: str) -> None:
-        if tag == "b" and self._bold_start is not None:
-            length = utf16_len(self.text) - self._bold_start
-            if length > 0:
-                self.entities.append(
-                    {"type": "bold", "offset": self._bold_start, "length": length}
-                )
-            self._bold_start = None
-        elif tag == "a" and self._link_start is not None and self._link_href:
-            length = utf16_len(self.text) - self._link_start
-            if length > 0:
-                self.entities.append(
-                    {
-                        "type": "text_link",
-                        "offset": self._link_start,
-                        "length": length,
-                        "url": self._link_href,
-                    }
-                )
-            self._link_href = None
-            self._link_start = None
-
-    def handle_data(self, data: str) -> None:
-        self.text += data
-
-
-def html_to_telegram_message(html_text: str) -> Tuple[str, List[Dict[str, Any]]]:
-    """
-    Convert digest HTML to Telegram plain text and entities.
-
-    Args:
-        html_text: HTML from the digest formatter.
-
-    Returns:
-        Plain text and entity metadata.
-    """
-    parser = _TelegramHtmlParser()
-    parser.feed(html_text)
-    parser.close()
-    return parser.text, parser.entities
 
 
 def count_numbered_jobs(text: str) -> int:
@@ -188,6 +177,15 @@ def count_numbered_jobs(text: str) -> int:
 
 
 def _message_should_skip_buttons(text: str) -> bool:
+    """
+    Return whether a digest message must not get buttons.
+
+    Args:
+        text: Plain message text.
+
+    Returns:
+        True when the message has no jobs to mark.
+    """
     lowered = text.lower()
     if "no new jobs today" in lowered:
         return True
@@ -198,23 +196,48 @@ def _message_should_skip_buttons(text: str) -> bool:
     return False
 
 
+def _entry_key(entry: Dict[str, Any]) -> Tuple[int, int]:
+    """
+    Return the message id and job number of an entry.
+
+    Args:
+        entry: One saved tap.
+
+    Returns:
+        Tuple of message id and job number.
+    """
+    return int(entry.get("message_id") or 0), int(entry.get("job_number") or 0)
+
+
 def build_inline_keyboard(
-    job_count: int, undo_numbers: Optional[Sequence[int]] = None
+    job_count: int,
+    entries: Sequence[Dict[str, Any]],
+    message_id: int,
 ) -> Dict[str, Any]:
     """
-    Build Applied / Undo inline keyboard for a digest.
+    Build Applied / Undo / Sent buttons for one digest message.
 
     Args:
         job_count: Number of jobs in the message.
-        undo_numbers: Job numbers that already have a local tap.
+        entries: Saved taps.
+        message_id: Telegram message id of this digest.
 
     Returns:
         Telegram inline_keyboard markup dict.
     """
-    undo_set = set(undo_numbers or [])
+    by_number: Dict[int, Dict[str, Any]] = {}
+    for entry in entries:
+        mid, number = _entry_key(entry)
+        if mid == int(message_id):
+            by_number[number] = entry
     buttons: List[Dict[str, str]] = []
     for number in range(1, job_count + 1):
-        if number in undo_set:
+        entry = by_number.get(number)
+        if entry and entry.get("sent"):
+            buttons.append(
+                {"text": f"Sent {number}", "callback_data": f"{SENT_PREFIX}{number}"}
+            )
+        elif entry:
             buttons.append(
                 {"text": f"Undo {number}", "callback_data": f"{UNDO_PREFIX}{number}"}
             )
@@ -278,41 +301,89 @@ def parse_job_block(
         utf16_len(message_text.split(target, 1)[0]) if target in message_text else 0
     )
     block_end = block_start + utf16_len(target)
-    block_urls: List[str] = []
+    listing_url = ""
     for entity in entities:
         if entity.get("type") != "text_link":
             continue
         offset = int(entity.get("offset", 0))
         if block_start <= offset < block_end:
-            block_urls.append(str(entity.get("url", "")))
-    listing_url = ""
-    for url in block_urls:
-        if "careers" not in url.lower():
-            listing_url = url
+            listing_url = str(entity.get("url", ""))
             break
-    if not listing_url and block_urls:
-        listing_url = block_urls[0]
     return JobBlock(
         number=job_number, title=title, company=company, listing_url=listing_url
     )
 
 
-def _load_state() -> Dict[str, Any]:
+def _empty_state() -> Dict[str, Any]:
+    """
+    Return a new empty tap state.
+
+    Returns:
+        State dict.
+    """
+    return {
+        "permitted_chat_id": None,
+        "last_update_id": 0,
+        "entries": [],
+        "messages": {},
+    }
+
+
+@contextmanager
+def _state_lock() -> Iterator[None]:
+    """
+    Hold the exclusive lock of the tap state file.
+
+    Yields:
+        None.
+    """
+    STATE_DIR.mkdir(parents=True, exist_ok=True)
+    handle = open(LOCK_FILE, "a+", encoding="utf-8")
+    try:
+        fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
+        yield
+    finally:
+        fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+        handle.close()
+
+
+def _load_state_unlocked() -> Dict[str, Any]:
+    """
+    Read the tap state. Keep a damaged file under a new name.
+
+    Returns:
+        State dict.
+    """
     if not STATE_FILE.is_file():
-        return {"permitted_chat_id": None, "last_update_id": 0, "entries": []}
+        return _empty_state()
     try:
         data = json.loads(STATE_FILE.read_text(encoding="utf-8"))
-    except json.JSONDecodeError:
-        logger.error("tap state file is corrupt")
-        return {"permitted_chat_id": None, "last_update_id": 0, "entries": []}
+    except (OSError, json.JSONDecodeError):
+        stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+        damaged = STATE_FILE.with_name(f"taps.json.damaged-{stamp}")
+        try:
+            STATE_FILE.replace(damaged)
+        except OSError:
+            logger.error("tap state file is corrupt")
+        else:
+            logger.error("tap state file is corrupt; kept a copy")
+        return _empty_state()
     if not isinstance(data, dict):
-        return {"permitted_chat_id": None, "last_update_id": 0, "entries": []}
+        return _empty_state()
     data.setdefault("entries", [])
     data.setdefault("last_update_id", 0)
+    data.setdefault("permitted_chat_id", None)
+    data.setdefault("messages", {})
     return data
 
 
-def _save_state(data: Dict[str, Any]) -> None:
+def _save_state_unlocked(data: Dict[str, Any]) -> None:
+    """
+    Write the tap state in one atomic replace.
+
+    Args:
+        data: State dict.
+    """
     STATE_DIR.mkdir(parents=True, exist_ok=True)
     fd, tmp = tempfile.mkstemp(dir=STATE_DIR, prefix="taps-", suffix=".json")
     path = Path(tmp)
@@ -327,6 +398,15 @@ def _save_state(data: Dict[str, Any]) -> None:
 
 
 def _prune_entries(entries: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """
+    Drop sent entries older than the retention window.
+
+    Args:
+        entries: Saved taps.
+
+    Returns:
+        Entries to keep.
+    """
     cutoff = datetime.now(timezone.utc) - timedelta(days=SENT_RETENTION_DAYS)
     kept: List[Dict[str, Any]] = []
     for entry in entries:
@@ -353,12 +433,16 @@ class TelegramClient:
     """Minimal Telegram Bot API client with redacted logging."""
 
     def __init__(self, token: str, api_base: Optional[str] = None) -> None:
+        """
+        Build a client.
+
+        Args:
+            token: Bot token.
+            api_base: Optional API root that already ends with ``/bot``.
+        """
         self._token = token
         base = (api_base or _telegram_api_base()).rstrip("/")
-        if base.endswith("/bot"):
-            self._root = f"{base}/{token}"
-        else:
-            self._root = f"{base}/{token}"
+        self._root = f"{base}/{token}"
 
     def post(self, method: str, payload: Dict[str, Any]) -> Dict[str, Any]:
         """
@@ -372,8 +456,9 @@ class TelegramClient:
             Parsed response body.
 
         Raises:
+            OSError: On network failure.
             urllib.error.HTTPError: On HTTP failure.
-            urllib.error.URLError: On network failure.
+            http.client.HTTPException: On a broken HTTP reply.
         """
         url = f"{self._root}/{method}"
         body = json.dumps(payload).encode("utf-8")
@@ -390,22 +475,29 @@ class TelegramClient:
                 status = response.status
                 raw = response.read().decode("utf-8")
         except urllib.error.HTTPError as exc:
-            status = exc.code
-            raw = exc.read().decode("utf-8", errors="replace")
-            logger.warning("POST %s HTTP %s", method, status)
+            logger.warning("POST %s HTTP %s", method, exc.code)
             raise
-        except urllib.error.URLError as exc:
-            logger.warning("POST %s failed: %s", method, exc.reason)
-            raise
+        except NETWORK_ERRORS as exc:
+            logger.warning("POST %s failed", method)
+            raise OSError("telegram request failed") from exc
         logger.info("POST %s HTTP %s", method, status)
         try:
-            return dict(json.loads(raw))
+            parsed = json.loads(raw)
         except json.JSONDecodeError:
             return {}
+        return dict(parsed) if isinstance(parsed, dict) else {}
 
 
 def _extract_message(payload: Any) -> Optional[Dict[str, Any]]:
-    """Accept a bare message dict or common n8n webhook shapes."""
+    """
+    Accept a bare message dict or common n8n webhook shapes.
+
+    Args:
+        payload: Parsed webhook reply.
+
+    Returns:
+        Telegram message dict, or None.
+    """
     if isinstance(payload, list) and payload:
         payload = payload[0]
     if isinstance(payload, dict) and "json" in payload:
@@ -457,14 +549,18 @@ def cmd_attach(reply_path: Path) -> int:
     if chat_id is None or message_id is None:
         logger.error("digest reply is missing chat or message id")
         return 0
-    state = _load_state()
-    state["permitted_chat_id"] = chat_id
-    undo_numbers = [
-        int(entry["job_number"])
-        for entry in state.get("entries", [])
-        if not entry.get("sent")
-    ]
-    keyboard = build_inline_keyboard(job_count, undo_numbers=undo_numbers)
+    with _state_lock():
+        state = _load_state_unlocked()
+        state["permitted_chat_id"] = chat_id
+        messages = state.setdefault("messages", {})
+        messages[str(message_id)] = {
+            "chat_id": chat_id,
+            "job_count": job_count,
+        }
+        keyboard = build_inline_keyboard(
+            job_count, state.get("entries", []), int(message_id)
+        )
+        _save_state_unlocked(state)
     client = TelegramClient(token)
     try:
         client.post(
@@ -475,17 +571,28 @@ def cmd_attach(reply_path: Path) -> int:
                 "reply_markup": keyboard,
             },
         )
-    except (urllib.error.HTTPError, urllib.error.URLError):
+    except NETWORK_ERRORS:
         return 0
-    _save_state(state)
     return 0
 
 
-def _entry_for_number(
-    entries: List[Dict[str, Any]], job_number: int
+def _find_entry(
+    entries: List[Dict[str, Any]], message_id: int, job_number: int
 ) -> Optional[Dict[str, Any]]:
+    """
+    Find the entry for one message and job number.
+
+    Args:
+        entries: Saved taps.
+        message_id: Telegram message id.
+        job_number: Job index in that message.
+
+    Returns:
+        The entry, or None.
+    """
     for entry in entries:
-        if int(entry.get("job_number", -1)) == job_number:
+        mid, number = _entry_key(entry)
+        if mid == int(message_id) and number == int(job_number):
             return entry
     return None
 
@@ -494,18 +601,34 @@ def _apply_tap(
     state: Dict[str, Any],
     job: JobBlock,
     update_id: int,
-) -> None:
+    message_id: int,
+) -> str:
+    """
+    Save a tap, or refuse a job that is already sent.
+
+    Args:
+        state: Current tap state.
+        job: Parsed job block.
+        update_id: Telegram update id.
+        message_id: Digest message id.
+
+    Returns:
+        Answer text for the user.
+    """
     entries: List[Dict[str, Any]] = state.setdefault("entries", [])
-    existing = _entry_for_number(entries, job.number)
+    existing = _find_entry(entries, message_id, job.number)
+    if existing and existing.get("sent"):
+        return "Already sent to Job Raider; change it in the app."
     payload = {
         "entry_id": hashlib.sha256(
-            f"{job.number}:{job.listing_url}:{time.time()}".encode()
+            f"{message_id}:{job.number}:{job.listing_url}:{time.time()}".encode()
         ).hexdigest()[:16],
+        "message_id": message_id,
         "job_number": job.number,
         "job_title": job.title,
         "company": job.company,
         "source_url": job.listing_url,
-        "application_date": datetime.now(timezone.utc).date().isoformat(),
+        "application_date": singapore_today(),
         "sent": False,
         "update_id": update_id,
     }
@@ -513,17 +636,29 @@ def _apply_tap(
         existing.update(payload)
     else:
         entries.append(payload)
+    return f"Recorded job {job.number}."
 
 
-def _undo_tap(state: Dict[str, Any], job_number: int) -> bool:
+def _undo_tap(state: Dict[str, Any], message_id: int, job_number: int) -> str:
+    """
+    Remove an unsent tap for one message and job number.
+
+    Args:
+        state: Current tap state.
+        message_id: Digest message id.
+        job_number: Job index.
+
+    Returns:
+        Answer text for the user.
+    """
     entries: List[Dict[str, Any]] = state.setdefault("entries", [])
-    target = _entry_for_number(entries, job_number)
+    target = _find_entry(entries, message_id, job_number)
     if target is None:
-        return False
+        return f"Removed job {job_number}."
     if target.get("sent"):
-        return False
+        return "Already sent to Job Raider; change it in the app."
     entries.remove(target)
-    return True
+    return f"Removed job {job_number}."
 
 
 def _refresh_keyboard(
@@ -531,16 +666,20 @@ def _refresh_keyboard(
     message: Dict[str, Any],
     state: Dict[str, Any],
 ) -> None:
+    """
+    Update the buttons of one digest message.
+
+    Args:
+        client: Telegram client.
+        message: Message dict from the tap.
+        state: Current tap state.
+    """
     text = str(message.get("text") or "")
     job_count = count_numbered_jobs(text)
     if job_count < 1:
         return
-    undo_numbers = [
-        int(entry["job_number"])
-        for entry in state.get("entries", [])
-        if not entry.get("sent")
-    ]
-    keyboard = build_inline_keyboard(job_count, undo_numbers=undo_numbers)
+    message_id = int(message.get("message_id") or 0)
+    keyboard = build_inline_keyboard(job_count, state.get("entries", []), message_id)
     try:
         client.post(
             "editMessageReplyMarkup",
@@ -550,98 +689,127 @@ def _refresh_keyboard(
                 "reply_markup": keyboard,
             },
         )
-    except (urllib.error.HTTPError, urllib.error.URLError):
+    except NETWORK_ERRORS:
+        return
+
+
+def _answer(client: TelegramClient, query_id: Any, text: str, alert: bool) -> None:
+    """
+    Answer a callback query.
+
+    Args:
+        client: Telegram client.
+        query_id: Callback query id.
+        text: Short answer.
+        alert: Whether to show an alert.
+    """
+    payload: Dict[str, Any] = {"callback_query_id": query_id, "text": text}
+    if alert:
+        payload["show_alert"] = True
+    try:
+        client.post("answerCallbackQuery", payload)
+    except NETWORK_ERRORS:
         return
 
 
 def _handle_callback(
     client: TelegramClient,
-    state: Dict[str, Any],
     query: Dict[str, Any],
     update_id: int,
 ) -> None:
-    last_id = int(state.get("last_update_id", 0))
-    if update_id <= last_id:
-        return
-    permitted = state.get("permitted_chat_id")
+    """
+    Apply one tap. Save state before any Telegram call.
+
+    Args:
+        client: Telegram client.
+        query: Callback query dict.
+        update_id: Telegram update id.
+    """
     data = str(query.get("data") or "")
     message = query.get("message")
-    if not isinstance(message, dict):
-        try:
-            client.post(
-                "answerCallbackQuery",
-                {
-                    "callback_query_id": query.get("id"),
-                    "text": "This digest is too old. Mark the job in the app.",
-                    "show_alert": True,
-                },
-            )
-        except (urllib.error.HTTPError, urllib.error.URLError):
-            pass
-        state["last_update_id"] = update_id
-        return
-    chat_id = (message.get("chat") or {}).get("id")
-    if permitted is None and chat_id is not None:
-        state["permitted_chat_id"] = chat_id
-        permitted = chat_id
-    if permitted is not None and chat_id != permitted:
-        state["last_update_id"] = update_id
-        _save_state(state)
-        return
-    text = str(message.get("text") or "")
-    entities = message.get("entities") or []
     answer = "Saved."
-    if data.startswith(AP_PREFIX):
-        try:
-            number = int(data[len(AP_PREFIX) :])
-        except ValueError:
-            state["last_update_id"] = update_id
+    alert = False
+    refresh_message: Optional[Dict[str, Any]] = None
+    with _state_lock():
+        state = _load_state_unlocked()
+        last_id = int(state.get("last_update_id", 0))
+        if update_id <= last_id:
             return
-        parsed = parse_job_block(text, entities, number)
-        if parsed is None:
+        permitted = state.get("permitted_chat_id")
+        if not isinstance(message, dict):
+            state["last_update_id"] = update_id
+            _save_state_unlocked(state)
             answer = "This digest is too old. Mark the job in the app."
+            alert = True
         else:
-            _apply_tap(state, parsed, update_id)
-            answer = f"Recorded job {number}."
-    elif data.startswith(UNDO_PREFIX):
-        try:
-            number = int(data[len(UNDO_PREFIX) :])
-        except ValueError:
+            chat_id = (message.get("chat") or {}).get("id")
+            if permitted is None or chat_id != permitted:
+                state["last_update_id"] = update_id
+                _save_state_unlocked(state)
+                return
+            text = str(message.get("text") or "")
+            entities = message.get("entities") or []
+            message_id = int(message.get("message_id") or 0)
+            if data.startswith(AP_PREFIX) or data.startswith(SENT_PREFIX):
+                prefix = AP_PREFIX if data.startswith(AP_PREFIX) else SENT_PREFIX
+                try:
+                    number = int(data[len(prefix) :])
+                except ValueError:
+                    state["last_update_id"] = update_id
+                    _save_state_unlocked(state)
+                    return
+                parsed = parse_job_block(text, entities, number)
+                if parsed is None:
+                    answer = "This digest is too old. Mark the job in the app."
+                    alert = True
+                else:
+                    answer = _apply_tap(state, parsed, update_id, message_id)
+                refresh_message = message
+            elif data.startswith(UNDO_PREFIX):
+                try:
+                    number = int(data[len(UNDO_PREFIX) :])
+                except ValueError:
+                    state["last_update_id"] = update_id
+                    _save_state_unlocked(state)
+                    return
+                answer = _undo_tap(state, message_id, number)
+                refresh_message = message
+            else:
+                state["last_update_id"] = update_id
+                _save_state_unlocked(state)
+                return
             state["last_update_id"] = update_id
-            return
-        if _undo_tap(state, number):
-            answer = f"Removed job {number}."
-        else:
-            answer = "Already sent to Job Raider; change it in the app."
-    _save_state(state)
-    _refresh_keyboard(client, message, state)
-    try:
-        client.post(
-            "answerCallbackQuery",
-            {
-                "callback_query_id": query.get("id"),
-                "text": answer,
-            },
-        )
-    except (urllib.error.HTTPError, urllib.error.URLError):
-        pass
-    state["last_update_id"] = update_id
-    _save_state(state)
+            _save_state_unlocked(state)
+            snapshot = dict(state)
+    if refresh_message is not None:
+        _refresh_keyboard(client, refresh_message, snapshot)
+    _answer(client, query.get("id"), answer, alert)
 
 
 def _poll_updates(
     client: TelegramClient, offset: int, *, once: bool
 ) -> List[Dict[str, Any]]:
+    """
+    Call getUpdates.
+
+    Args:
+        client: Telegram client.
+        offset: Next update id.
+        once: When true, do not wait.
+
+    Returns:
+        Update dicts.
+
+    Raises:
+        OSError: On network failure.
+    """
     payload: Dict[str, Any] = {
         "timeout": 0 if once else LONG_POLL_SEC,
         "allowed_updates": ["callback_query"],
     }
     if offset:
         payload["offset"] = offset
-    try:
-        body = client.post("getUpdates", payload)
-    except (urllib.error.HTTPError, urllib.error.URLError):
-        return []
+    body = client.post("getUpdates", payload)
     result = body.get("result")
     if not isinstance(result, list):
         return []
@@ -662,41 +830,74 @@ def cmd_listen(*, once: bool = False) -> int:
     if token is None:
         return 0
     client = TelegramClient(token)
-    backoff = 1.0
+    error_wait = ERROR_WAIT_START
     while True:
-        state = _load_state()
-        offset = int(state.get("last_update_id", 0)) + 1
-        updates = _poll_updates(client, offset, once=once)
+        with _state_lock():
+            state = _load_state_unlocked()
+            offset = int(state.get("last_update_id", 0)) + 1
+        try:
+            updates = _poll_updates(client, offset, once=once)
+        except NETWORK_ERRORS:
+            if once:
+                return 0
+            time.sleep(error_wait)
+            error_wait = min(error_wait * 1.5, ERROR_WAIT_MAX)
+            continue
+        error_wait = ERROR_WAIT_START
         for update in updates:
             update_id = int(update.get("update_id", 0))
             query = update.get("callback_query")
             if isinstance(query, dict):
-                _handle_callback(client, state, query, update_id)
+                _handle_callback(client, query, update_id)
         if once:
             return 0
-        if not updates:
-            backoff = min(backoff * 1.5, 60.0)
-            time.sleep(backoff)
-        else:
-            backoff = 1.0
 
 
-def _job_id_for_url(url: str) -> str:
-    backend_root = REPO_ROOT / "apps" / "backend-py"
+def _catalog_ids_by_url() -> Dict[str, str]:
+    """
+    Read the job catalog one time and map listing URL to job id.
+
+    Returns:
+        Mapping of normalised URL to job id. Empty when the catalog cannot be read.
+    """
+    backend_root = BACKEND_ROOT
     if str(backend_root) not in sys.path:
         sys.path.insert(0, str(backend_root))
-    from src.scrapers.storage import JobListingStorage
+    try:
+        from src.scrapers.storage import JobListingStorage
 
-    catalog = JobListingStorage().load_catalog()
-    normalized = url.rstrip("/")
+        catalog = JobListingStorage(storage_dir=str(listings_dir())).load_catalog()
+    except Exception:
+        logger.error("job catalog cannot be read")
+        return {}
+    mapping: Dict[str, str] = {}
     for listing in catalog.values():
-        if listing.source_url and str(listing.source_url).rstrip("/") == normalized:
-            return listing.job_id
-    digest = hashlib.sha256(normalized.encode("utf-8")).hexdigest()[:16]
+        if listing.source_url:
+            mapping[str(listing.source_url).rstrip("/")] = listing.job_id
+    return mapping
+
+
+def _hash_job_id(url: str) -> str:
+    """
+    Build a fallback job id from a listing URL.
+
+    Args:
+        url: Listing URL.
+
+    Returns:
+        Id that starts with ``telegram-``.
+    """
+    digest = hashlib.sha256(url.rstrip("/").encode("utf-8")).hexdigest()[:16]
     return f"telegram-{digest}"
 
 
 def _api_headers() -> Dict[str, str]:
+    """
+    Build headers for the Job Raider API.
+
+    Returns:
+        Header dict.
+    """
     headers = {"Content-Type": "application/json"}
     api_key = os.environ.get("API_KEY", "").strip()
     if api_key:
@@ -704,23 +905,22 @@ def _api_headers() -> Dict[str, str]:
     return headers
 
 
-def _load_backend_env() -> None:
-    backend_root = REPO_ROOT / "apps" / "backend-py"
-    env_path = backend_root / ".env"
+def _load_api_key() -> None:
+    """Load ``API_KEY`` from the backend environment file when it is unset."""
+    if os.environ.get("API_KEY", "").strip():
+        return
+    env_path = BACKEND_ROOT / ".env"
     if not env_path.is_file():
         return
-    for line in env_path.read_text(encoding="utf-8").splitlines():
-        line = line.strip()
-        if not line or line.startswith("#") or "=" not in line:
-            continue
-        key, value = line.split("=", 1)
-        if key and key not in os.environ:
-            trimmed = value.strip()
-            if trimmed.startswith('"') and trimmed.endswith('"'):
-                trimmed = trimmed[1:-1]
-            elif trimmed.startswith("'") and trimmed.endswith("'"):
-                trimmed = trimmed[1:-1]
-            os.environ[key] = trimmed
+    try:
+        from dotenv import dotenv_values
+    except ImportError:
+        logger.error("python-dotenv is not installed")
+        return
+    values = dotenv_values(env_path)
+    key = values.get("API_KEY")
+    if key:
+        os.environ["API_KEY"] = str(key)
 
 
 def cmd_sync() -> int:
@@ -730,19 +930,22 @@ def cmd_sync() -> int:
     Returns:
         Process exit code (always 0).
     """
-    _load_backend_env()
-    state = _load_state()
-    entries: List[Dict[str, Any]] = state.setdefault("entries", [])
-    entries[:] = _prune_entries(entries)
+    _load_api_key()
+    with _state_lock():
+        state = _load_state_unlocked()
+        entries: List[Dict[str, Any]] = state.setdefault("entries", [])
+        entries[:] = _prune_entries(entries)
+        pending = [dict(entry) for entry in entries if not entry.get("sent")]
+        _save_state_unlocked(state)
+    catalog = _catalog_ids_by_url()
     root = _api_root()
     url = f"{root}/api/applications/external"
-    changed = False
-    for entry in entries:
-        if entry.get("sent"):
-            continue
+    sent_keys: List[Tuple[int, int, str]] = []
+    for entry in pending:
         source_url = str(entry.get("source_url") or "")
-        job_id = (
-            _job_id_for_url(source_url) if source_url else entry.get("entry_id", "")
+        normalised = source_url.rstrip("/")
+        job_id = catalog.get(normalised) or (
+            _hash_job_id(source_url) if source_url else str(entry.get("entry_id", ""))
         )
         payload = {
             "job_id": job_id,
@@ -760,58 +963,82 @@ def cmd_sync() -> int:
             with urllib.request.urlopen(request, timeout=30) as response:
                 status = response.status
         except urllib.error.HTTPError as exc:
-            status = exc.code
-            logger.warning("POST external HTTP %s", status)
+            logger.warning("POST external HTTP %s", exc.code)
             continue
-        except urllib.error.URLError as exc:
-            logger.warning("POST external failed: %s", exc.reason)
+        except NETWORK_ERRORS:
+            logger.warning("POST external failed")
             continue
         logger.info("POST external HTTP %s", status)
         if 200 <= status < 300:
-            entry["sent"] = True
-            entry["sent_at"] = datetime.now(timezone.utc).isoformat()
-            changed = True
-    if changed:
-        _save_state(state)
+            sent_keys.append(
+                (
+                    int(entry.get("message_id") or 0),
+                    int(entry.get("job_number") or 0),
+                    str(entry.get("entry_id") or ""),
+                )
+            )
+    if sent_keys:
+        with _state_lock():
+            state = _load_state_unlocked()
+            now = datetime.now(timezone.utc).isoformat()
+            for entry in state.get("entries", []):
+                key = (
+                    int(entry.get("message_id") or 0),
+                    int(entry.get("job_number") or 0),
+                    str(entry.get("entry_id") or ""),
+                )
+                if key in sent_keys:
+                    entry["sent"] = True
+                    entry["sent_at"] = now
+            _save_state_unlocked(state)
+            snapshot = dict(state)
+        message_ids = sorted({mid for mid, _number, _entry_id in sent_keys})
+    else:
+        message_ids = []
+        snapshot = {}
+    if message_ids:
+        token = _read_token()
+        if token is not None:
+            client = TelegramClient(token)
+            _refresh_saved_messages(client, snapshot, message_ids)
     return 0
 
 
-def measure_listen_memory_peak(
-    updates: Sequence[Dict[str, Any]], *, iterations: int = 600
-) -> int:
+def _refresh_saved_messages(
+    client: TelegramClient,
+    state: Dict[str, Any],
+    message_ids: Sequence[int],
+) -> None:
     """
-    Run the tap handler in a tight loop and return peak RSS bytes.
+    Update the buttons of digest messages after a sync.
 
     Args:
-        updates: Synthetic Telegram updates.
-        iterations: How many updates to process.
-
-    Returns:
-        Peak resident set size in bytes.
+        client: Telegram client.
+        state: Tap state after the sent flags are written.
+        message_ids: Message ids whose entries were marked sent.
     """
-    token = "0" * 40
-    client = TelegramClient(token, api_base="http://127.0.0.1:9/bot")
-
-    class _NoopClient(TelegramClient):
-        def post(self, method: str, payload: Dict[str, Any]) -> Dict[str, Any]:
-            del method, payload
-            return {"ok": True}
-
-    noop = _NoopClient(token, api_base="http://127.0.0.1:9/bot")
-    state = {"permitted_chat_id": 555001, "last_update_id": 0, "entries": []}
-    before = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
-    after = before
-    for index in range(iterations):
-        update = updates[index % len(updates)]
-        update_id = int(update.get("update_id", index))
-        query = update.get("callback_query")
-        if isinstance(query, dict):
-            _handle_callback(noop, state, dict(query), update_id)
-        after = max(after, resource.getrusage(resource.RUSAGE_SELF).ru_maxrss)
-    growth = max(0, after - before)
-    if sys.platform == "linux":
-        growth *= 1024
-    return int(growth)
+    messages = state.get("messages") or {}
+    entries = state.get("entries") or []
+    for message_id in message_ids:
+        meta = messages.get(str(message_id))
+        if not isinstance(meta, dict):
+            continue
+        job_count = int(meta.get("job_count") or 0)
+        chat_id = meta.get("chat_id")
+        if job_count < 1 or chat_id is None:
+            continue
+        keyboard = build_inline_keyboard(job_count, entries, int(message_id))
+        try:
+            client.post(
+                "editMessageReplyMarkup",
+                {
+                    "chat_id": chat_id,
+                    "message_id": int(message_id),
+                    "reply_markup": keyboard,
+                },
+            )
+        except NETWORK_ERRORS:
+            continue
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:

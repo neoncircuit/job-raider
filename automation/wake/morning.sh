@@ -18,6 +18,9 @@ DIGEST_KEY_HEADER="${DIGEST_KEY_HEADER:-X-Digest-Key}"
 KEY_FILE="${DIGEST_KEY_FILE:-${XDG_CONFIG_HOME:-${HOME}/.config}/job-raider/digest-webhook-key}"
 WEBHOOK_URL="${DIGEST_WEBHOOK_URL:-http://127.0.0.1:5678/webhook/job-raider-digest}"
 WEBHOOK_TIMEOUT_SEC="${DIGEST_WEBHOOK_TIMEOUT_SEC:-900}"
+TAPS_TIMEOUT_SEC="${DIGEST_TAPS_TIMEOUT_SEC:-60}"
+TAPS_UNIT="job-raider-taps"
+TOKEN_FILE="${TELEGRAM_BOT_TOKEN_FILE:-${XDG_CONFIG_HOME:-${HOME}/.config}/job-raider/telegram-bot-token}"
 # n8n answers its health check a few seconds before it registers the
 # webhook, so a 404 just after a start is tried again: 36 x 5 s = 3 min.
 WEBHOOK_404_TRIES="${DIGEST_WEBHOOK_404_TRIES:-36}"
@@ -216,8 +219,26 @@ run_taps_sync() {
     return 0
   fi
   log_line "step: telegram taps sync"
-  timeout 60 "${runner}" "${SCRIPT_DIR}/telegram_taps.py" sync \
-    || log_line "telegram taps sync error"
+  timeout "${TAPS_TIMEOUT_SEC}" "${runner}" "${SCRIPT_DIR}/telegram_taps.py" sync \
+    >>"$(log_file)" 2>&1 || log_line "telegram taps sync error"
+}
+
+start_taps_listener() {
+  if [[ "$(DIGEST_STATE_DIR="${STATE_DIR}" bash "${SCRIPT_DIR}/device.sh")" == "desktop" ]]; then
+    return 0
+  fi
+  if [[ ! -f "${TOKEN_FILE}" ]]; then
+    return 0
+  fi
+  if systemctl --user is-active --quiet "${TAPS_UNIT}"; then
+    return 0
+  fi
+  log_line "step: start telegram tap listener"
+  if bash "${SCRIPT_DIR}/taps.sh" up >>"$(log_file)" 2>&1; then
+    log_line "tap listener started"
+  else
+    log_line "tap listener start error"
+  fi
 }
 
 run_taps_attach() {
@@ -228,8 +249,8 @@ run_taps_attach() {
     return 0
   fi
   log_line "step: telegram taps attach"
-  timeout 60 "${runner}" "${SCRIPT_DIR}/telegram_taps.py" attach "${reply_file}" \
-    || log_line "telegram taps attach error"
+  timeout "${TAPS_TIMEOUT_SEC}" "${runner}" "${SCRIPT_DIR}/telegram_taps.py" attach "${reply_file}" \
+    >>"$(log_file)" 2>&1 || log_line "telegram taps attach error"
 }
 
 call_digest_webhook() {
@@ -265,10 +286,10 @@ call_digest_webhook() {
     log_line "webhook answered ${code}"
     rm -f "${response_file}"
   elif [[ "${BACKEND_READY}" -eq 1 ]]; then
-    run_taps_attach "${response_file}" || log_line "telegram taps attach error"
-    rm -f "${response_file}"
     touch "$(marker_path)"
     log_line "webhook answered ${code}; marker written"
+    run_taps_attach "${response_file}" || log_line "telegram taps attach error"
+    rm -f "${response_file}"
   else
     # n8n answers 200 also when it only sends the "not running" message.
     rm -f "${response_file}"
@@ -337,6 +358,7 @@ main() {
 
   step_backend || log_line "backend step error"
   step_n8n || log_line "n8n step error"
+  start_taps_listener || log_line "tap listener start error"
   if [[ "${BACKEND_READY}" -eq 1 ]]; then
     run_taps_sync || log_line "telegram taps sync step error"
   fi

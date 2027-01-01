@@ -34,6 +34,11 @@ cmd_token() {
   chmod 700 "${target}"
   read -r -s -p "Paste the Telegram bot token: " token </dev/tty
   echo
+  token="$(printf '%s' "${token}" | tr -d '\n\r')"
+  if [[ -z "${token}" ]]; then
+    echo "The token is empty. The old file is unchanged." >&2
+    exit 1
+  fi
   printf '%s' "${token}" >"${path}"
   chmod 600 "${path}"
   echo "Token saved."
@@ -72,6 +77,7 @@ Restart=on-failure
 WantedBy=default.target
 EOF
   systemctl --user daemon-reload
+  systemctl --user enable "${UNIT_NAME}" >/dev/null 2>&1 || true
   systemctl --user start "${UNIT_NAME}"
 }
 

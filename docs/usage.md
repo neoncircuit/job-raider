@@ -788,7 +788,7 @@ cd apps/backend-py && .venv/bin/python -m playwright install chromium
 
 ## Mark a digest job as applied
 
-The morning digest can show **Applied** buttons in Telegram. One tap records that you applied on the company site. Before the next digest run, Job Raider receives that application as **applied elsewhere**.
+The morning digest can show **Applied** buttons in Telegram. One tap records that you applied on any site. Before the next digest run, the morning script sends that application to Job Raider as **applied elsewhere**.
 
 ```mermaid
 sequenceDiagram
@@ -802,7 +802,7 @@ sequenceDiagram
     N->>T: send digest text
     M->>T: edit message to add buttons
     L->>T: getUpdates (callback only)
-    L->>B: sync on the next morning
+    M->>B: sync on the next morning
 ```
 
 ### Save the bot token
@@ -833,11 +833,11 @@ Stop the listener:
 make taps-down
 ```
 
-The listener uses long polling with a short wait. Keep it running while you read digests on your phone.
+The listener uses long polling. Keep it running while you read digests on your phone. After a tap, the button becomes **Undo**. After the next morning sync, the button becomes **Sent**. Telegram keeps a tap for 24 hours. If the laptop is off for longer, the tap is lost and the button stays **Applied**.
 
 ### Morning script behaviour
 
-`automation/wake/morning.sh` calls **sync** after the backend is healthy and **attach** after a successful digest webhook. Errors in either step are logged only. The digest still runs once per day.
+`automation/wake/morning.sh` calls **sync** after the backend is healthy and **attach** after a successful digest webhook. It writes the day marker before **attach**. Errors in either step are logged only. The digest still runs once per day. If the token file exists and the listener is not active, the morning script starts the listener.
 
 Do not call `setWebhook` on the bot. A webhook blocks `getUpdates`.
 

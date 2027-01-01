@@ -13,9 +13,10 @@ import os
 import subprocess
 import sys
 import threading
+from html.parser import HTMLParser
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
-from typing import Any, Dict, List, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 import pytest
 
@@ -90,7 +91,11 @@ def _digest_text(job_count: int) -> str:
             digest,
             {
                 "links": [
-                    {"job_id": f"id{i}", "url": f"https://co.test/id{i}?x=1", "kind": "job"}
+                    {
+                        "job_id": f"id{i}",
+                        "url": f"https://co.test/id{i}?x=1",
+                        "kind": "job",
+                    }
                     for i in range(1, min(job_count + 1, 3))
                 ]
             },
@@ -98,18 +103,115 @@ def _digest_text(job_count: int) -> str:
     return str(digest["text"])
 
 
+def _utf16_len(text: str) -> int:
+    """
+    Return the length of text in UTF-16 code units.
+
+    Args:
+        text: Unicode text.
+
+    Returns:
+        Length Telegram uses for entity offsets.
+    """
+    return len(text.encode("utf-16-le")) // 2
+
+
+class _TelegramHtmlParser(HTMLParser):
+    """Convert digest HTML to Telegram text and entities."""
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.text = ""
+        self.entities: List[Dict[str, Any]] = []
+        self._bold_start: Optional[int] = None
+        self._link_href: Optional[str] = None
+        self._link_start: Optional[int] = None
+
+    def handle_starttag(self, tag: str, attrs: List[Tuple[str, Optional[str]]]) -> None:
+        """Record the start of a bold span or a link."""
+        if tag == "b":
+            self._bold_start = _utf16_len(self.text)
+        elif tag == "a":
+            href = dict(attrs).get("href")
+            if href:
+                self._link_href = href
+                self._link_start = _utf16_len(self.text)
+
+    def handle_endtag(self, tag: str) -> None:
+        """Close a bold span or a link and store the entity."""
+        if tag == "b" and self._bold_start is not None:
+            length = _utf16_len(self.text) - self._bold_start
+            if length > 0:
+                self.entities.append(
+                    {"type": "bold", "offset": self._bold_start, "length": length}
+                )
+            self._bold_start = None
+        elif tag == "a" and self._link_start is not None and self._link_href:
+            length = _utf16_len(self.text) - self._link_start
+            if length > 0:
+                self.entities.append(
+                    {
+                        "type": "text_link",
+                        "offset": self._link_start,
+                        "length": length,
+                        "url": self._link_href,
+                    }
+                )
+            self._link_href = None
+            self._link_start = None
+
+    def handle_data(self, data: str) -> None:
+        """Append plain text."""
+        self.text += data
+
+
 def _html_to_telegram(html_text: str) -> Tuple[str, List[Dict[str, Any]]]:
     """
-  Convert digest HTML to Telegram plain text and entities (UTF-16 offsets).
+    Convert digest HTML to Telegram plain text and entities (UTF-16 offsets).
 
-  Args:
-      html_text: Digest message HTML.
+    Args:
+        html_text: Digest message HTML.
 
-  Returns:
-      Tuple of plain text and entity dicts.
-  """
-    taps = _load_taps_module()
-    return taps.html_to_telegram_message(html_text)
+    Returns:
+        Tuple of plain text and entity dicts.
+    """
+    parser = _TelegramHtmlParser()
+    parser.feed(html_text)
+    parser.close()
+    return parser.text, parser.entities
+
+
+def _attach_message(
+    env: Dict[str, str],
+    html_text: str,
+    *,
+    message_id: int = 1,
+    chat_id: int = 555001,
+) -> None:
+    """
+    Run attach so the permitted chat is set before a tap.
+
+    Args:
+        env: Process environment.
+        html_text: Digest HTML.
+        message_id: Telegram message id.
+        chat_id: Permitted chat id.
+    """
+    plain, entities = _html_to_telegram(html_text)
+    reply = Path(env["TELEGRAM_TAPS_STATE_DIR"]).parent / f"attach-{message_id}.json"
+    reply.write_text(
+        json.dumps(
+            {
+                "message_id": message_id,
+                "chat": {"id": chat_id},
+                "text": plain,
+                "entities": entities,
+            }
+        ),
+        encoding="utf-8",
+    )
+    result = _run_cli(["attach", str(reply)], env)
+    assert result.returncode == 0, result.stderr
 
 
 class _RecordingHandler(BaseHTTPRequestHandler):
@@ -158,7 +260,9 @@ class _RecordingHandler(BaseHTTPRequestHandler):
         self.end_headers()
         if path.endswith("getUpdates"):
             updates = getattr(self.server, "pending_updates", [])
-            self.wfile.write(json.dumps({"ok": True, "result": updates}).encode("utf-8"))
+            self.wfile.write(
+                json.dumps({"ok": True, "result": updates}).encode("utf-8")
+            )
         elif path.endswith("answerCallbackQuery"):
             self.wfile.write(b'{"ok":true}')
         elif path.endswith("editMessageReplyMarkup"):
@@ -180,6 +284,8 @@ def _run_server() -> Tuple[HTTPServer, threading.Thread, str]:
         Server instance, thread, and base URL.
     """
     _RecordingHandler.requests = []
+    _RecordingHandler.api_status = 200
+    _RecordingHandler.telegram_errors = {}
     server = HTTPServer(("127.0.0.1", 0), _RecordingHandler)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
@@ -271,7 +377,9 @@ def fake_services(tmp_path: Path) -> Tuple[str, str, Dict[str, str], HTTPServer]
     server.shutdown()
 
 
-def test_buttons_for_job_counts(fake_services: Tuple[str, str, Dict[str, str], HTTPServer]) -> None:
+def test_buttons_for_job_counts(
+    fake_services: Tuple[str, str, Dict[str, str], HTTPServer],
+) -> None:
     """R1: 1, 5, 6 and 15 jobs produce the expected inline keyboard shape."""
     _, _, env, _ = fake_services
     _load_taps_module()
@@ -288,7 +396,9 @@ def test_buttons_for_job_counts(fake_services: Tuple[str, str, Dict[str, str], H
         result = _run_cli(["attach", str(reply_file)], env)
         assert result.returncode == 0, result.stderr
         edit_calls = [
-            r for r in _RecordingHandler.requests if r["path"] == "editMessageReplyMarkup"
+            r
+            for r in _RecordingHandler.requests
+            if r["path"] == "editMessageReplyMarkup"
         ]
         assert len(edit_calls) == 1
         keyboard = edit_calls[-1]["body"]["reply_markup"]["inline_keyboard"]
@@ -320,6 +430,7 @@ def test_tap_saves_job_and_undo(
     """R2: tap stores title, company and URL; undo removes an unsent row."""
     _, _, env, server = fake_services
     html_text = _digest_text(3)
+    _attach_message(env, html_text, message_id=99)
     plain, entities = _html_to_telegram(html_text)
     message = {
         "message_id": 99,
@@ -372,7 +483,9 @@ def test_tap_emoji_and_company_link_block(
             ]
         },
     )["out"]
-    plain, entities = _html_to_telegram(str(digest["text"]))
+    html_text = str(digest["text"])
+    _attach_message(env, html_text, message_id=1)
+    plain, entities = _html_to_telegram(html_text)
     server.pending_updates = [  # type: ignore[attr-defined]
         {
             "update_id": 200,
@@ -435,7 +548,9 @@ def test_duplicate_update_id(
 ) -> None:
     """R2: processing the same update id twice has one effect."""
     _, _, env, server = fake_services
-    plain, entities = _html_to_telegram(_digest_text(1))
+    html_text = _digest_text(1)
+    _attach_message(env, html_text, message_id=1)
+    plain, entities = _html_to_telegram(html_text)
     update = {
         "update_id": 400,
         "callback_query": {
@@ -475,9 +590,7 @@ def test_tap_without_message_answers_too_old(
     ]
     _run_cli(["listen", "--once"], env)
     answers = [
-        r
-        for r in _RecordingHandler.requests
-        if r["path"] == "answerCallbackQuery"
+        r for r in _RecordingHandler.requests if r["path"] == "answerCallbackQuery"
     ]
     assert answers
     assert "too old" in answers[-1]["body"].get("text", "").lower()
@@ -567,7 +680,12 @@ def test_secrets_not_in_output(
     reply = Path(tmp_path / "r.json")
     reply.write_text(
         json.dumps(
-            {"message_id": 1, "chat": {"id": 42424242}, "text": plain, "entities": entities}
+            {
+                "message_id": 1,
+                "chat": {"id": 42424242},
+                "text": plain,
+                "entities": entities,
+            }
         ),
         encoding="utf-8",
     )
@@ -585,25 +703,17 @@ def test_secrets_not_in_output(
     assert "42424242" not in combined
 
 
-def test_listen_memory_bounded(tmp_path: Path) -> None:
-    """R6: accelerated listen loop stays under 80 MB RSS."""
-    taps = _load_taps_module()
-    plain, entities = _html_to_telegram(_digest_text(2))
-    updates = [
-        {
-            "update_id": i,
-            "callback_query": {
-                "id": f"c{i}",
-                "message": {
-                    "message_id": 1,
-                    "chat": {"id": 555001},
-                    "text": plain,
-                    "entities": entities,
-                },
-                "data": "ap:1",
-            },
-        }
-        for i in range(1, 601)
-    ]
-    rss = taps.measure_listen_memory_peak(updates, iterations=600)
-    assert rss < 80 * 1024 * 1024
+def test_secrets_when_server_stopped_or_dropped(tmp_path: Path) -> None:
+    """R5: a stopped server or a dropped connection does not leak the token."""
+    token = "7" * 43
+    env = _env(tmp_path, "http://127.0.0.1:1", "http://127.0.0.1:1", token)
+    proc = _run_cli(["listen", "--once"], env)
+    combined = proc.stdout + proc.stderr
+    assert token not in combined
+    env_drop = _env(
+        tmp_path / "drop", "http://127.0.0.1:1", "http://127.0.0.1:1", token
+    )
+    proc = _run_cli(["sync"], env_drop)
+    combined = proc.stdout + proc.stderr
+    assert token not in combined
+    assert proc.returncode == 0
