@@ -29,18 +29,22 @@ from .jsearch_scraper import JSearchScraper
 from .linkedin_scraper import LINKEDIN_REFUSAL_WAIT_SEC, LinkedInScraper
 from .mycareersfuture_scraper import MyCareersFutureScraper, mcf_enabled
 
+# Sources that a run searches only when the user selects them. LinkedIn refuses
+# most searches and its rules do not allow automated access without permission.
+OPT_IN_SOURCES = frozenset({JobSource.LINKEDIN, JobSource.JOBSTREET})
+
 
 def default_search_sources() -> List[JobSource]:
     """
     Return the sources a pipeline run uses when the request lists none.
 
-    JobStreet is registered when enabled but is not part of the default run
-    set (decision D1). Careers@Gov follows ``careersatgov_enabled()``.
+    The sources in ``OPT_IN_SOURCES`` are registered but are not part of the
+    default run set. Careers@Gov follows ``careersatgov_enabled()``.
 
     Returns:
         Sources to search by default.
     """
-    return [source for source in available_sources() if source != JobSource.JOBSTREET]
+    return [source for source in available_sources() if source not in OPT_IN_SOURCES]
 
 
 def available_sources() -> List[JobSource]:

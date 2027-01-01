@@ -1,5 +1,44 @@
 # Job Raider Decision Log
 
+## 2027-01-01 - LinkedIn is not in the default job sources
+
+### Context
+
+LinkedIn refused searches of the morning run (HTTP 429) on four digest days in a row: 2026-12-29 to 2027-01-01. The number of requests in a run did not change: 6 searches, 15 seconds apart, and at most 15 job pages.
+
+| Day | Searches that worked | Job pages read |
+|---|---|---|
+| 2026-12-28 | 6 of 6 | 15 of 15 |
+| 2026-12-29 | 6 of 6, one after a retry | 9 of 15 |
+| 2026-12-30 | 1 of 6 | 5 of 15 |
+| 2026-12-31 | 0 of 6 | None |
+| 2027-01-01 | 1 of 6, after a retry | 1 of 15 |
+
+- One test search, 80 minutes after the run of 2027-01-01, was also refused. Both request methods (browser and plain HTTP) were refused. So the limit is probably on the internet connection, and not on the speed of one run. The cause at LinkedIn is not known.
+- The `robots.txt` file of LinkedIn says that automated access without permission is strictly prohibited.
+- In 11 digests, 10 of 119 jobs came from the LinkedIn searches. JSearch gave 11 jobs that link to LinkedIn.
+
+### Decision
+
+- LinkedIn is an opt-in source, as JobStreet is (`OPT_IN_SOURCES` in `src/scrapers/manager.py`). The user made this decision.
+- The LinkedIn scraper stays. A user can select LinkedIn for one run.
+- Do not add a method that avoids the refusals.
+
+### Consequences
+
+- The digest, a Discover run with no sources, and the job search do not send requests to LinkedIn.
+- Jobs that are only on LinkedIn can be missed. Job alerts on LinkedIn can fill this gap.
+
+### Flow
+
+```mermaid
+flowchart LR
+    Run[Run starts] --> Selected{Sources selected?}
+    Selected -->|No| Default[JSearch, MyCareersFuture, Careers@Gov, company sites]
+    Selected -->|Yes| Chosen[Only the selected sources]
+    Chosen --> OptIn[LinkedIn or JobStreet if selected]
+```
+
 ## 2026-11-05 - Cover-letter writer back to qwen2.5:7b; unfilled placeholders are a hard failure
 
 ### Context

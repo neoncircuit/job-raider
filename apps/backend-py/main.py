@@ -366,7 +366,7 @@ def interactive_mode() -> int:
 
         source_names = ",".join(source.value for source in available_sources())
         sources_input = input(
-            f"Enter sources to search ({source_names} or blank for all): "
+            f"Enter sources to search ({source_names} or blank for the default set): "
         ).strip()
         sources = (
             [s.strip().lower() for s in sources_input.split(",") if s.strip()]
@@ -684,7 +684,7 @@ term that contains spaces.
         type=str,
         nargs="+",
         choices=[source.value for source in available_sources()],
-        help="Job sources to search (default: all available sources)",
+        help="Job sources to search (default: all except linkedin and jobstreet)",
     )
     pipeline_parser.add_argument(
         "--target-keywords",

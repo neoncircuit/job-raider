@@ -16,6 +16,7 @@ board work. We do not invent earlier `v0.0.x` tags for that history.
 
 ## [Unreleased]
 
+- LinkedIn is no longer in the default sources of a Discover run, the morning digest, and the job search. LinkedIn refused most searches, and its rules do not allow automated access without permission. JSearch still finds jobs that are posted on LinkedIn. LinkedIn stays in the source list on the Jobs and Pipeline pages, but it is not selected.
 - A Discover run leaves out jobs that are already closed, so the Telegram digest and the Jobs page do not show them as new. A job stays open until the end of its closing date. An ad that says "less than 2 years" now gives "Asks for 0-2 years", and years after "preferably" are not a requirement.
 - A job in the Telegram digest shows "Apply on company site" or "Careers page" when the app finds and verifies the page of the employer. A job from a recruitment agency has no such link, because the site of the agency is not the site of the employer. If the search fails, the digest does not change. "Find company site" now reads company names with accents correctly.
 - The Telegram digest adds up to 5 jobs that invite fresh graduates, on top of the usual 10. AI jobs come first in both lists. A fresh graduate run also searches the entry-level jobs on MyCareersFuture. A title such as "AI Engineer Graduate" or "No Exp required" now counts as "Graduates welcome".

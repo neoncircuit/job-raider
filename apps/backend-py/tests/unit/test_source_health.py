@@ -20,7 +20,11 @@ from src.models.job_listing import JobListingCollection, JobSource
 from src.pipeline.source_health import build_source_health, sanitize_first_error
 from src.pipeline.stages import StageResult
 from src.scrapers.base import SearchParams
-from src.scrapers.manager import ScraperManager, default_search_sources
+from src.scrapers.manager import (
+    ScraperManager,
+    available_sources,
+    default_search_sources,
+)
 
 
 class TestSourceHealthAggregation:
@@ -248,16 +252,17 @@ def test_mcf_and_jsearch_run_side_by_side(
     assert tracker.max_active == 2
 
 
-def test_default_search_sources_excludes_jobstreet(
+def test_default_search_sources_excludes_linkedin_and_jobstreet(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """D1: JobStreet is registered but not in the default run set."""
+    """LinkedIn and JobStreet are registered but not in the default run set."""
     monkeypatch.setenv("JOBSTREET_ENABLED", "true")
     monkeypatch.setenv("CAREERSATGOV_ENABLED", "true")
     defaults = {source.value for source in default_search_sources()}
     assert "jobstreet" not in defaults
-    assert "linkedin" in defaults
-    assert "careersatgov" in defaults
+    assert "linkedin" not in defaults
+    assert {"jsearch", "careersatgov"} <= defaults
+    assert JobSource.LINKEDIN in available_sources()
 
 
 class CallLogFake:
@@ -354,11 +359,13 @@ def test_pipeline_status_includes_source_health(api_client: TestClient) -> None:
     assert row["first_error"]
 
 
-def test_get_sources_marks_jobstreet_not_default(api_client: TestClient) -> None:
-    """JobStreet is listed but default is false when enabled."""
+def test_get_sources_marks_linkedin_and_jobstreet_not_default(
+    api_client: TestClient,
+) -> None:
+    """LinkedIn and JobStreet are listed, but the website does not select them."""
     with patch.dict("os.environ", {"JOBSTREET_ENABLED": "true"}, clear=False):
         data = api_client.get("/api/jobs/sources").json()
     options = {row["id"]: row["default"] for row in data["sources"]}
     assert "jobstreet" in options
     assert options["jobstreet"] is False
-    assert options.get("linkedin") is True
+    assert options.get("linkedin") is False

@@ -753,7 +753,7 @@ flowchart TD
 
 **Pipeline page.** Open **Live Monitor** for the active or last run. The **Sources** table lists each source with searches, failed, skipped, listings, and the first error (short text, no secrets).
 
-**Telegram digest.** When any source has a failed or skipped search, the digest adds one line after the date header, for example: `Sources with errors: LinkedIn (7 of 7), JSearch (1 of 7)`. The line is also sent on a day with no new jobs.
+**Telegram digest.** When any source has a failed or skipped search, the digest adds one line after the date header, for example: `Sources with errors: MyCareersFuture (2 of 6), JSearch (1 of 6)`. The line is also sent on a day with no new jobs.
 
 **Early stop.** MyCareersFuture, JSearch, and LinkedIn run their searches one at a time, side by side. JSearch stops for the run after its first HTTP 403 or 429. LinkedIn searches have 15 seconds between them. When LinkedIn refuses a search (HTTP 429 or 999, or a sign-in page), the app waits 60 seconds and tries that search once more. LinkedIn stops for the run if it refuses the search again, or at the next refusal after 3 waits. MyCareersFuture stops after 2 failed searches in a row, because each failed search can take about 100 seconds of time-outs and retries. The other searches of that source show as skipped. This keeps a run well inside the 15-minute limit of the morning webhook call.
 
@@ -775,7 +775,7 @@ make sources-check
 
 The command runs one small search per registered source and prints one line each (OK or a short error). The JSearch line uses one call on your RapidAPI plan.
 
-**Default sources.** A run with no sources selected uses the default set: LinkedIn, JSearch, MyCareersFuture, Careers@Gov, and company sites. JobStreet is listed on the Jobs and Pipeline pages but is not selected by default. Set `CAREERSATGOV_ENABLED=false` in `apps/backend-py/.env` to turn off the delayed Careers@Gov feed.
+**Default sources.** A run with no sources selected uses the default set: JSearch, MyCareersFuture, Careers@Gov, and company sites. LinkedIn and JobStreet are listed on the Jobs and Pipeline pages but are not selected by default. LinkedIn refuses most searches, and its rules do not allow automated access without permission. JSearch also finds jobs that are posted on LinkedIn. Set `CAREERSATGOV_ENABLED=false` in `apps/backend-py/.env` to turn off the delayed Careers@Gov feed.
 
 **LinkedIn on WSL.** If Chromium does not start and the error mentions `libasound`, install Playwright system packages through the backend virtual environment:
 
