@@ -12,6 +12,7 @@ import importlib.util
 import json
 import os
 import subprocess
+import sys
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass
 from pathlib import Path
@@ -370,6 +371,53 @@ exec "$REAL_SLEEP" "$@"
     )
 
 
+_TAPS_ENV_KEYS = (
+    "HOME",
+    "XDG_CONFIG_HOME",
+    "TELEGRAM_BOT_TOKEN_FILE",
+    "TELEGRAM_TAPS_STATE_DIR",
+    "JOB_RAIDER_TAPS_RUNNER",
+)
+
+
+def _wake_env(
+    tmp_path: Path,
+    fake: _FakeWakeBin,
+    *,
+    extra: dict[str, str] | None = None,
+) -> dict[str, str]:
+    """
+    Build a morning-script environment that cannot touch the user service.
+
+    Args:
+        tmp_path: Temporary folder for HOME and state.
+        fake: Stand-in binaries, including the taps runner.
+        extra: Extra variables to set after isolation.
+
+    Returns:
+        Environment mapping for morning.sh.
+    """
+    env = os.environ.copy()
+    for key in _TAPS_ENV_KEYS:
+        env.pop(key, None)
+    home = tmp_path / "home"
+    config = home / ".config"
+    token = config / "job-raider" / "telegram-bot-token"
+    state = tmp_path / "taps-state"
+    home.mkdir(parents=True, exist_ok=True)
+    config.mkdir(parents=True, exist_ok=True)
+    state.mkdir(parents=True, exist_ok=True)
+    env["HOME"] = str(home)
+    env["XDG_CONFIG_HOME"] = str(config)
+    env["TELEGRAM_BOT_TOKEN_FILE"] = str(token)
+    env["TELEGRAM_TAPS_STATE_DIR"] = str(state)
+    env["JOB_RAIDER_TAPS_RUNNER"] = str(fake.taps_runner)
+    env["PATH"] = f"{fake.bin_dir}:/usr/bin:/bin"
+    if extra:
+        env.update(extra)
+    return env
+
+
 def _run_morning(
     tmp_path: Path,
     *,
@@ -404,17 +452,19 @@ def _run_morning(
         state_dir.mkdir(parents=True, exist_ok=True)
         marker_name = day
         (state_dir / f"sent-{marker_name}").touch()
-    env = os.environ.copy()
-    env["PATH"] = f"{fake.bin_dir}:/usr/bin:/bin"
-    env["DIGEST_STATE_DIR"] = str(state_dir)
-    env["DIGEST_LOG_DIR"] = str(log_dir)
-    env["DIGEST_KEY_FILE"] = str(key_file)
-    env["DIGEST_NOW_EPOCH"] = str(epoch)
-    env["DIGEST_NOW_EPOCH_FILE"] = str(epoch_file)
-    env.setdefault("FAKE_HEALTH_BACKEND", "200")
-    env.setdefault("FAKE_N8N_STATE", "active")
-    env["JOB_RAIDER_TAPS_RUNNER"] = str(fake.taps_runner)
-    env["XDG_CONFIG_HOME"] = str(tmp_path / "xdg")
+    env = _wake_env(
+        tmp_path,
+        fake,
+        extra={
+            "DIGEST_STATE_DIR": str(state_dir),
+            "DIGEST_LOG_DIR": str(log_dir),
+            "DIGEST_KEY_FILE": str(key_file),
+            "DIGEST_NOW_EPOCH": str(epoch),
+            "DIGEST_NOW_EPOCH_FILE": str(epoch_file),
+            "FAKE_HEALTH_BACKEND": "200",
+            "FAKE_N8N_STATE": "active",
+        },
+    )
     if env_extra:
         env.update(env_extra)
     result = subprocess.run(
@@ -472,20 +522,24 @@ def test_morning_decision_table_rows(tmp_path: Path) -> None:
     m5 = tmp_path / "m5"
     fake = _install_fake_wake_bin(m5)
     fake.sleep_release.touch()
-    env = os.environ.copy()
-    env["PATH"] = f"{fake.bin_dir}:/usr/bin:/bin"
-    env["DIGEST_STATE_DIR"] = str(m5 / "state")
-    env["DIGEST_LOG_DIR"] = str(m5 / "logs")
-    env["DIGEST_KEY_FILE"] = str(m5 / "digest-webhook-key")
     (m5 / "digest-webhook-key").write_text(_TEST_KEY, encoding="utf-8")
     epoch = _local_epoch(_MONDAY, "09:50")
     epoch_file = m5 / "now.epoch"
     epoch_file.write_text(str(epoch), encoding="utf-8")
-    env["DIGEST_NOW_EPOCH"] = str(epoch)
-    env["DIGEST_NOW_EPOCH_FILE"] = str(epoch_file)
-    env["DIGEST_WAKE_TO_EPOCH"] = str(_local_epoch(_MONDAY, "10:00"))
-    env["FAKE_HEALTH_BACKEND"] = "200"
-    env["FAKE_N8N_STATE"] = "active"
+    env = _wake_env(
+        m5,
+        fake,
+        extra={
+            "DIGEST_STATE_DIR": str(m5 / "state"),
+            "DIGEST_LOG_DIR": str(m5 / "logs"),
+            "DIGEST_KEY_FILE": str(m5 / "digest-webhook-key"),
+            "DIGEST_NOW_EPOCH": str(epoch),
+            "DIGEST_NOW_EPOCH_FILE": str(epoch_file),
+            "DIGEST_WAKE_TO_EPOCH": str(_local_epoch(_MONDAY, "10:00")),
+            "FAKE_HEALTH_BACKEND": "200",
+            "FAKE_N8N_STATE": "active",
+        },
+    )
     result = subprocess.run(
         ["bash", str(MORNING_PATH)],
         cwd=REPO_ROOT,
@@ -509,17 +563,21 @@ def test_morning_decision_table_rows(tmp_path: Path) -> None:
     epoch = _local_epoch(_MONDAY, "09:50")
     epoch_file.write_text(str(epoch), encoding="utf-8")
     key_file.write_text(_TEST_KEY, encoding="utf-8")
-    env = os.environ.copy()
-    env["PATH"] = f"{fake.bin_dir}:/usr/bin:/bin"
-    env["DIGEST_STATE_DIR"] = str(state_dir)
-    env["DIGEST_LOG_DIR"] = str(log_dir)
-    env["DIGEST_KEY_FILE"] = str(key_file)
-    env["DIGEST_NOW_EPOCH"] = str(epoch)
-    env["DIGEST_NOW_EPOCH_FILE"] = str(epoch_file)
-    env["DIGEST_AT"] = "09:51"
-    env["DIGEST_WAKE_TO_EPOCH"] = str(_local_epoch(_MONDAY, "09:51"))
-    env["FAKE_HEALTH_BACKEND"] = "200"
-    env["FAKE_N8N_STATE"] = "active"
+    env = _wake_env(
+        m6,
+        fake,
+        extra={
+            "DIGEST_STATE_DIR": str(state_dir),
+            "DIGEST_LOG_DIR": str(log_dir),
+            "DIGEST_KEY_FILE": str(key_file),
+            "DIGEST_NOW_EPOCH": str(epoch),
+            "DIGEST_NOW_EPOCH_FILE": str(epoch_file),
+            "DIGEST_AT": "09:51",
+            "DIGEST_WAKE_TO_EPOCH": str(_local_epoch(_MONDAY, "09:51")),
+            "FAKE_HEALTH_BACKEND": "200",
+            "FAKE_N8N_STATE": "active",
+        },
+    )
     proc = subprocess.Popen(
         ["bash", str(MORNING_PATH)],
         cwd=REPO_ROOT,
@@ -673,16 +731,20 @@ def test_morning_lock_allows_one_webhook_call(tmp_path: Path) -> None:
     epoch = _local_epoch(_MONDAY, "10:45")
     epoch_file.write_text(str(epoch), encoding="utf-8")
     key_file.write_text(_TEST_KEY, encoding="utf-8")
-    env = os.environ.copy()
-    env["PATH"] = f"{fake.bin_dir}:/usr/bin:/bin"
-    env["DIGEST_STATE_DIR"] = str(state_dir)
-    env["DIGEST_LOG_DIR"] = str(log_dir)
-    env["DIGEST_KEY_FILE"] = str(key_file)
-    env["DIGEST_NOW_EPOCH"] = str(epoch)
-    env["DIGEST_NOW_EPOCH_FILE"] = str(epoch_file)
-    env["FAKE_CURL_SLEEP_SEC"] = "2"
-    env["FAKE_HEALTH_BACKEND"] = "200"
-    env["FAKE_N8N_STATE"] = "active"
+    env = _wake_env(
+        tmp_path,
+        fake,
+        extra={
+            "DIGEST_STATE_DIR": str(state_dir),
+            "DIGEST_LOG_DIR": str(log_dir),
+            "DIGEST_KEY_FILE": str(key_file),
+            "DIGEST_NOW_EPOCH": str(epoch),
+            "DIGEST_NOW_EPOCH_FILE": str(epoch_file),
+            "FAKE_CURL_SLEEP_SEC": "2",
+            "FAKE_HEALTH_BACKEND": "200",
+            "FAKE_N8N_STATE": "active",
+        },
+    )
     first = subprocess.Popen(
         ["bash", str(MORNING_PATH)],
         cwd=REPO_ROOT,
@@ -969,3 +1031,97 @@ def test_morning_does_not_start_a_backend_that_is_still_starting(
     assert "systemd-run" not in fake.systemd_log.read_text(encoding="utf-8")
     assert "still starting" in log_path.read_text(encoding="utf-8")
     assert (tmp_path / "state" / f"sent-{_MONDAY}").is_file()
+
+
+def _default_state_snapshot() -> dict[str, float]:
+    """
+    Record names and mtimes in the default tap state folder.
+
+    Returns:
+        Mapping of file name to modification time. Empty when the folder is missing.
+    """
+    state_dir = WAKE_DIR / "state"
+    if not state_dir.is_dir():
+        return {}
+    snapshot: dict[str, float] = {}
+    for path in state_dir.iterdir():
+        if path.is_file():
+            snapshot[path.name] = path.stat().st_mtime
+    return snapshot
+
+
+def test_wake_tests_do_not_write_home_or_default_state(tmp_path: Path) -> None:
+    """Handoff 3 fault 2: wake tests must not write the user service or default state."""
+    if os.environ.get("WAKE_TASK_ISOLATION_CHILD") == "1":
+        return
+    home = tmp_path / "home"
+    token = home / ".config" / "job-raider" / "telegram-bot-token"
+    token.parent.mkdir(parents=True)
+    token.write_text("not-a-real-token", encoding="utf-8")
+    token.chmod(0o600)
+    before = _default_state_snapshot()
+    env = os.environ.copy()
+    env["HOME"] = str(home)
+    env.pop("XDG_CONFIG_HOME", None)
+    env.pop("TELEGRAM_BOT_TOKEN_FILE", None)
+    env.pop("TELEGRAM_TAPS_STATE_DIR", None)
+    env.pop("JOB_RAIDER_TAPS_RUNNER", None)
+    env["WAKE_TASK_ISOLATION_CHILD"] = "1"
+    env["JOB_RAIDER_API_BASE"] = "http://127.0.0.1:1"
+    env["TELEGRAM_API_BASE"] = "http://127.0.0.1:1/bot"
+    basetemp = tmp_path / "pytest-tmp"
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "pytest",
+            "tests/unit/test_wake_task.py",
+            "-q",
+            f"--basetemp={basetemp}",
+            "-k",
+            "not test_wake_tests_do_not_write_home_or_default_state",
+        ],
+        cwd=str(Path(__file__).resolve().parents[2]),
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=180,
+        check=False,
+    )
+    service = home / ".config" / "systemd" / "user" / "job-raider-taps.service"
+    home_state = list(home.rglob("taps.json"))
+    after = _default_state_snapshot()
+    assert not service.exists(), "wake tests wrote a service file in HOME"
+    assert home_state == [], "wake tests wrote taps.json under HOME"
+    assert after == before, "wake tests changed the default tap state folder"
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
+def test_taps_token_refuses_invalid_characters(tmp_path: Path) -> None:
+    """Small correction 3: taps.sh token keeps the old file when the token is refused."""
+    token_path = tmp_path / "telegram-bot-token"
+    token_path.write_text("old-token-value", encoding="utf-8")
+    token_path.chmod(0o600)
+    env = os.environ.copy()
+    env["TELEGRAM_BOT_TOKEN_FILE"] = str(token_path)
+    env["HOME"] = str(tmp_path / "home")
+    env["XDG_CONFIG_HOME"] = str(tmp_path / "xdg")
+    result = subprocess.run(
+        [
+            "script",
+            "-q",
+            "-e",
+            "-c",
+            f"bash {WAKE_DIR / 'taps.sh'} token",
+            "/dev/null",
+        ],
+        cwd=REPO_ROOT,
+        env=env,
+        input="bad token!\n",
+        capture_output=True,
+        text=True,
+        timeout=10,
+        check=False,
+    )
+    assert result.returncode != 0
+    assert token_path.read_text(encoding="utf-8") == "old-token-value"

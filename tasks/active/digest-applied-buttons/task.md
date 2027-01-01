@@ -94,4 +94,4 @@ The limits are set before the measurement. If a rule fails, report the numbers a
 - [x] `docs/usage.md` (with a mermaid diagram) and `CHANGELOG.md` describe the change.
 
 ## Status
-`ready` (brief of 2026-12-15, new design of 2027-01-01; not started)
+`in review` (handoff 3 of 2027-01-02; R7 and L1 stay open)

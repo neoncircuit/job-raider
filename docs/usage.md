@@ -833,6 +833,20 @@ Stop the listener:
 make taps-down
 ```
 
+`make taps-down` stops the listener until the next morning run, because `morning.sh` starts it again. To stop it until you start it yourself, delete the token file, then stop the listener.
+
+Delete the token file:
+
+```bash
+rm "${XDG_CONFIG_HOME:-$HOME/.config}/job-raider/telegram-bot-token"
+```
+
+Stop the listener:
+
+```bash
+make taps-down
+```
+
 The listener uses long polling. Keep it running while you read digests on your phone. After a tap, the button becomes **Undo**. After the next morning sync, the button becomes **Sent**. Telegram keeps a tap for 24 hours. If the laptop is off for longer, the tap is lost and the button stays **Applied**.
 
 ### Morning script behaviour

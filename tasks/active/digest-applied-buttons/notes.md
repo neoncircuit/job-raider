@@ -25,6 +25,7 @@
 
 ## Results
 - Handoff 2 (2027-01-01): before the fix, 12 of 15 new tests failed. After the wait test required an answer in 5 seconds, all 8 fault tests failed. After the fix, the 8 fault tests passed. The listener used 26708 kB after 10 minutes. black, ruff, the mypy gate (0 new) and pytest (3270 passed) passed. R7 and L1 stay open.
+- Handoff 3 (2027-01-02): before the fix, 6 new tests failed. Fault 1 made 3367 and 4294 `getUpdates` calls in 5 seconds. After the fix the counts were 2 and 4. The wake tests wrote a service file in a temporary HOME before the fix, and wrote none after it. black, ruff, the mypy gate (0 new) and pytest (3276 passed) passed. R7 and L1 stay open.
 
 ## Blockers / Questions
 - Not checked: if the bot has a webhook. `getUpdates` then gives error 409. The reviewer sees this in R7.

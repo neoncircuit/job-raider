@@ -48,7 +48,11 @@ class _FaultState:
         self.api_status = 200
         self.drop_next_get_updates = False
         self.fail_get_updates = False
+        self.bad_get_updates: Optional[bytes] = None
         self.immediate_empty = False
+        self.external_posts = 0
+        self.external_delay_after = 0
+        self.external_delay_sec = 0.0
         self.hold_get_updates = threading.Event()
         self.hold_get_updates.set()
         self.get_updates_waiting = threading.Event()
@@ -86,6 +90,14 @@ class _FaultHandler(BaseHTTPRequestHandler):
             self._handle_get_updates(body)
             return
         if method == "external" or self.path.endswith("/external"):
+            with self.state.lock:
+                self.state.external_posts += 1
+                post_number = self.state.external_posts
+            if (
+                self.state.external_delay_after
+                and post_number > self.state.external_delay_after
+            ):
+                time.sleep(self.state.external_delay_sec)
             self.send_response(self.state.api_status)
             self.send_header("Content-Type", "application/json")
             self.end_headers()
@@ -113,6 +125,12 @@ class _FaultHandler(BaseHTTPRequestHandler):
             self.send_header("Content-Type", "application/json")
             self.end_headers()
             self.wfile.write(b'{"ok":false}')
+            return
+        if self.state.bad_get_updates is not None:
+            self.send_response(200)
+            self.send_header("Content-Type", "text/plain")
+            self.end_headers()
+            self.wfile.write(self.state.bad_get_updates)
             return
         timeout = float(body.get("timeout") or 0)
         if self.state.immediate_empty:
@@ -700,3 +718,147 @@ def test_r6_listen_waits_longer_after_telegram_errors(
         assert second_gap > first_gap
     finally:
         _stop_listen(proc)
+
+
+def _get_updates_count(state: _FaultState) -> int:
+    """
+    Count getUpdates calls recorded by the stand-in.
+
+    Args:
+        state: Server state.
+
+    Returns:
+        Number of getUpdates requests.
+    """
+    return len([row for row in state.requests if row["path"] == "getUpdates"])
+
+
+def test_fault1_plain_message_does_not_loop(
+    fault_env: Tuple[Dict[str, str], _FaultState, ThreadingHTTPServer],
+) -> None:
+    """Handoff 3 fault 1: a plain message update is acknowledged once."""
+    env, state, _ = fault_env
+    with state.lock:
+        state.updates.append(
+            {
+                "update_id": 42,
+                "message": {"message_id": 1, "text": "hello", "chat": {"id": 1}},
+            }
+        )
+    proc = _start_listen(env)
+    try:
+        time.sleep(5)
+        calls = _get_updates_count(state)
+        last_id = int(_state_json(env).get("last_update_id") or 0)
+        assert calls <= 3, f"getUpdates calls {calls}"
+        assert last_id == 42
+    finally:
+        _stop_listen(proc)
+
+
+def test_fault1_bad_get_updates_reply_uses_error_wait(
+    fault_env: Tuple[Dict[str, str], _FaultState, ThreadingHTTPServer],
+) -> None:
+    """Handoff 3 fault 1: a 200 reply that is not a result list uses the error wait."""
+    env, state, _ = fault_env
+    state.bad_get_updates = b"not-json"
+    proc = _start_listen(env)
+    try:
+        time.sleep(5)
+        calls = _get_updates_count(state)
+        assert calls <= 5, f"getUpdates calls {calls}"
+    finally:
+        _stop_listen(proc)
+
+
+def test_sync_marks_each_job_after_its_post(
+    fault_env: Tuple[Dict[str, str], _FaultState, ThreadingHTTPServer],
+) -> None:
+    """Small correction 1: a job is marked sent directly after its POST."""
+    env, state, _ = fault_env
+    state.external_delay_after = 1
+    state.external_delay_sec = 8
+    state_file = Path(env["TELEGRAM_TAPS_STATE_DIR"]) / "taps.json"
+    state_file.write_text(
+        json.dumps(
+            {
+                "permitted_chat_id": CHAT_ID,
+                "last_update_id": 0,
+                "entries": [
+                    {
+                        "entry_id": "e1",
+                        "message_id": 10,
+                        "job_number": 1,
+                        "job_title": "Engineer",
+                        "company": "Acme",
+                        "source_url": "https://example.test/job/1",
+                        "application_date": "2026-12-16",
+                        "sent": False,
+                    },
+                    {
+                        "entry_id": "e2",
+                        "message_id": 10,
+                        "job_number": 2,
+                        "job_title": "Analyst",
+                        "company": "Acme",
+                        "source_url": "https://example.test/job/2",
+                        "application_date": "2026-12-16",
+                        "sent": False,
+                    },
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+    proc = subprocess.Popen(
+        [sys.executable, str(TAPS_SCRIPT), "sync"],
+        cwd=str(Path(__file__).resolve().parents[4]),
+        env=env,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        text=True,
+    )
+    try:
+        assert _wait_until(lambda: state.external_posts >= 1, timeout=25)
+        proc.terminate()
+        try:
+            proc.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.wait(timeout=5)
+        entries = _state_json(env).get("entries") or []
+        sent = [row for row in entries if row.get("entry_id") == "e1"]
+        assert sent and sent[0].get("sent") is True
+    finally:
+        if proc.poll() is None:
+            proc.kill()
+            proc.wait(timeout=5)
+
+
+def test_sync_with_nothing_to_send_skips_catalog(
+    fault_env: Tuple[Dict[str, str], _FaultState, ThreadingHTTPServer],
+    tmp_path: Path,
+) -> None:
+    """Small correction 2: sync with no pending jobs does not read the catalog."""
+    env, _, _ = fault_env
+    listings = tmp_path / "big-listings"
+    listings.mkdir()
+    catalog = {
+        "listings": {
+            f"job-{index}": {
+                "job_id": f"job-{index}",
+                "title": f"Role {index}",
+                "company": "Acme",
+                "source": "mycareersfuture",
+                "source_url": f"https://www.mycareersfuture.gov.sg/job/{index}",
+            }
+            for index in range(4000)
+        }
+    }
+    (listings / "catalog.json").write_text(json.dumps(catalog), encoding="utf-8")
+    env["JOB_RAIDER_LISTINGS_DIR"] = str(listings)
+    started = time.time()
+    result = _run_cli(["sync"], env, timeout=30)
+    elapsed = time.time() - started
+    assert result.returncode == 0
+    assert elapsed < 2.0, f"empty sync took {elapsed:.1f}s"

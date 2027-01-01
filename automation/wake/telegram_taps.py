@@ -812,7 +812,8 @@ def _poll_updates(
     body = client.post("getUpdates", payload)
     result = body.get("result")
     if not isinstance(result, list):
-        return []
+        logger.warning("POST getUpdates failed")
+        raise OSError("telegram getUpdates reply is not valid")
     return [dict(item) for item in result if isinstance(item, dict)]
 
 
@@ -849,8 +850,24 @@ def cmd_listen(*, once: bool = False) -> int:
             query = update.get("callback_query")
             if isinstance(query, dict):
                 _handle_callback(client, query, update_id)
+            else:
+                _save_update_id(update_id)
         if once:
             return 0
+
+
+def _save_update_id(update_id: int) -> None:
+    """
+    Save the id of an update that the program does not use.
+
+    Args:
+        update_id: Telegram update id.
+    """
+    with _state_lock():
+        state = _load_state_unlocked()
+        if update_id > int(state.get("last_update_id", 0)):
+            state["last_update_id"] = update_id
+            _save_state_unlocked(state)
 
 
 def _catalog_ids_by_url() -> Dict[str, str]:
@@ -937,10 +954,13 @@ def cmd_sync() -> int:
         entries[:] = _prune_entries(entries)
         pending = [dict(entry) for entry in entries if not entry.get("sent")]
         _save_state_unlocked(state)
+    if not pending:
+        return 0
     catalog = _catalog_ids_by_url()
     root = _api_root()
     url = f"{root}/api/applications/external"
-    sent_keys: List[Tuple[int, int, str]] = []
+    sent_message_ids: List[int] = []
+    snapshot: Dict[str, Any] = {}
     for entry in pending:
         source_url = str(entry.get("source_url") or "")
         normalised = source_url.rstrip("/")
@@ -970,38 +990,46 @@ def cmd_sync() -> int:
             continue
         logger.info("POST external HTTP %s", status)
         if 200 <= status < 300:
-            sent_keys.append(
-                (
-                    int(entry.get("message_id") or 0),
-                    int(entry.get("job_number") or 0),
-                    str(entry.get("entry_id") or ""),
-                )
-            )
-    if sent_keys:
-        with _state_lock():
-            state = _load_state_unlocked()
-            now = datetime.now(timezone.utc).isoformat()
-            for entry in state.get("entries", []):
-                key = (
-                    int(entry.get("message_id") or 0),
-                    int(entry.get("job_number") or 0),
-                    str(entry.get("entry_id") or ""),
-                )
-                if key in sent_keys:
-                    entry["sent"] = True
-                    entry["sent_at"] = now
-            _save_state_unlocked(state)
-            snapshot = dict(state)
-        message_ids = sorted({mid for mid, _number, _entry_id in sent_keys})
-    else:
-        message_ids = []
-        snapshot = {}
+            snapshot = _mark_entry_sent(entry)
+            sent_message_ids.append(int(entry.get("message_id") or 0))
+    message_ids = sorted({mid for mid in sent_message_ids if mid})
     if message_ids:
         token = _read_token()
         if token is not None:
             client = TelegramClient(token)
             _refresh_saved_messages(client, snapshot, message_ids)
     return 0
+
+
+def _mark_entry_sent(entry: Dict[str, Any]) -> Dict[str, Any]:
+    """
+    Mark one entry as sent directly after its POST.
+
+    Args:
+        entry: The entry that the backend accepted.
+
+    Returns:
+        The state after the write.
+    """
+    key = (
+        int(entry.get("message_id") or 0),
+        int(entry.get("job_number") or 0),
+        str(entry.get("entry_id") or ""),
+    )
+    with _state_lock():
+        state = _load_state_unlocked()
+        now = datetime.now(timezone.utc).isoformat()
+        for row in state.get("entries", []):
+            row_key = (
+                int(row.get("message_id") or 0),
+                int(row.get("job_number") or 0),
+                str(row.get("entry_id") or ""),
+            )
+            if row_key == key:
+                row["sent"] = True
+                row["sent_at"] = now
+        _save_state_unlocked(state)
+        return dict(state)
 
 
 def _refresh_saved_messages(

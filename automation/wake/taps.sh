@@ -39,6 +39,10 @@ cmd_token() {
     echo "The token is empty. The old file is unchanged." >&2
     exit 1
   fi
+  if [[ ! "${token}" =~ ^[A-Za-z0-9:_-]+$ ]]; then
+    echo "The token has a character that is not allowed. The old file is unchanged." >&2
+    exit 1
+  fi
   printf '%s' "${token}" >"${path}"
   chmod 600 "${path}"
   echo "Token saved."
