@@ -87,4 +87,4 @@ The limits are set before the measurement. If a rule fails, report the numbers a
 4. The live check at the next morning run.
 
 ## Status
-`in-progress` (Parts A and B are built and R1 to R4 passed on 2026-12-30; Part C is built and published; L1 failed on 2026-12-31 because of an agency link; the agency rule is built, and L1 passed on 2027-01-01)
+`done` (Parts A and B are built and R1 to R4 passed on 2026-12-30; Part C is built and published; L1 failed on 2026-12-31 because of an agency link; the agency rule is built, and L1 passed on 2027-01-01)

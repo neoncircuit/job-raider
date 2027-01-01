@@ -4,7 +4,6 @@
 - [ ] Laptop as the workstation until the desktop upgrades; start each laptop session from `tasks/active/laptop-workstation/task.md`.
 - [ ] Refresh the public demo so it shows the current app, then publish it; the user wants to send the link to a contact (`tasks/active/demo-refresh/`; published 2026-12-04, waits on the user's check on another device).
 - [ ] "Applied" buttons in the Telegram digest: one tap marks a job as applied; an n8n workflow reads the taps with `getUpdates` every 5 minutes, confirms in Telegram, and at the next digest run records the job in Job Raider as applied elsewhere, so it does not come again (the Alphaeus role, applied on MyCareersFuture on 2026-12-14, came again on 2026-12-15) (`tasks/active/digest-applied-buttons/`; brief ready 2026-12-15; can start; digest-catch-up and company-names are done).
-- [ ] Company site links in the morning digest: a job shows a link to its page on the employer's own site when the app finds and verifies one (`tasks/active/digest-company-links/`; built and published 2026-12-30; waits for the live check at the next morning run).
 
 ## Next Up
 - [ ] Score quality check against the user's own ratings (outside review of the 2026-12-15 digest): a .NET Full Stack role scored 70 with no .NET in the CV; four Hudson River Trading roles all scored 58, also a "2027 Grads" role and a distributed compute role; a 98-day listing reposted twice scored 63. Plan: the user rates 10 to 15 recent listings, the scorer runs on the same listings, then compare (rank correlation) before any rule or prompt change. The ratings stay out of the repository unless the user agrees.
@@ -14,6 +13,7 @@
 - [ ] CV writer for smaller GPUs: `qwen2.5:3b` passed the CV checks with half the GPU memory and time (`tasks/archive/lighter-writer/`). The user decides on a default change; measure the model changes per CV first.
 
 ## Done
+- [x] Company site links in the morning digest: a job shows a link to its page on the site of the employer when the app finds and verifies one, and not to a recruitment agency; live run of 2027-01-01: 2 links for 14 jobs, both the exact job page (`tasks/archive/digest-company-links/`; done 2027-01-01)
 - [x] Morning digest: n8n sends the best new jobs to Telegram; a Windows task starts the run at 09:50, and a catch-up run covers a late start (`tasks/archive/n8n-digest/`, `tasks/archive/digest-wake/`, `tasks/archive/digest-catch-up/`; done 2026-12-28)
 - [x] Digest repeats: a job with the same company and title is not sent again for 30 days, also with a new id (commit c0ba7f6; done 2026-12-28; not yet seen in a morning run)
 - [x] Scoring config file: `scoring_config.yaml` had no effect and is removed; the documentation names `src/scoring/matcher.py` (done 2026-12-28)

@@ -3951,3 +3951,15 @@ flowchart LR
 - Expose scrape `searches` as `source_health` on run status, with sanitized `first_error` text.
 - Show the same data on the Pipeline **Live Monitor** tab and in the digest **Sources with errors** line.
 - Add `make sources-check` for a single-search probe before a long run.
+
+## A link that opens the correct page can still miss its purpose (2027-01-01)
+
+**Lesson:** The first version of the company links in the digest sent the user to the site of a recruitment agency. The measurement before the release counted an agency page as correct, because its text was the same as the text of the ad. The user wanted a direct link to the employer.
+
+**Why:**
+- The pass rule asked "Is this the same job?". It did not ask "Can the user apply directly to the employer here?".
+- On job boards, the company in the ad is frequently an agency and not the employer.
+
+**How to apply:**
+- Before a measurement, write the purpose of the user in the pass rule, and not only the technical match.
+- For a link to an employer, examine first if the advertiser is an agency (industry code, licence number, or name). If it is, give no link.
