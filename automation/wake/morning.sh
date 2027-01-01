@@ -205,20 +205,48 @@ wait_until_digest_time() {
   log_line "wait finished at ${DIGEST_AT}"
 }
 
+taps_runner() {
+  printf '%s' "${JOB_RAIDER_TAPS_RUNNER:-${BACKEND_DIR}/.venv/bin/python}"
+}
+
+run_taps_sync() {
+  local runner
+  runner="$(taps_runner)"
+  if [[ ! -x "${runner}" ]]; then
+    return 0
+  fi
+  log_line "step: telegram taps sync"
+  timeout 60 "${runner}" "${SCRIPT_DIR}/telegram_taps.py" sync \
+    || log_line "telegram taps sync error"
+}
+
+run_taps_attach() {
+  local reply_file="$1"
+  local runner
+  runner="$(taps_runner)"
+  if [[ ! -x "${runner}" || ! -f "${reply_file}" ]]; then
+    return 0
+  fi
+  log_line "step: telegram taps attach"
+  timeout 60 "${runner}" "${SCRIPT_DIR}/telegram_taps.py" attach "${reply_file}" \
+    || log_line "telegram taps attach error"
+}
+
 call_digest_webhook() {
-  local header_file code
+  local header_file code response_file
   if [[ ! -f "${KEY_FILE}" ]]; then
     log_line "digest key file is missing"
     return 0
   fi
   header_file="$(mktemp)"
-  chmod 600 "${header_file}"
+  response_file="$(mktemp)"
+  chmod 600 "${header_file}" "${response_file}"
   printf 'header = "%s: %s"\n' "${DIGEST_KEY_HEADER}" "$(tr -d '\n\r' <"${KEY_FILE}")" >"${header_file}"
   log_line "step: call digest webhook"
   local try=1
   while true; do
     code="$(
-      curl -sS -o /dev/null -w '%{http_code}' \
+      curl -sS -o "${response_file}" -w '%{http_code}' \
         --config "${header_file}" \
         --max-time "${WEBHOOK_TIMEOUT_SEC}" \
         -X POST "${WEBHOOK_URL}" || echo "000"
@@ -235,11 +263,15 @@ call_digest_webhook() {
   rm -f "${header_file}"
   if [[ ! "${code}" =~ ^2[0-9][0-9]$ ]]; then
     log_line "webhook answered ${code}"
+    rm -f "${response_file}"
   elif [[ "${BACKEND_READY}" -eq 1 ]]; then
+    run_taps_attach "${response_file}" || log_line "telegram taps attach error"
+    rm -f "${response_file}"
     touch "$(marker_path)"
     log_line "webhook answered ${code}; marker written"
   else
     # n8n answers 200 also when it only sends the "not running" message.
+    rm -f "${response_file}"
     log_line "webhook answered ${code}, but the backend was not running; no marker"
   fi
 }
@@ -305,6 +337,9 @@ main() {
 
   step_backend || log_line "backend step error"
   step_n8n || log_line "n8n step error"
+  if [[ "${BACKEND_READY}" -eq 1 ]]; then
+    run_taps_sync || log_line "telegram taps sync step error"
+  fi
   call_digest_webhook || log_line "webhook step error"
   step_stop_backend || log_line "stop backend step error"
   log_line "digest script finished"

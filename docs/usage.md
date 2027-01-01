@@ -786,6 +786,61 @@ cd apps/backend-py && .venv/bin/python -m playwright install chromium
 
 **JSearch limits.** If the first JSearch call returns HTTP 403 or 429, the run stops further JSearch searches for that run. Check your RapidAPI subscription and quota in the RapidAPI dashboard.
 
+## Mark a digest job as applied
+
+The morning digest can show **Applied** buttons in Telegram. One tap records that you applied on the company site. Before the next digest run, Job Raider receives that application as **applied elsewhere**.
+
+```mermaid
+sequenceDiagram
+    participant M as morning.sh
+    participant B as Job Raider API
+    participant N as n8n digest
+    participant T as Telegram
+    participant L as Tap listener
+    M->>B: sync unsent taps
+    M->>N: digest webhook
+    N->>T: send digest text
+    M->>T: edit message to add buttons
+    L->>T: getUpdates (callback only)
+    L->>B: sync on the next morning
+```
+
+### Save the bot token
+
+Run this once. The terminal does not echo the token.
+
+```bash
+make taps-token
+```
+
+### Start the tap listener
+
+Run on the laptop only. The desktop skips the listener so two computers do not share one bot.
+
+```bash
+make taps-up
+```
+
+Check status:
+
+```bash
+make taps-status
+```
+
+Stop the listener:
+
+```bash
+make taps-down
+```
+
+The listener uses long polling with a short wait. Keep it running while you read digests on your phone.
+
+### Morning script behaviour
+
+`automation/wake/morning.sh` calls **sync** after the backend is healthy and **attach** after a successful digest webhook. Errors in either step are logged only. The digest still runs once per day.
+
+Do not call `setWebhook` on the bot. A webhook blocks `getUpdates`.
+
 ## Morning digest with n8n
 
 n8n runs in WSL as a user service. The morning digest does not use an n8n timer. A script on Windows calls a secured webhook once per working day. The workflow then starts a discover run and sends the best new jobs to Telegram. You still read each job and apply yourself. The workflow cannot submit an application.

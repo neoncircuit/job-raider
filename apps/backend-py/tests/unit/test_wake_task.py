@@ -123,6 +123,8 @@ def test_wake_scripts_have_no_host_path_or_secret() -> None:
         TASK_SCRIPT_PATH,
         DIGEST_KEY_SCRIPT,
         WAKE_DIR / "device.sh",
+        WAKE_DIR / "taps.sh",
+        WAKE_DIR / "telegram_taps.py",
     ):
         text = path.read_text(encoding="utf-8")
         assert find_secret_issues(text) == []
@@ -158,6 +160,8 @@ class _FakeWakeBin:
     systemd_log: Path
     sleep_gate: Path
     sleep_release: Path
+    taps_runner: Path
+    taps_log: Path
 
 
 def _install_fake_wake_bin(tmp_path: Path) -> _FakeWakeBin:
@@ -176,6 +180,24 @@ def _install_fake_wake_bin(tmp_path: Path) -> _FakeWakeBin:
     systemd_log = tmp_path / "systemd.log"
     sleep_gate = tmp_path / "sleep-started"
     sleep_release = tmp_path / "sleep-release"
+    taps_log = tmp_path / "taps.log"
+    taps_runner = bin_dir / "job-raider-taps-runner"
+    taps_runner.write_text(
+        f"""#!/usr/bin/env bash
+set -euo pipefail
+LOG="{taps_log}"
+echo "$*" >>"$LOG"
+if [[ "$3" == "sync" ]]; then
+  exit "${{FAKE_TAPS_SYNC_EXIT:-0}}"
+fi
+if [[ "$3" == "attach" ]]; then
+  exit "${{FAKE_TAPS_ATTACH_EXIT:-0}}"
+fi
+exit 0
+""",
+        encoding="utf-8",
+    )
+    taps_runner.chmod(0o755)
     (bin_dir / "curl").write_text(
         f"""#!/usr/bin/env bash
 set -euo pipefail
@@ -183,10 +205,14 @@ LOG="{curl_log}"
 echo "curl $*" >>"$LOG"
 url=""
 max_time=""
+o_file=""
 prev=""
 for arg in "$@"; do
   if [[ "$prev" == "--max-time" ]]; then
     max_time="$arg"
+  fi
+  if [[ "$prev" == "-o" ]]; then
+    o_file="$arg"
   fi
   prev="$arg"
   case "$arg" in
@@ -221,6 +247,9 @@ case "$url" in
     if [[ -n "${{FAKE_CURL_SLEEP_SEC:-}}" ]]; then
       # Use the real sleep: the fake sleep on PATH waits for the test.
       PATH=/usr/bin:/bin command sleep "${{FAKE_CURL_SLEEP_SEC}}"
+    fi
+    if [[ -n "$o_file" ]]; then
+      printf '%s' "${{FAKE_WEBHOOK_BODY:-{{\\"message_id\\":1,\\"chat\\":{{\\"id\\":1}},\\"text\\":\\"digest\\"}}}}" >"$o_file"
     fi
     nth_code "webhook/job-raider-digest" "${{FAKE_WEBHOOK_CODES:-${{FAKE_WEBHOOK_CODE:-200}}}}"
     exit 0
@@ -303,6 +332,8 @@ exec "$REAL_SLEEP" "$@"
         systemd_log=systemd_log,
         sleep_gate=sleep_gate,
         sleep_release=sleep_release,
+        taps_runner=taps_runner,
+        taps_log=taps_log,
     )
 
 
@@ -349,6 +380,7 @@ def _run_morning(
     env["DIGEST_NOW_EPOCH_FILE"] = str(epoch_file)
     env.setdefault("FAKE_HEALTH_BACKEND", "200")
     env.setdefault("FAKE_N8N_STATE", "active")
+    env["JOB_RAIDER_TAPS_RUNNER"] = str(fake.taps_runner)
     if env_extra:
         env.update(env_extra)
     result = subprocess.run(
@@ -510,6 +542,39 @@ def test_morning_decision_table_rows(tmp_path: Path) -> None:
     assert "this script did not start the backend" in log_path.read_text(
         encoding="utf-8"
     )
+
+
+def test_morning_runs_taps_sync_before_webhook(tmp_path: Path) -> None:
+    """R4: taps sync runs before the digest webhook when the backend is ready."""
+    result, log_path, fake = _run_morning(tmp_path, day=_MONDAY, clock="10:45")
+    assert result.returncode == 0
+    log_text = log_path.read_text(encoding="utf-8")
+    assert log_text.index("telegram taps sync") < log_text.index("call digest webhook")
+    taps_text = fake.taps_log.read_text(encoding="utf-8")
+    assert "sync" in taps_text
+
+
+def test_morning_attaches_buttons_after_webhook(tmp_path: Path) -> None:
+    """R4: taps attach runs after a successful webhook response."""
+    result, _, fake = _run_morning(tmp_path, day=_MONDAY, clock="10:45")
+    assert result.returncode == 0
+    taps_text = fake.taps_log.read_text(encoding="utf-8")
+    assert " attach " in taps_text or taps_text.rstrip().endswith("attach")
+
+
+def test_morning_taps_errors_still_one_digest(tmp_path: Path) -> None:
+    """R4: sync or attach errors still yield one webhook call and a marker."""
+    result, log_path, fake = _run_morning(
+        tmp_path,
+        day=_MONDAY,
+        clock="10:45",
+        env_extra={"FAKE_TAPS_SYNC_EXIT": "1", "FAKE_TAPS_ATTACH_EXIT": "1"},
+    )
+    assert result.returncode == 0
+    assert _webhook_calls(fake.curl_log) == 1
+    assert (tmp_path / "state" / f"sent-{_MONDAY}").is_file()
+    log_text = log_path.read_text(encoding="utf-8")
+    assert "telegram taps sync error" in log_text or "sync error" in log_text
 
 
 def test_morning_lock_allows_one_webhook_call(tmp_path: Path) -> None:

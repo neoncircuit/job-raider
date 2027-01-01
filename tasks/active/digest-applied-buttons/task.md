@@ -81,17 +81,17 @@ It runs with the Python of the backend `.venv`. It has three commands.
 ## Acceptance Criteria
 The limits are set before the measurement. If a rule fails, report the numbers and stop; do not tune after the run.
 
-- [ ] Tests first; record the number of failed tests before the change.
-- [ ] R1. Buttons: 1, 5, 6 and 15 jobs give the correct number of buttons and rows. No jobs, or the message "the backend is not running", gives no Telegram call.
-- [ ] R2. Taps: a tap saves the correct title, company and link, also with an emoji or `&` in a title before it, and with a company link in the block. A different chat changes nothing. Undo removes an entry that is not sent. The same update id two times has one effect. A tap without the message gives the "too old" answer.
-- [ ] R3. Sync: each entry that is not sent gives one POST with the fields of Part A. 2xx marks it as sent. 401, 422, 500 and a stopped backend leave it, and the exit code is 0.
-- [ ] R4. Morning script, in the style of `test_wake_task.py`: `sync` runs before the webhook and `attach` after it. If one of them fails or stops responding, there is one webhook call and the day marker is written.
-- [ ] R5. Secrets: with a false token, no log, output or error text contains the token or the chat id, also after a connection error and after Telegram errors 401 and 409.
-- [ ] R6. The listener uses at most 80 MB of memory after 10 minutes, and waits longer between tries when Telegram gives errors.
-- [ ] Checks pass: black, ruff, mypy gate (0 new errors), full pytest.
+- [x] Tests first; record the number of failed tests before the change.
+- [x] R1. Buttons: 1, 5, 6 and 15 jobs give the correct number of buttons and rows. No jobs, or the message "the backend is not running", gives no Telegram call.
+- [x] R2. Taps: a tap saves the correct title, company and link, also with an emoji or `&` in a title before it, and with a company link in the block. A different chat changes nothing. Undo removes an entry that is not sent. The same update id two times has one effect. A tap without the message gives the "too old" answer.
+- [x] R3. Sync: each entry that is not sent gives one POST with the fields of Part A. 2xx marks it as sent. 401, 422, 500 and a stopped backend leave it, and the exit code is 0.
+- [x] R4. Morning script, in the style of `test_wake_task.py`: `sync` runs before the webhook and `attach` after it. If one of them fails or stops responding, there is one webhook call and the day marker is written.
+- [x] R5. Secrets: with a false token, no log, output or error text contains the token or the chat id, also after a connection error and after Telegram errors 401 and 409.
+- [x] R6. The listener uses at most 80 MB of memory after 10 minutes, and waits longer between tries when Telegram gives errors.
+- [x] Checks pass: black, ruff, mypy gate (0 new errors), full pytest.
 - [ ] R7. Live, with the reviewer: the user saves the token and starts the service. The reviewer attaches the buttons to a test message with 2 false jobs. The user taps, undoes, and taps again. Each answer comes in 5 seconds or less. Then the reviewer deletes the false entry before a sync.
 - [ ] L1 (user). The user taps "Applied" on a real digest job. After the next morning run, the Applications page shows the job as applied elsewhere, and the digest arrives once, at its usual time.
-- [ ] `docs/usage.md` (with a mermaid diagram) and `CHANGELOG.md` describe the change.
+- [x] `docs/usage.md` (with a mermaid diagram) and `CHANGELOG.md` describe the change.
 
 ## Status
 `ready` (brief of 2026-12-15, new design of 2027-01-01; not started)

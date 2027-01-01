@@ -3,7 +3,8 @@
 
 .PHONY: help dev dev-api dev-frontend dev-deps app install install-frontend test lint format clean \
         docker-build docker-up docker-down docker-logs docker-restart type-check \
-        n8n-install n8n-up n8n-down digest-key wake-task device sources-check
+        n8n-install n8n-up n8n-down digest-key wake-task device sources-check \
+        taps-up taps-down taps-status taps-token
 
 # Default target
 help:
@@ -29,6 +30,10 @@ help:
 	@echo "  make n8n-up           - Start the local n8n service on 127.0.0.1:5678"
 	@echo "  make n8n-down         - Stop the local n8n service"
 	@echo "  make digest-key       - Create the digest webhook key file when it is missing"
+	@echo "  make taps-token       - Save the Telegram bot token for digest Applied buttons"
+	@echo "  make taps-up          - Start the Telegram tap listener (laptop only)"
+	@echo "  make taps-down        - Stop the Telegram tap listener"
+	@echo "  make taps-status      - Show the tap listener service status"
 	@echo "  make wake-task        - Write the Windows task files for the morning digest"
 	@echo "  make device           - Show the computer type (DEVICE=laptop or desktop sets it)"
 	@echo ""
@@ -137,6 +142,18 @@ wake-task:
 
 device:
 	@bash automation/wake/device.sh $(DEVICE)
+
+taps-token:
+	bash automation/wake/taps.sh token
+
+taps-up:
+	bash automation/wake/taps.sh up
+
+taps-down:
+	bash automation/wake/taps.sh down
+
+taps-status:
+	bash automation/wake/taps.sh status
 
 sources-check:
 	apps/backend-py/.venv/bin/python apps/backend-py/scripts/sources_check.py
