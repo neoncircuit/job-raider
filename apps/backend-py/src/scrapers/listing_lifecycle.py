@@ -9,7 +9,7 @@ Author: Job Raider
 Date: 2026-08-13
 """
 
-from datetime import datetime
+from datetime import datetime, time
 from enum import Enum
 from typing import Any, Dict, Optional
 
@@ -83,6 +83,31 @@ def resolve_seen_at(
     return last_seen_at or scraped_at
 
 
+def deadline_passed(
+    deadline: Optional[datetime], *, now: Optional[datetime] = None
+) -> bool:
+    """
+    Check whether an application deadline is in the past.
+
+    Job boards give a closing date with no time, which is read as midnight. The
+    job is open until the end of that day.
+
+    Args:
+        deadline: Application close datetime, or None when unknown.
+        now: Clock override for tests.
+
+    Returns:
+        True when the deadline has passed; False when it is unknown.
+    """
+    if deadline is None:
+        return False
+    closes_at = as_naive_datetime(deadline)
+    clock = as_naive_datetime(now or datetime.now())
+    if closes_at.time() == time.min:
+        return closes_at.date() < clock.date()
+    return closes_at < clock
+
+
 def resolve_listing_status(
     listing: Optional[JobListing] = None,
     *,
@@ -124,7 +149,7 @@ def resolve_listing_status(
         if scraped is None:
             scraped = listing.scraped_at
 
-    if deadline is not None and as_naive_datetime(deadline) < as_naive_datetime(clock):
+    if deadline_passed(deadline, now=clock):
         return ListingStatus.EXPIRED
 
     seen_at = resolve_seen_at(last_seen_at=seen, scraped_at=scraped)

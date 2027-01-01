@@ -76,7 +76,7 @@ The limits are set before the measurement. If a rule fails, report the numbers a
 - [x] R5. Digest tests: with an error or an empty reply, the text is identical to the text without this feature; each link is at the correct job; 15 jobs with 15 links stay below 4,096 visible characters.
 - [x] Checks pass: black, ruff, mypy gate (0 new errors), full pytest.
 - [x] The published workflow is identical to the repository file.
-- [ ] L1. Live: the next morning run sends the digest once, and each company link opens the correct page. The run of 2026-12-31 failed this check: see `notes.md`. Repeat it at the next run.
+- [x] L1. Live: the next morning run sends the digest once, and each company link opens the correct page. The run of 2026-12-31 failed this check, and the run of 2027-01-01 passed it: see `notes.md`.
 - [x] L2. No link goes to a recruitment agency, a different company, or a different job, for the digest jobs of 2026-12-31 and the next 15 jobs.
 - [x] `docs/usage.md` and `CHANGELOG.md` describe the change.
 
@@ -87,4 +87,4 @@ The limits are set before the measurement. If a rule fails, report the numbers a
 4. The live check at the next morning run.
 
 ## Status
-`in-progress` (Parts A and B are built and R1 to R4 passed on 2026-12-30; Part C is built and published; L1 failed on 2026-12-31 because of an agency link; the agency rule is built, and L1 repeats at the next morning run)
+`in-progress` (Parts A and B are built and R1 to R4 passed on 2026-12-30; Part C is built and published; L1 failed on 2026-12-31 because of an agency link; the agency rule is built, and L1 passed on 2027-01-01)

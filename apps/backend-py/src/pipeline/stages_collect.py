@@ -16,6 +16,7 @@ from ..scoring.scam_detector import (
 )
 from ..scrapers.base import SearchParams
 from ..scrapers.company_sites.portal_copies import drop_company_site_portal_copies
+from ..scrapers.listing_lifecycle import deadline_passed
 from ..submission.applied_guard import AppliedGuard
 from ..submission.applied_tracker import AppliedJobsTracker
 from .stage_base import StageBase, StageResult
@@ -115,7 +116,8 @@ class CollectStages(StageBase):
         listings: List[JobListing],
     ) -> StageResult:
         """
-        Stage 2: Remove exact job-id copies and flag possible duplicates.
+        Stage 2: Remove exact job-id copies and closed jobs, and flag
+        possible duplicates.
 
         Args:
             listings: Raw job listings
@@ -170,11 +172,21 @@ class CollectStages(StageBase):
             annotated = guard.annotate_listings(deduplicated)
             deduplicated, applied_removed = guard.filter_unapplied(annotated)
 
+            # The catalog keeps a closed job; the shortlist must not show it.
+            open_jobs = [
+                job
+                for job in deduplicated
+                if not deadline_passed(job.application_deadline)
+            ]
+            closed_removed = len(deduplicated) - len(open_jobs)
+            deduplicated = open_jobs
+
             metadata = {
                 "original_count": len(listings),
                 "deduplicated_count": len(deduplicated),
                 "removed_count": len(listings) - len(deduplicated),
                 "already_applied_removed": applied_removed,
+                "closed_removed": closed_removed,
                 "flagged_listings": flag_stats["flagged_listings"],
                 "flagged_pairs_same_url": flag_stats["flagged_pairs_same_url"],
                 "flagged_pairs_same_company_title_location": flag_stats[
@@ -183,7 +195,8 @@ class CollectStages(StageBase):
             }
 
             self.logger.info(
-                f"Deduplication complete: {metadata['removed_count']} duplicates removed"
+                f"Deduplication complete: {metadata['removed_count']} jobs removed "
+                f"({closed_removed} closed)"
             )
 
             return StageResult(

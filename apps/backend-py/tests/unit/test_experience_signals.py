@@ -25,7 +25,10 @@ from src.evaluation.suites.ranking import load_ranking_set
 from src.models.job_listing import ExperienceLevel, JobListing, JobRequirement
 from src.pipeline.shortlist import serialize_listing
 from src.scoring.distribution import score_distribution
-from src.scoring.experience_signals import job_is_fresh_grad_friendly
+from src.scoring.experience_signals import (
+    job_is_fresh_grad_friendly,
+    years_range_from_text,
+)
 from src.scoring.matcher import JobMatcher
 
 CASES_PATH = (
@@ -296,3 +299,21 @@ def test_a_title_can_invite_fresh_graduates(title: str, invites: bool) -> None:
     """A title that names graduates or no experience counts as an invitation."""
     job = SimpleNamespace(title=title, description="Build services.", requirements=[])
     assert job_is_fresh_grad_friendly(job) is invites
+
+
+@pytest.mark.parametrize(
+    "text, expected",
+    [
+        ("You have less than two years of work experience.", (0.0, 2.0)),
+        ("Fewer than 3 years of experience.", (0.0, 3.0)),
+        ("No more than 2 years of experience.", (0.0, 2.0)),
+        ("No less than 3 years of experience.", (3.0, None)),
+        ("Not less than 3 years of experience.", (3.0, None)),
+        ("Preferably 3-5 years of software development experience.", None),
+        ("Preferably with at least 3 years of experience.", None),
+        ("3+ years of software experience, preferably in banking.", (3.0, None)),
+    ],
+)
+def test_upper_limits_and_preferred_years(text: str, expected: Any) -> None:
+    """An upper limit is not a minimum, and preferred years are not asked for."""
+    assert years_range_from_text(text) == expected

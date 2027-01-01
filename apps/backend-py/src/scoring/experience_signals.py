@@ -97,8 +97,18 @@ GRADUATE_TITLE_RE = re.compile(
 NO_EXPERIENCE_TITLE_RE = re.compile(
     r"\bno\s+exp(?:erience)?\s+(?:required|needed|necessary)\b", re.IGNORECASE
 )
-# "Up to N years" just before a match: the range is 0 to N.
-UP_TO_RE = re.compile(r"\bup\s+to\s*$", re.IGNORECASE)
+# An upper limit just before a match ("up to 2 years", "less than 2 years"): the
+# range is 0 to N. "No less than 2 years" is a minimum.
+UP_TO_RE = re.compile(
+    r"\b(?:up\s+to|(?<!no )(?<!not )(?:less|fewer)\s+than|(?:no|not)\s+more\s+than)\s*$",
+    re.IGNORECASE,
+)
+# "Preferably" just before a match makes only those years optional. In "3+ years
+# of experience, preferably in banking" the years stay a requirement.
+PREFERABLY_RE = re.compile(
+    r"\bpreferably\s+(?:with\s+)?(?:(?:at\s+least|(?:a\s+)?minimum(?:\s+of)?)\s+)?$",
+    re.IGNORECASE,
+)
 YearsRange = Tuple[float, Optional[float]]
 """Minimum and maximum years (maximum None when the text states only a minimum)."""
 
@@ -167,7 +177,8 @@ def years_range_from_text(text: str) -> Optional[YearsRange]:
     experience", "experience: 3 years"), or when it asks for years of work
     ("3+ years building web apps"). Its sentence must not make it optional
     ("preferred", "advantage", "a plus", "bonus", "nice to have"). "1 to 5 years" gives
-    (1, 5), "5+ years" gives (5, None), and "up to 2 years" gives (0, 2).
+    (1, 5), "5+ years" gives (5, None), and "up to 2 years" or "less than 2
+    years" gives (0, 2). "Preferably 3 years" does not count.
     When the text states several phrases, the one with the largest minimum
     counts.
 
@@ -182,9 +193,12 @@ def years_range_from_text(text: str) -> Optional[YearsRange]:
         if OPTIONAL_RE.search(sentence):
             continue
         for match in _years_matches(sentence):
+            before = sentence[: match.start()]
+            if PREFERABLY_RE.search(before):
+                continue
             low = _number(match.group(1))
             high = _number(match.group(2)) if match.group(2) else None
-            if UP_TO_RE.search(sentence[: match.start()]):
+            if UP_TO_RE.search(before):
                 low, high = 0.0, low
             found.append((low, high))
     if not found:

@@ -42,6 +42,22 @@ class TestResolveListingStatus:
         )
         assert resolve_listing_status(listing, now=now) is ListingStatus.EXPIRED
 
+    def test_date_only_deadline_stays_open_through_that_day(self) -> None:
+        """Job boards give a closing date, and the job is open on that day."""
+        listing = _listing(application_deadline=datetime(2027, 1, 1))
+        for now, expected in (
+            (datetime(2027, 1, 1, 10, 0), ListingStatus.ACTIVE),
+            (datetime(2027, 1, 1, 23, 59), ListingStatus.ACTIVE),
+            (datetime(2027, 1, 2, 0, 0), ListingStatus.EXPIRED),
+        ):
+            assert resolve_listing_status(listing, now=now) is expected
+
+    def test_a_job_that_never_closes_is_active(self) -> None:
+        """Some boards send the last possible date for a job with no end."""
+        listing = _listing(application_deadline=datetime(9999, 12, 31))
+        status = resolve_listing_status(listing, now=datetime(2027, 1, 1))
+        assert status is ListingStatus.ACTIVE
+
     def test_stale_last_seen_is_expired(self) -> None:
         """Last seen 30+ days ago expires the listing."""
         now = datetime(2026, 8, 13, 12, 0, 0)

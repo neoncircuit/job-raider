@@ -56,6 +56,11 @@ The current finder ran on the 10 jobs of the morning digest. It wrote nothing to
 
 - A job from an agency on a different job board, with no licence number and no sign in its name, can still pass the rule.
 
+### Live run, 2027-01-01
+- L1 passed. The digest was sent once, 6 minutes 12 seconds after the start. The link step took 9.1 seconds and 16 searches.
+- 2 of 14 jobs had a link: Kredivo Group and Singapore University of Social Sciences. Each link opens the page of the same job on the site of the employer, with an apply button.
+- Maestro, Jobster and Rapsys (industry code 78104) had no link.
+
 ### Causes of missed sites (not in this task)
 - NTU: the name ends in "Singapore", so the initials become "ntus". A general removal of "Singapore" damages "National University of Singapore".
 - CA-CIB: the host has the initials of a part of the name.
@@ -65,4 +70,4 @@ The current finder ran on the 10 jobs of the morning digest. It wrote nothing to
 - A search during the pipeline run: rejected. The backend does not know which jobs the digest already sent, so it wastes searches.
 
 ## Blockers / Questions
-- None. L1 repeats at the next morning run.
+- None.

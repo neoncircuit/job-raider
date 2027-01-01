@@ -570,7 +570,7 @@ docker exec job-raider-backend ls -l /app/data/listings/catalog.json
 
 **Root Cause:**
 
-A listing is expired when its application deadline has passed, or when it has not been seen in a scrape for 30 days. The Jobs page hides expired rows unless **Show expired** is on. An old `posted_date` does not expire a listing that was scraped today.
+A listing is expired when its application deadline has passed (the job is open until the end of its closing date), or when it has not been seen in a scrape for 30 days. A Discover run does not add a job that is already closed to the shortlist. The Jobs page hides expired rows unless **Show expired** is on. An old `posted_date` does not expire a listing that was scraped today.
 
 **Fix:**
 

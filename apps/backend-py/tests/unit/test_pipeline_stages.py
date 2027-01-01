@@ -14,6 +14,7 @@ Author: Job Raider
 Date: 2026-07-23
 """
 
+from datetime import datetime, timedelta
 from pathlib import Path
 from unittest.mock import MagicMock
 
@@ -75,6 +76,31 @@ class TestStageScrape:
 
 class TestStageDeduplicate:
     """stage_deduplicate must persist via the real JobListingStorage API."""
+
+    def test_closed_jobs_are_saved_but_not_passed_on(
+        self, stages: PipelineStages, sample_job_listing
+    ):
+        """A job that closed before today must not reach the shortlist."""
+        today = datetime.now().replace(hour=0, minute=0, second=0, microsecond=0)
+        closed, last_day = (
+            sample_job_listing.model_copy(
+                update={
+                    "job_id": job_id,
+                    "title": f"Engineer {job_id}",
+                    "application_deadline": deadline,
+                }
+            )
+            for job_id, deadline in (
+                ("closed", today - timedelta(days=1)),
+                ("last-day", today),
+            )
+        )
+
+        result = stages.stage_deduplicate([closed, last_day])
+
+        assert [job.job_id for job in result.data] == ["last-day"]
+        assert result.metadata["closed_removed"] == 1
+        assert "closed" in stages.context.storage.load_catalog()
 
     def test_saves_via_save_collection(
         self, stages: PipelineStages, sample_job_listing
