@@ -77,3 +77,67 @@ Then run the mypy gate (not with `--update`) and the full pytest.
 
 ## Report
 Add the results at the end of this file: the number of failed tests before the fix, a table with the 8 faults and the new result of each, the 10-minute memory number, the output of the four checks, each difference from this handoff, and the commit hashes. Switch the checkout back to `main` when you finish.
+
+## Results (2027-01-01)
+
+### Failed tests before the fix
+The new tests ran against commit `747fefe`. **12** failed and **3** passed. The three that passed were fault 3 (the long poll hid the sleep), correction 10 (the Singapore date and the UTC date were the same), and the hang test (the old limit was 60 seconds and the fake sleep was 8 seconds). After fault 3 required an answer in 5 seconds or less, that test failed with an answer delay of 99.0 seconds. All 8 fault tests then failed.
+
+### The 8 faults after the fix
+
+| No. | Test | Result after the fix |
+|---|---|---|
+| 1 | Tap job 2 on Monday, then attach Tuesday | Tuesday shows Applied 2 |
+| 2 | Tap job 2 on Monday and job 2 on Tuesday | Two jobs are saved |
+| 3 | No tap for 45 seconds, then one tap, `listen` without `--once` | The answer comes in 5 seconds or less |
+| 4 | One tap without a message, `listen` without `--once` | One "too old" answer |
+| 5 | MyCareersFuture job with a company link | The listing link is saved |
+| 6 | Tap from an unknown chat before `attach` | Nothing is saved |
+| 7 | `sync` while `listen` waits, then one tap | The sent entry stays sent |
+| 8 | The server closes the connection | `listen` stays up and records the next tap |
+
+### Memory
+`listen` ran as a process against a local server for 10 minutes. `VmRSS` from `/proc/<pid>/status` was **26708 kB** (limit 80 MB).
+
+### Checks
+Run in `apps/backend-py`.
+
+black:
+
+```
+All done!
+473 files would be left unchanged.
+```
+
+ruff:
+
+```
+All checks passed!
+```
+
+mypy gate (not `--update`):
+
+```
+7 baseline errors are fixed. Run `python scripts/mypy_gate.py --update` to remove them.
+mypy gate passed: 175 known errors, 0 new.
+```
+
+pytest:
+
+```
+3270 passed, 2 warnings in 295.05s (0:04:55)
+```
+
+### Differences from this handoff
+- Correction 10 cannot tell the Singapore date from the UTC date when both calendars show the same day. The program uses `Asia/Singapore`.
+- The hang test sets `DIGEST_TAPS_TIMEOUT_SEC` to 1 so the test does not wait 60 seconds.
+- After `sync`, the program stores the message id, chat id and job count from `attach`, then calls `editMessageReplyMarkup` so the old digest shows Sent.
+- Fault 3 makes the local server return an empty `getUpdates` reply at once, so a sleep on that path is visible.
+- The 10-minute memory number is a hand measurement. A unit test measures the longer wait after Telegram errors.
+
+### Commits
+- `80e1c70` Merge branch `main` into `task/digest-applied-buttons`
+- `09027cf` fix: correct Applied button state, wait, and morning taps
+- This report is the next commit on the same branch.
+
+R7 and L1 stay open. Nothing was pushed. No real Telegram message was sent. The digest webhook was not called. The bot token was not read.
