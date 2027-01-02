@@ -106,6 +106,6 @@ pytest (run 2):
 
 ### Commits
 - `69325f8` Merge `main` into `task/digest-applied-buttons` (`git merge --ff-only main`)
-- `b3a676c` fix: correct Telegram bot URL and restart taps on up
+- `92bdde6` fix: correct Telegram bot URL and restart taps on up
 
 R7 stays open for the reviewer. Nothing was pushed. No real Telegram message was sent. The digest webhook was not called. The service `job-raider-taps` was not started, stopped or changed. The bot token was not read. Files in `automation/wake/state` were not read or changed.
