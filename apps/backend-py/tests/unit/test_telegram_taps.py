@@ -30,6 +30,41 @@ pytestmark = pytest.mark.skipif(
 )
 
 _TAPS_MODULE: Any | None = None
+TEST_TOKEN = "9" * 40
+
+
+def _telegram_method_from_path(path: str, token: str) -> Optional[str]:
+    """
+    Return a Telegram method name when the path matches ``/bot<token>/<method>``.
+
+    Args:
+        path: Request path without a query string.
+        token: Bot token for this test.
+
+    Returns:
+        The method name, or None when the path is not valid.
+    """
+    prefix = f"/bot{token}/"
+    if not path.startswith(prefix):
+        return None
+    method = path[len(prefix) :]
+    if not method or "/" in method:
+        return None
+    return method
+
+
+def _redact_token(path: str, token: str) -> str:
+    """
+    Hide the token in a path for assertion text.
+
+    Args:
+        path: A request path that may contain the token.
+        token: Bot token to redact.
+
+    Returns:
+        The path with the token replaced by ``<token>``.
+    """
+    return path.replace(token, "<token>")
 
 
 def _load_taps_module(api_base: str = "") -> Any:
@@ -219,8 +254,10 @@ class _RecordingHandler(BaseHTTPRequestHandler):
 
     server_version = "test/0"
     requests: List[Dict[str, Any]] = []
+    refused_paths: List[str] = []
     api_status = 200
     telegram_errors: Dict[str, Tuple[int, str]] = {}
+    expected_token: str = TEST_TOKEN
 
     def log_message(self, format: str, *args: Any) -> None:
         """Silence default logging (URLs may contain tokens)."""
@@ -229,6 +266,17 @@ class _RecordingHandler(BaseHTTPRequestHandler):
     def _read_body(self) -> bytes:
         length = int(self.headers.get("Content-Length", "0"))
         return self.rfile.read(length) if length else b""
+
+    def _refuse(self, path: str) -> None:
+        """
+        Answer with HTTP 404 and record the path.
+
+        Args:
+            path: The refused request path.
+        """
+        _RecordingHandler.refused_paths.append(path)
+        self.send_response(404)
+        self.end_headers()
 
     def do_POST(self) -> None:
         """Handle Telegram bot methods and external application posts."""
@@ -239,17 +287,22 @@ class _RecordingHandler(BaseHTTPRequestHandler):
                 parsed = json.loads(body.decode("utf-8"))
             except json.JSONDecodeError:
                 parsed = {}
-        path = self.path
-        entry = {"method": self.command, "path": path.split("/")[-1], "body": parsed}
+        path = self.path.split("?", 1)[0]
+        telegram_method = _telegram_method_from_path(path, self.expected_token)
+        if telegram_method is None and path != "/api/applications/external":
+            self._refuse(path)
+            return
+        method_name = telegram_method or "external"
+        entry = {"method": self.command, "path": method_name, "body": parsed}
         _RecordingHandler.requests.append(entry)
-        if path.startswith("/bot") and path.rsplit("/", 1)[-1] in self.telegram_errors:
-            code, payload = self.telegram_errors[path.rsplit("/", 1)[-1]]
+        if telegram_method and telegram_method in self.telegram_errors:
+            code, payload = self.telegram_errors[telegram_method]
             self.send_response(code)
             self.send_header("Content-Type", "application/json")
             self.end_headers()
             self.wfile.write(payload.encode("utf-8"))
             return
-        if path == "external" or path.endswith("/external"):
+        if path == "/api/applications/external":
             self.send_response(self.api_status)
             self.send_header("Content-Type", "application/json")
             self.end_headers()
@@ -258,14 +311,14 @@ class _RecordingHandler(BaseHTTPRequestHandler):
         self.send_response(200)
         self.send_header("Content-Type", "application/json")
         self.end_headers()
-        if path.endswith("getUpdates"):
+        if telegram_method == "getUpdates":
             updates = getattr(self.server, "pending_updates", [])
             self.wfile.write(
                 json.dumps({"ok": True, "result": updates}).encode("utf-8")
             )
-        elif path.endswith("answerCallbackQuery"):
+        elif telegram_method == "answerCallbackQuery":
             self.wfile.write(b'{"ok":true}')
-        elif path.endswith("editMessageReplyMarkup"):
+        elif telegram_method == "editMessageReplyMarkup":
             self.wfile.write(b'{"ok":true}')
         else:
             self.wfile.write(b'{"ok":true}')
@@ -284,8 +337,10 @@ def _run_server() -> Tuple[HTTPServer, threading.Thread, str]:
         Server instance, thread, and base URL.
     """
     _RecordingHandler.requests = []
+    _RecordingHandler.refused_paths = []
     _RecordingHandler.api_status = 200
     _RecordingHandler.telegram_errors = {}
+    _RecordingHandler.expected_token = TEST_TOKEN
     server = HTTPServer(("127.0.0.1", 0), _RecordingHandler)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
@@ -297,7 +352,7 @@ def _env(
     tmp_path: Path,
     api_base: str,
     telegram_base: str,
-    token: str = "9" * 40,
+    token: str = TEST_TOKEN,
 ) -> Dict[str, str]:
     """
     Build environment variables for telegram_taps CLI tests.
@@ -374,6 +429,10 @@ def fake_services(tmp_path: Path) -> Tuple[str, str, Dict[str, str], HTTPServer]
     api_base = base
     env = _env(tmp_path, api_base, base)
     yield base, api_base, env, server
+    refuse_redacted = [
+        _redact_token(path, TEST_TOKEN) for path in _RecordingHandler.refused_paths
+    ]
+    assert not refuse_redacted, f"unexpected refused paths: {refuse_redacted}"
     server.shutdown()
 
 
@@ -671,8 +730,9 @@ def test_secrets_not_in_output(
 ) -> None:
     """R5: token and chat id never appear in logs, stdout or stderr."""
     token = "8" * 43
-    _, _, env, server = fake_services
-    env = _env(tmp_path, env["JOB_RAIDER_API_BASE"], env["TELEGRAM_API_BASE"], token)
+    _, api_base, _env_map, server = fake_services
+    env = _env(tmp_path, api_base, api_base, token)
+    _RecordingHandler.expected_token = token
     _RecordingHandler.telegram_errors = {
         "getUpdates": (401, '{"ok":false,"error_code":401}'),
     }
@@ -717,3 +777,12 @@ def test_secrets_when_server_stopped_or_dropped(tmp_path: Path) -> None:
     combined = proc.stdout + proc.stderr
     assert token not in combined
     assert proc.returncode == 0
+
+
+def test_default_telegram_method_url_has_no_slash_before_token() -> None:
+    """Handoff 4: the default Telegram root has no slash between bot and the token."""
+    module = _load_taps_module()
+    token = "a" * 40
+    client = module.TelegramClient(token)
+    assert client._root == f"https://api.telegram.org/bot{token}"
+    assert f"/bot/{token}" not in client._root

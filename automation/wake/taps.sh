@@ -82,7 +82,7 @@ WantedBy=default.target
 EOF
   systemctl --user daemon-reload
   systemctl --user enable "${UNIT_NAME}" >/dev/null 2>&1 || true
-  systemctl --user start "${UNIT_NAME}"
+  systemctl --user restart "${UNIT_NAME}"
 }
 
 cmd_down() {

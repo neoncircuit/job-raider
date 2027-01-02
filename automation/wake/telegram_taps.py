@@ -442,7 +442,7 @@ class TelegramClient:
         """
         self._token = token
         base = (api_base or _telegram_api_base()).rstrip("/")
-        self._root = f"{base}/{token}"
+        self._root = f"{base}{token}"
 
     def post(self, method: str, payload: Dict[str, Any]) -> Dict[str, Any]:
         """

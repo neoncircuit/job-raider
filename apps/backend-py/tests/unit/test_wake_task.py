@@ -304,6 +304,9 @@ case "$1" in
   start)
     echo "start $2" >>"$LOG"
     ;;
+  restart)
+    echo "restart $2" >>"$LOG"
+    ;;
   enable)
     echo "enable $2" >>"$LOG"
     ;;
@@ -686,7 +689,34 @@ def test_morning_starts_taps_service_when_token_exists(tmp_path: Path) -> None:
     )
     assert result.returncode == 0
     systemd_text = fake.systemd_log.read_text(encoding="utf-8")
-    assert "start job-raider-taps" in systemd_text
+    assert "restart job-raider-taps" in systemd_text
+
+
+def test_taps_up_restarts_listener_service(tmp_path: Path) -> None:
+    """Handoff 4: taps.sh up restarts the systemd unit so new code loads."""
+    fake = _install_fake_wake_bin(tmp_path)
+    env = _wake_env(tmp_path, fake)
+    token = Path(env["TELEGRAM_BOT_TOKEN_FILE"])
+    token.parent.mkdir(parents=True, exist_ok=True)
+    token.write_text("not-a-real-token", encoding="utf-8")
+    token.chmod(0o600)
+    env["DIGEST_STATE_DIR"] = str(tmp_path / "digest-state")
+    result = subprocess.run(
+        ["bash", str(WAKE_DIR / "taps.sh"), "up"],
+        cwd=REPO_ROOT,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    lines = [
+        line.strip()
+        for line in fake.systemd_log.read_text(encoding="utf-8").splitlines()
+        if line.strip()
+    ]
+    assert "restart job-raider-taps" in lines
+    assert "start job-raider-taps" not in lines
 
 
 def test_morning_taps_hang_still_one_digest(tmp_path: Path) -> None:

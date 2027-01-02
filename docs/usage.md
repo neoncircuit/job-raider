@@ -821,6 +821,8 @@ Run on the laptop only. The desktop skips the listener so two computers do not s
 make taps-up
 ```
 
+After you update the project, run `make taps-up` again. That restarts the listener with the new code. The morning script starts the listener only when it is not active, so a morning run alone does not load an update.
+
 Check status:
 
 ```bash

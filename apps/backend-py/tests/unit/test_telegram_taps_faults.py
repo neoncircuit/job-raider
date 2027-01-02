@@ -26,8 +26,11 @@ from tests.unit.test_digest_company_links import _add_links, _job
 from tests.unit.test_digest_format import NODE, _format
 from tests.unit.test_telegram_taps import (
     TAPS_SCRIPT,
+    TEST_TOKEN,
     _digest_text,
     _html_to_telegram,
+    _redact_token,
+    _telegram_method_from_path,
 )
 
 pytestmark = pytest.mark.skipif(
@@ -35,7 +38,7 @@ pytestmark = pytest.mark.skipif(
 )
 
 CHAT_ID = 555001
-TOKEN = "9" * 40
+TOKEN = TEST_TOKEN
 
 
 class _FaultState:
@@ -57,6 +60,7 @@ class _FaultState:
         self.hold_get_updates.set()
         self.get_updates_waiting = threading.Event()
         self.answer_times: List[float] = []
+        self.refused_paths: List[str] = []
         # Set when the test ends, so that no request thread runs into later tests.
         self.stopped = threading.Event()
 
@@ -66,6 +70,7 @@ class _FaultHandler(BaseHTTPRequestHandler):
 
     server_version = "fault/0"
     state: _FaultState
+    expected_token: str = TOKEN
 
     def log_message(self, format: str, *args: Any) -> None:
         del format, args
@@ -81,9 +86,26 @@ class _FaultHandler(BaseHTTPRequestHandler):
             return {}
         return parsed if isinstance(parsed, dict) else {}
 
+    def _refuse(self, path: str) -> None:
+        """
+        Answer with HTTP 404 and record the path.
+
+        Args:
+            path: The refused request path.
+        """
+        with self.state.lock:
+            self.state.refused_paths.append(path)
+        self.send_response(404)
+        self.end_headers()
+
     def do_POST(self) -> None:
         body = self._read_body()
-        method = self.path.rsplit("/", 1)[-1]
+        path = self.path.split("?", 1)[0]
+        telegram_method = _telegram_method_from_path(path, self.expected_token)
+        if telegram_method is None and path != "/api/applications/external":
+            self._refuse(path)
+            return
+        method = telegram_method or "external"
         with self.state.lock:
             self.state.requests.append(
                 {"path": method, "body": body, "at": time.time()}
@@ -91,7 +113,7 @@ class _FaultHandler(BaseHTTPRequestHandler):
         if method == "getUpdates":
             self._handle_get_updates(body)
             return
-        if method == "external" or self.path.endswith("/external"):
+        if path == "/api/applications/external":
             with self.state.lock:
                 self.state.external_posts += 1
                 post_number = self.state.external_posts
@@ -166,7 +188,9 @@ def _start_server() -> Tuple[ThreadingHTTPServer, _FaultState, str]:
         Server, shared state, and base URL.
     """
     state = _FaultState()
-    handler = type("Handler", (_FaultHandler,), {"state": state})
+    handler = type(
+        "Handler", (_FaultHandler,), {"state": state, "expected_token": TOKEN}
+    )
     server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
@@ -431,6 +455,8 @@ def fault_env(
     env = _env(tmp_path, base)
     yield env, state, server
     state.stopped.set()
+    refuse_redacted = [_redact_token(path, TOKEN) for path in state.refused_paths]
+    assert not refuse_redacted, f"unexpected refused paths: {refuse_redacted}"
     server.shutdown()
     server.server_close()
 
