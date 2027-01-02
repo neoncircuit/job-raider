@@ -57,6 +57,8 @@ class _FaultState:
         self.hold_get_updates.set()
         self.get_updates_waiting = threading.Event()
         self.answer_times: List[float] = []
+        # Set when the test ends, so that no request thread runs into later tests.
+        self.stopped = threading.Event()
 
 
 class _FaultHandler(BaseHTTPRequestHandler):
@@ -97,7 +99,7 @@ class _FaultHandler(BaseHTTPRequestHandler):
                 self.state.external_delay_after
                 and post_number > self.state.external_delay_after
             ):
-                time.sleep(self.state.external_delay_sec)
+                self.state.stopped.wait(self.state.external_delay_sec)
             self.send_response(self.state.api_status)
             self.send_header("Content-Type", "application/json")
             self.end_headers()
@@ -148,7 +150,8 @@ class _FaultHandler(BaseHTTPRequestHandler):
                 ]
             if ready or time.time() >= deadline or timeout <= 0:
                 break
-            time.sleep(0.02)
+            if self.state.stopped.wait(0.02):
+                break
         self.send_response(200)
         self.send_header("Content-Type", "application/json")
         self.end_headers()
@@ -427,7 +430,9 @@ def fault_env(
     server, state, base = _start_server()
     env = _env(tmp_path, base)
     yield env, state, server
+    state.stopped.set()
     server.shutdown()
+    server.server_close()
 
 
 def test_fault1_tuesday_digest_keeps_applied_buttons(
@@ -819,7 +824,7 @@ def test_sync_marks_each_job_after_its_post(
         text=True,
     )
     try:
-        assert _wait_until(lambda: state.external_posts >= 1, timeout=25)
+        assert _wait_until(lambda: state.external_posts >= 2, timeout=25)
         proc.terminate()
         try:
             proc.wait(timeout=5)
